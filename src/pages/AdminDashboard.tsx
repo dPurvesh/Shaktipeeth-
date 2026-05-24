@@ -1,0 +1,712 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { BarChart3, CheckCircle2, Edit3, FilePlus2, Lock, Newspaper, Save, Trash2, UsersRound, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { z } from "zod";
+import { SectionHeader } from "../components/SectionHeader";
+import { useApp } from "../context/AppContext";
+import { fetchAdminSubmissionSummary, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
+import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
+
+const adminLoginSchema = z.object({
+  email: z.string().email("Please enter a valid email."),
+  password: z.string().min(8, "Password must be at least 8 characters."),
+});
+
+const trialSchema = z.object({
+  title: z.string().min(5, "Please enter a trial title."),
+  area: z.string().min(2, "Please enter a therapeutic area."),
+  phase: z.enum(["Phase I", "Phase II", "Phase III", "Phase IV"]),
+  location: z.string().min(2, "Please enter a city."),
+  state: z.string().min(2, "Please enter a state."),
+  status: z.enum(["Recruiting", "Active", "Completed"]),
+  sponsorType: z.enum(["Academic", "Pharma/Biotech", "Government", "CRO"]),
+  sponsor: z.string().min(2, "Please enter a sponsor."),
+  principalInvestigator: z.string().min(2, "Please enter the principal investigator."),
+  description: z.string().min(10, "Please enter a brief description."),
+  sites: z.string().min(2, "Please enter at least one site."),
+});
+
+type AdminLoginValues = z.infer<typeof adminLoginSchema>;
+type TrialValues = z.infer<typeof trialSchema>;
+
+const chartColors = ["#0D9488", "#0A2342", "#F59E0B", "#2563EB", "#7C3AED"];
+
+const createId = (title: string) =>
+  `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
+
+const emptyAdminSummary: AdminSubmissionSummary = {
+  patients: [],
+  memberships: [],
+  applications: [],
+  stakeholderProposals: [],
+  verificationRequests: [],
+  messages: [],
+  events: [],
+};
+
+export function AdminDashboard() {
+  const { user, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast } = useApp();
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [trialLoading, setTrialLoading] = useState(false);
+  const [editingTrial, setEditingTrial] = useState<Trial | null>(null);
+  const [adminSummary, setAdminSummary] = useState<AdminSubmissionSummary>(emptyAdminSummary);
+  const [adminDataLoading, setAdminDataLoading] = useState(false);
+  const [finalApprovals, setFinalApprovals] = useState<Record<string, boolean>>({});
+  const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
+
+  const loginForm = useForm<AdminLoginValues>({
+    resolver: zodResolver(adminLoginSchema),
+  });
+  const adminPassword = useWatch({ control: loginForm.control, name: "password" }) || "";
+
+  const trialForm = useForm<TrialValues>({
+    resolver: zodResolver(trialSchema),
+    defaultValues: {
+      phase: "Phase II",
+      status: "Recruiting",
+      sponsorType: "Academic",
+    },
+  });
+  const editTrialForm = useForm<TrialValues>({
+    resolver: zodResolver(trialSchema),
+  });
+
+  useEffect(() => {
+    if (user?.role !== "Admin") {
+      return;
+    }
+
+    let active = true;
+    setAdminDataLoading(true);
+    fetchAdminSubmissionSummary()
+      .then((summary) => {
+        if (active) {
+          setAdminSummary(summary);
+        }
+      })
+      .catch((error) => {
+        console.error(error);
+        if (active) {
+          setAdminSummary(emptyAdminSummary);
+          showToast("Could not load admin submissions. Check Supabase admin read policies or addon tables.", "error");
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setAdminDataLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showToast, user?.role]);
+
+  const dashboardCounts = useMemo(
+    () => ({
+      patients: adminSummary.patients.length,
+      memberships: adminSummary.memberships.filter((item) => item.status !== "Approved").length,
+      applications: adminSummary.applications.length,
+      proposals: adminSummary.stakeholderProposals.length,
+    }),
+    [adminSummary],
+  );
+
+  const trialAreaData = useMemo(
+    () =>
+      Object.entries(
+        trials.reduce<Record<string, number>>((counts, trial) => {
+          counts[trial.area] = (counts[trial.area] ?? 0) + 1;
+          return counts;
+        }, {}),
+      ).map(([area, count]) => ({ area, trials: count })),
+    [trials],
+  );
+
+  const registrationTrendData = useMemo(
+    () =>
+      Object.entries(
+        adminSummary.patients.reduce<Record<string, number>>((counts, patient) => {
+          counts[patient.createdAt] = (counts[patient.createdAt] ?? 0) + 1;
+          return counts;
+        }, {}),
+      ).map(([date, patients]) => ({ date, patients })),
+    [adminSummary.patients],
+  );
+
+  const applicationChartData = useMemo(
+    () =>
+      Object.entries(
+        adminSummary.applications.reduce<Record<string, number>>((counts, application) => {
+          counts[application.trialTitle] = (counts[application.trialTitle] ?? 0) + 1;
+          return counts;
+        }, {}),
+      ).map(([name, value]) => ({ name, value })),
+    [adminSummary.applications],
+  );
+
+  const onAdminLogin = async (values: AdminLoginValues) => {
+    setLoginLoading(true);
+    await login(values.email, values.password, "Admin");
+    setLoginLoading(false);
+  };
+
+  const onAddTrial = async (values: TrialValues) => {
+    setTrialLoading(true);
+    const trial: Trial = {
+      id: createId(values.title),
+      title: values.title,
+      area: values.area,
+      phase: values.phase as TrialPhase,
+      location: values.location,
+      state: values.state,
+      status: values.status as TrialStatus,
+      sponsorType: values.sponsorType as SponsorType,
+      sponsor: values.sponsor,
+      principalInvestigator: values.principalInvestigator,
+      description: values.description,
+      fullDescription: values.description,
+      eligibility: "Eligibility will be confirmed by the study team based on the approved protocol.",
+      inclusion: ["Protocol-specific inclusion criteria will be reviewed during screening."],
+      exclusion: ["Protocol-specific exclusion criteria will be reviewed during screening."],
+      sites: values.sites.split(",").map((site) => site.trim()).filter(Boolean),
+    };
+    await addTrial(trial);
+    trialForm.reset({
+      phase: "Phase II",
+      status: "Recruiting",
+      sponsorType: "Academic",
+      title: "",
+      area: "",
+      location: "",
+      state: "",
+      sponsor: "",
+      principalInvestigator: "",
+      description: "",
+      sites: "",
+    });
+    setTrialLoading(false);
+  };
+
+  const beginEditTrial = (trial: Trial) => {
+    setEditingTrial(trial);
+    editTrialForm.reset({
+      title: trial.title,
+      area: trial.area,
+      phase: trial.phase,
+      location: trial.location,
+      state: trial.state,
+      status: trial.status,
+      sponsorType: trial.sponsorType,
+      sponsor: trial.sponsor,
+      principalInvestigator: trial.principalInvestigator,
+      description: trial.description,
+      sites: trial.sites.join(", "),
+    });
+  };
+
+  const onEditTrial = async (values: TrialValues) => {
+    if (!editingTrial) {
+      return;
+    }
+
+    setTrialLoading(true);
+    await updateTrial({
+      ...editingTrial,
+      title: values.title,
+      area: values.area,
+      phase: values.phase as TrialPhase,
+      location: values.location,
+      state: values.state,
+      status: values.status as TrialStatus,
+      sponsorType: values.sponsorType as SponsorType,
+      sponsor: values.sponsor,
+      principalInvestigator: values.principalInvestigator,
+      description: values.description,
+      fullDescription: values.description,
+      sites: values.sites.split(",").map((site) => site.trim()).filter(Boolean),
+    });
+    setEditingTrial(null);
+    setTrialLoading(false);
+  };
+
+  const updateMembership = async (id: string, status: string) => {
+    const previous = adminSummary.memberships;
+    setAdminSummary((current) => ({
+      ...current,
+      memberships: current.memberships.map((item) => (item.id === id ? { ...item, status } : item)),
+    }));
+
+    try {
+      await updateMembershipApplicationStatus(id, status);
+      showToast(`Membership ${status.toLowerCase()}.`, "success");
+    } catch (error) {
+      console.error(error);
+      setAdminSummary((current) => ({ ...current, memberships: previous }));
+      showToast("Could not save membership approval to Supabase.", "error");
+    }
+  };
+
+  const updateVerificationRequest = async (id: string, status: string) => {
+    const previous = adminSummary.verificationRequests;
+    setAdminSummary((current) => ({
+      ...current,
+      verificationRequests: current.verificationRequests.map((item) => (item.id === id ? { ...item, status } : item)),
+    }));
+
+    try {
+      await updateStakeholderVerificationStatus(id, status);
+      showToast(`Stakeholder verification marked as ${status.toLowerCase()}.`, "success");
+    } catch (error) {
+      console.error(error);
+      setAdminSummary((current) => ({ ...current, verificationRequests: previous }));
+      showToast("Could not save stakeholder verification status to Supabase.", "error");
+    }
+  };
+
+  const cycleContentStatus = (id: string) => {
+    setContentItems((current) =>
+      current.map((item) => {
+        if (item.id !== id) {
+          return item;
+        }
+
+        const next = item.status === "Draft" ? "Review" : item.status === "Review" ? "Published" : "Draft";
+        showToast(`${item.title} moved to ${next}.`, "success");
+        return { ...item, status: next };
+      }),
+    );
+  };
+
+  if (user?.role !== "Admin") {
+    return (
+      <section className="bg-mist py-16 contrast-surface">
+        <div className="container-page grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+          <SectionHeader
+            eyebrow="Admin"
+            title="Protected dashboard"
+            description="Role-based access is required to manage trials, users, analytics, and content. Use an approved admin account."
+          />
+          <form onSubmit={loginForm.handleSubmit(onAdminLogin)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
+            <div className="flex items-center gap-3">
+              <Lock className="h-6 w-6 text-teal" aria-hidden="true" />
+              <h1 className="text-2xl font-bold text-navy">Admin Login</h1>
+            </div>
+            <div className="mt-6 grid gap-4">
+              <label>
+                <span className="form-label">Email</span>
+                <input className="form-field" type="email" {...loginForm.register("email")} />
+                {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
+              </label>
+              <label>
+                <span className="form-label">Password</span>
+                <input className="form-field" type="password" autoComplete="current-password" {...loginForm.register("password")} />
+                {loginForm.formState.errors.password && <p className="form-error">{loginForm.formState.errors.password.message}</p>}
+              </label>
+            </div>
+            <button type="submit" disabled={loginLoading} className="focus-ring mt-6 rounded-md bg-navy px-5 py-3 font-bold text-white hover:bg-teal disabled:cursor-wait disabled:opacity-70">
+              {loginLoading ? "Checking credentials..." : "Login as Admin"}
+            </button>
+          </form>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <section className="bg-mist py-12 contrast-surface">
+        <div className="container-page">
+          <SectionHeader eyebrow="Admin dashboard" title="Consortium operations overview" />
+          <div className="mt-8 grid gap-4 md:grid-cols-4">
+            {[
+              ["Trials", trials.length],
+              ["Registered Patients", dashboardCounts.patients],
+              ["Membership Requests", dashboardCounts.memberships],
+              ["Pending Applications", dashboardCounts.applications],
+              ["Trial Proposals", dashboardCounts.proposals],
+            ].map(([label, value]) => (
+              <div key={label} className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+                <p className="text-sm font-bold uppercase tracking-wide text-slate-500">{label}</p>
+                <p className="mt-2 text-3xl font-bold text-navy">{value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16">
+        <div className="container-page grid gap-8 xl:grid-cols-[1.1fr_0.9fr]">
+          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Edit3 className="h-6 w-6 text-teal" aria-hidden="true" />
+              <h2 className="text-2xl font-bold text-navy">Manage Trials</h2>
+            </div>
+            <div className="mt-6 grid gap-4">
+              {trials.map((trial) => (
+                <article key={trial.id} className="rounded-md border border-slate-200 bg-mist p-4">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div>
+                      <h3 className="font-bold text-navy">{trial.title}</h3>
+                      <p className="mt-1 text-sm text-slate-600">
+                        {trial.phase} - {trial.location}, {trial.state}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        value={trial.status}
+                        onChange={(event) => updateTrialStatus(trial.id, event.target.value as TrialStatus)}
+                        className="form-field max-w-44 py-2"
+                        aria-label={`Update status for ${trial.title}`}
+                      >
+                        {["Recruiting", "Active", "Completed"].map((item) => (
+                          <option key={item}>{item}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => beginEditTrial(trial)}
+                        className="focus-ring rounded-md border border-slate-300 p-3 text-navy hover:border-teal"
+                        aria-label={`Edit ${trial.title}`}
+                      >
+                        <Edit3 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTrial(trial.id)}
+                        className="focus-ring rounded-md border border-red-200 p-3 text-red-700 hover:bg-red-50"
+                        aria-label={`Delete ${trial.title}`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={editingTrial ? editTrialForm.handleSubmit(onEditTrial) : trialForm.handleSubmit(onAddTrial)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
+            <div className="flex items-center gap-3">
+              {editingTrial ? <Edit3 className="h-6 w-6 text-teal" aria-hidden="true" /> : <FilePlus2 className="h-6 w-6 text-teal" aria-hidden="true" />}
+              <h2 className="text-2xl font-bold text-navy">{editingTrial ? "Edit Trial" : "Add Trial"}</h2>
+            </div>
+            {editingTrial && (
+              <div className="mt-4 flex items-center justify-between rounded-md bg-teal/10 p-3 text-sm font-semibold text-slate-700">
+                Editing: {editingTrial.title}
+                <button
+                  type="button"
+                  onClick={() => setEditingTrial(null)}
+                  className="focus-ring rounded-md p-1 text-navy hover:bg-white"
+                  aria-label="Cancel editing"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <div className="mt-6 grid gap-4 md:grid-cols-2">
+              {[
+                ["title", "Trial title"],
+                ["area", "Therapeutic area"],
+                ["location", "City"],
+                ["state", "State"],
+                ["sponsor", "Sponsor"],
+                ["principalInvestigator", "Principal investigator"],
+              ].map(([name, label]) => (
+                <label key={name}>
+                  <span className="form-label">{label}</span>
+                  <input className="form-field" {...(editingTrial ? editTrialForm.register(name as keyof TrialValues) : trialForm.register(name as keyof TrialValues))} />
+                  {(editingTrial ? editTrialForm.formState.errors[name as keyof TrialValues] : trialForm.formState.errors[name as keyof TrialValues]) && (
+                    <p className="form-error">{(editingTrial ? editTrialForm.formState.errors[name as keyof TrialValues] : trialForm.formState.errors[name as keyof TrialValues])?.message}</p>
+                  )}
+                </label>
+              ))}
+              <label>
+                <span className="form-label">Phase</span>
+                <select className="form-field" {...(editingTrial ? editTrialForm.register("phase") : trialForm.register("phase"))}>
+                  {["Phase I", "Phase II", "Phase III", "Phase IV"].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="form-label">Status</span>
+                <select className="form-field" {...(editingTrial ? editTrialForm.register("status") : trialForm.register("status"))}>
+                  {["Recruiting", "Active", "Completed"].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="form-label">Sponsor type</span>
+                <select className="form-field" {...(editingTrial ? editTrialForm.register("sponsorType") : trialForm.register("sponsorType"))}>
+                  {["Academic", "Pharma/Biotech", "Government", "CRO"].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="form-label">Sites</span>
+                <input className="form-field" placeholder="Hospital A, Hospital B" {...(editingTrial ? editTrialForm.register("sites") : trialForm.register("sites"))} />
+                {(editingTrial ? editTrialForm.formState.errors.sites : trialForm.formState.errors.sites) && (
+                  <p className="form-error">{(editingTrial ? editTrialForm.formState.errors.sites : trialForm.formState.errors.sites)?.message}</p>
+                )}
+              </label>
+            </div>
+            <label className="mt-4 block">
+              <span className="form-label">Brief description</span>
+              <textarea className="form-field min-h-28" {...(editingTrial ? editTrialForm.register("description") : trialForm.register("description"))} />
+              {(editingTrial ? editTrialForm.formState.errors.description : trialForm.formState.errors.description) && (
+                <p className="form-error">{(editingTrial ? editTrialForm.formState.errors.description : trialForm.formState.errors.description)?.message}</p>
+              )}
+            </label>
+            <button type="submit" disabled={trialLoading} className="focus-ring mt-6 inline-flex items-center gap-2 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy disabled:cursor-wait disabled:opacity-70">
+              <Save className="h-4 w-4" aria-hidden="true" />
+              {trialLoading ? "Saving..." : editingTrial ? "Save Trial Changes" : "Add Trial"}
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section className="bg-mist py-16 contrast-surface">
+        <div className="container-page">
+          <SectionHeader eyebrow="Analytics" title="Trial and registration trends" />
+          <div className="mt-10 grid gap-6 xl:grid-cols-3">
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="flex items-center gap-2 font-bold text-navy">
+                <BarChart3 className="h-5 w-5 text-teal" aria-hidden="true" />
+                Trials by area
+              </h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={trialAreaData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="area" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Bar dataKey="trials" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-navy">Registrations over time</h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={registrationTrendData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="patients" stroke="#0A2342" strokeWidth={3} dot={{ r: 4 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-navy">Applications per trial</h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={applicationChartData} dataKey="value" nameKey="name" outerRadius={95} label>
+                      {applicationChartData.map((entry, index) => (
+                        <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16">
+        <div className="container-page grid gap-8 lg:grid-cols-2">
+          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex items-center gap-3">
+              <UsersRound className="h-6 w-6 text-teal" aria-hidden="true" />
+              <h2 className="text-2xl font-bold text-navy">Manage Users & Submissions</h2>
+            </div>
+            {adminDataLoading && <p className="mt-3 text-sm font-semibold text-slate-600">Loading Supabase submissions...</p>}
+            <div className="mt-6 space-y-4">
+              {adminSummary.memberships.map(({ id, type, name, email, status }) => (
+                <article key={email} className="rounded-md border border-slate-200 bg-mist p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-bold uppercase tracking-wide text-teal">{type}</p>
+                      <h3 className="font-bold text-navy">{name}</h3>
+                      <p className="text-sm text-slate-600">{email}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <span className="rounded-full bg-white px-3 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200">{status}</span>
+                      <button type="button" onClick={() => updateMembership(id, "Approved")} className="focus-ring inline-flex items-center gap-2 rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy">
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Approve
+                      </button>
+                      <button type="button" onClick={() => updateMembership(id, "Needs information")} className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-navy hover:border-gold">
+                        Request Info
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+              {adminSummary.memberships.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No membership requests found.</p>}
+            </div>
+            <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Stakeholder Verification Queue</h3>
+              {adminSummary.verificationRequests.map((request) => (
+                <article key={request.id} className="relative rounded-md border border-slate-200 bg-white p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p className="text-sm font-bold uppercase tracking-wide text-teal">{request.roleType}</p>
+                      <h4 className="font-bold text-navy">{request.fullName}</h4>
+                      <p className="text-sm text-slate-600">{request.organization}</p>
+                      <p className="text-sm text-slate-600">{request.email}</p>
+                      <p className="mt-2 text-sm font-semibold text-slate-700">ID: {request.verificationId}</p>
+                    </div>
+                    <div className="flex flex-col items-end gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateVerificationRequest(request.id, "More information needed")}
+                          className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-navy hover:border-gold"
+                        >
+                          More Info
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateVerificationRequest(request.id, "Rejected")}
+                          disabled={!finalApprovals[request.id]}
+                          className="focus-ring rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateVerificationRequest(request.id, "Approved")}
+                          disabled={!finalApprovals[request.id]}
+                          className="focus-ring rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          Approve
+                        </button>
+                      </div>
+                      <label className="mt-1 flex items-center gap-2 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(finalApprovals[request.id])}
+                          onChange={(e) => setFinalApprovals((cur) => ({ ...cur, [request.id]: e.target.checked }))}
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <span className="font-semibold">Final approval</span>
+                      </label>
+                    </div>
+                  </div>
+                  <span className="absolute right-4 bottom-4 rounded-full bg-gold/15 px-3 py-2 text-sm font-bold text-amber-800">{request.status}</span>
+                </article>
+              ))}
+              {adminSummary.verificationRequests.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder verification requests found.</p>}
+            </div>
+            <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Recent Patients</h3>
+              {adminSummary.patients.map((patient) => (
+                <div key={patient.id} className="rounded-md border border-slate-200 bg-white p-3">
+                  <p className="font-bold text-navy">{patient.name}</p>
+                  <p className="text-sm text-slate-600">
+                    {patient.diagnosis} - {patient.email} - {patient.createdAt}
+                  </p>
+                </div>
+              ))}
+              {adminSummary.patients.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No patient registrations found.</p>}
+            </div>
+            <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Recent Trial Applications</h3>
+              {adminSummary.applications.map((application) => (
+                <div key={application.id} className="rounded-md border border-slate-200 bg-white p-3">
+                  <p className="font-bold text-navy">{application.trialTitle}</p>
+                  <p className="text-sm text-slate-600">
+                    {application.email} - {application.status}
+                  </p>
+                </div>
+              ))}
+              {adminSummary.applications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications found.</p>}
+            </div>
+          </div>
+
+          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-2xl font-bold text-navy">Content Management</h2>
+            <div className="mt-6 grid gap-4">
+              {contentItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => cycleContentStatus(item.id)}
+                  className="focus-ring flex items-center justify-between rounded-md border border-slate-200 bg-mist p-4 text-left font-bold text-navy hover:border-teal"
+                >
+                  <span className="flex items-center gap-3">
+                    <Newspaper className="h-5 w-5 text-teal" aria-hidden="true" />
+                    <span>
+                      <span className="block">{item.title}</span>
+                      <span className="text-sm font-semibold text-slate-600">{item.type}</span>
+                    </span>
+                  </span>
+                  <span className="rounded-full bg-white px-3 py-1 text-sm text-slate-700 ring-1 ring-slate-200">{item.status}</span>
+                </button>
+              ))}
+              {contentItems.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No content drafts created yet.</p>}
+              <button
+                type="button"
+                onClick={() => {
+                  const id = `c-${Date.now()}`;
+                  setContentItems((current) => [{ id, title: "New consortium update", type: "News", status: "Draft" }, ...current]);
+                  showToast("New draft content item created.", "success");
+                }}
+                className="focus-ring rounded-md bg-navy px-4 py-3 text-left font-bold text-white hover:bg-teal"
+              >
+                Add Draft Content
+              </button>
+            </div>
+            <div className="mt-8 grid gap-4">
+              <h3 className="font-bold text-navy">Stakeholder Trial Proposals</h3>
+              {adminSummary.stakeholderProposals.map((proposal) => (
+                <article key={proposal.id} className="rounded-md border border-slate-200 bg-mist p-4">
+                  <p className="font-bold text-navy">{proposal.trialTitle}</p>
+                  <p className="text-sm text-slate-600">
+                    {proposal.organization} - {proposal.email}
+                  </p>
+                  <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
+                </article>
+              ))}
+              {adminSummary.stakeholderProposals.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder trial proposals found.</p>}
+            </div>
+            <div className="mt-8 grid gap-4">
+              <h3 className="font-bold text-navy">Contact & Event Queue</h3>
+              {[...adminSummary.messages.map((item) => `${item.name} - ${item.queryType}`), ...adminSummary.events.map((item) => `${item.name} - ${item.event}`)].map((item) => (
+                <div key={item} className="rounded-md border border-slate-200 bg-mist p-3 text-sm font-semibold text-slate-700">
+                  {item}
+                </div>
+              ))}
+              {adminSummary.messages.length === 0 && adminSummary.events.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No contact messages or event registrations found.</p>}
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
