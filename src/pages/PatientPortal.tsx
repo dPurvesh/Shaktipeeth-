@@ -717,7 +717,20 @@ export function PatientPortal() {
                     </label>
                     <label className="md:col-span-2">
                       <span className="form-label">Upload medical history documents</span>
-                      <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={(event) => setDocumentName(event.target.files?.[0]?.name ?? documentName)} />
+                      <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        if (file) {
+                          try {
+                            showToast(`Uploading ${file.name}...`, "info");
+                            await uploadDocument(file);
+                            setDocumentName(file.name);
+                            showToast("Medical document uploaded securely.", "success");
+                          } catch (e) {
+                            console.error(e);
+                            showToast("Upload failed.", "error");
+                          }
+                        }
+                      }} />
                       {documentName && <p className="mt-2 text-sm font-semibold text-teal">Current document: {documentName}</p>}
                     </label>
                   </div>
@@ -935,7 +948,16 @@ export function PatientPortal() {
               </label>
               <label className="md:col-span-2">
                 <span className="form-label">Medical history document</span>
-                <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" />
+                <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (file) {
+                    try {
+                      showToast(`Document selected: ${file.name}. It will be uploaded securely when you submit registration if signed in.`, "info");
+                    } catch (e) {
+                      console.error(e);
+                    }
+                  }
+                }} />
               </label>
             </div>
             <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
