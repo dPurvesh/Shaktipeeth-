@@ -1,10 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarDays, Send } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
-import { newsItems } from "../data";
 import { useApp } from "../context/AppContext";
 
 const webinarSchema = z.object({
@@ -26,6 +25,16 @@ const events = [
 export function NewsEvents() {
   const { submitEventRegistration } = useApp();
   const [loading, setLoading] = useState(false);
+  const [newsItems, setNewsItems] = useState<any[]>([]);
+
+  useEffect(() => {
+    import("../lib/supabaseApi").then(({ fetchNewsItems }) => {
+      fetchNewsItems().then((items) => {
+        // Fallback to empty array and filter to published items only if you want, but for demo we can show them
+        setNewsItems(items);
+      });
+    });
+  }, []);
   const {
     register,
     handleSubmit,

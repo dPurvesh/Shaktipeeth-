@@ -1,12 +1,21 @@
 import { Download, FileText, Filter } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { SectionHeader } from "../components/SectionHeader";
-import { resources } from "../data";
 
 export function Resources() {
   const [category, setCategory] = useState("All");
+  const [resources, setResources] = useState<any[]>([]);
+
+  useEffect(() => {
+    import("../lib/supabaseApi").then(({ fetchResources }) => {
+      fetchResources().then((items) => {
+        setResources(items);
+      });
+    });
+  }, []);
+
   const categories = ["All", ...Array.from(new Set(resources.map((item) => item.category)))];
-  const filtered = useMemo(() => resources.filter((item) => category === "All" || item.category === category), [category]);
+  const filtered = useMemo(() => resources.filter((item) => category === "All" || item.category === category), [category, resources]);
 
   return (
     <>

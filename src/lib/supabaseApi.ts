@@ -108,6 +108,7 @@ export type AuthenticatedUser = {
   name: string;
   email: string;
   role: Role;
+  id?: string;
 };
 
 export type AdminSubmissionSummary = {
@@ -197,6 +198,69 @@ export async function fetchTrials() {
 export async function createTrial(trial: Trial) {
   const client = assertSupabase();
   const { data, error } = await client.from("trials").insert(fromTrial(trial)).select("*").single();
+
+  if (error) {
+    throw error;
+  }
+  
+  return toTrial(data as TrialRow);
+}
+
+export async function fetchNewsItems() {
+  const client = await import("./supabase").then((m) => m.supabase);
+  if (!client) return [];
+
+  const { data, error } = await client.from("news_items").select("*").order("created_at", { ascending: false });
+  if (error) {
+    console.error("Error fetching news:", error);
+    return [];
+  }
+  return data;
+}
+
+export async function createNewsItem(item: { title: string; date: string; category: string; summary: string; image?: string; status: string }) {
+  const client = await import("./supabase").then((m) => m.supabase);
+  if (!client) throw new Error("Supabase is missing");
+
+  // Format date correctly if empty
+  const payload = { ...item, date: item.date || new Date().toISOString() };
+  if (!payload.image) {
+    payload.image = "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=800&q=80"; // fallback
+  }
+
+  const { data, error } = await client.from("news_items").insert(payload).select("*").single();
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+export async function updateNewsItemStatus(id: string, status: string) {
+  const client = await import("./supabase").then((m) => m.supabase);
+  if (!client) throw new Error("Supabase is missing");
+
+  const { data, error } = await client.from("news_items").update({ status }).eq("id", id).select("*").single();
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+export async function fetchResources() {
+  const client = await import("./supabase").then((m) => m.supabase);
+  if (!client) return [];
+
+  const { data, error } = await client.from("resources").select("*").order("created_at", { ascending: false });
+  if (error) {
+    console.error("Error fetching resources:", error);
+    return [];
+  }
+  return data;
+}
+
+export async function fetchTrialRecord(id: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("trials").select("*").eq("id", id).single();
 
   if (error) {
     throw error;
@@ -339,6 +403,26 @@ export async function signOut() {
   await client.auth.signOut();
 }
 
+export async function changeUserPassword(newPassword: string) {
+  const client = assertSupabase();
+  const { error } = await client.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+}
+
+export async function uploadDocument(file: File, bucket = 'documents') {
+  const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) throw new Error("Must be logged in to upload documents.");
+  
+  const fileExt = file.name.split('.').pop();
+  const fileName = `${userData.user.id}/${Math.random().toString(36).substring(2)}.${fileExt}`;
+  
+  const { data, error } = await client.storage.from(bucket).upload(fileName, file);
+  if (error) throw error;
+  
+  return data.path;
+}
+
 export async function fetchStakeholderVerificationStatus(email: string) {
   const client = assertSupabase();
   const { data, error } = await client
@@ -354,6 +438,76 @@ export async function fetchStakeholderVerificationStatus(email: string) {
   }
 
   return (data?.status as string | undefined) ?? null;
+}
+
+export type PatientProfileTableData = {
+  bloodGroup: string;
+  allergies: string;
+  currentMedications: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  emergencyContactRelation: string;
+};
+
+export async function fetchPatientProfile() {
+  const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) return null;
+  const { data, error } = await client.from("patient_profiles").select("*").eq("user_id", userData.user.id).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  
+  return {
+    bloodGroup: data.blood_group || "",
+    allergies: data.allergies || "",
+    currentMedications: data.current_medications || "",
+    emergencyContactName: data.emergency_contact_name || "",
+    emergencyContactPhone: data.emergency_contact_phone || "",
+    emergencyContactRelation: data.emergency_contact_relation || ""
+  };
+}
+
+export async function savePatientProfile(profile: PatientProfileTableData) {
+  const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) throw new Error("Must be logged in to save profile");
+  
+  const payload = {
+    user_id: userData.user.id,
+    blood_group: profile.bloodGroup,
+    allergies: profile.allergies,
+    current_medications: profile.currentMedications,
+    emergency_contact_name: profile.emergencyContactName,
+    emergency_contact_phone: profile.emergencyContactPhone,
+    emergency_contact_relation: profile.emergencyContactRelation,
+    updated_at: new Date().toISOString()
+  };
+  
+  const { error } = await client.from("patient_profiles").upsert(payload, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+export async function toggleTrialBookmark(trialId: string, isBookmarked: boolean) {
+  const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) throw new Error("Must be logged in");
+  
+  if (isBookmarked) {
+    const { error } = await client.from("patient_bookmarks").insert({ user_id: userData.user.id, trial_id: trialId });
+    if (error && error.code !== '23505') throw error; // Ignore unique constraint violation
+  } else {
+    const { error } = await client.from("patient_bookmarks").delete().eq("user_id", userData.user.id).eq("trial_id", trialId);
+    if (error) throw error;
+  }
+}
+
+export async function fetchPatientBookmarks() {
+  const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user) return [];
+  const { data, error } = await client.from("patient_bookmarks").select("trial_id").eq("user_id", userData.user.id);
+  if (error) throw error;
+  return data.map(r => r.trial_id as string);
 }
 
 export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
@@ -372,6 +526,7 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     name: String(data.user.user_metadata?.full_name ?? data.user.email.split("@")[0]?.replace(/[._-]/g, " ") ?? "User"),
     email: data.user.email,
     role,
+    id: data.user.id
   };
 }
 

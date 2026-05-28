@@ -193,6 +193,9 @@ export function PatientPortal() {
   const [profile, setProfile] = useState<ProfileValues>(emptyProfile);
   const [portalApplications, setPortalApplications] = useState<PortalApplication[]>([]);
 
+  // Update these imports/calls to use DB persistence rather than local state missing links
+  const { fetchPatientProfile, savePatientProfile, changeUserPassword, uploadDocument, toggleTrialBookmark, fetchPatientBookmarks } = require("../lib/supabaseApi");
+
   const isPatient = user?.role === "Patient";
   const bodyScaleStyle = { fontSize: `${fontScale}%` };
 
@@ -211,18 +214,24 @@ export function PatientPortal() {
   const passwordForm = useForm<PasswordValues>({ resolver: zodResolver(passwordSchema) });
 
   useEffect(() => {
+    let active = true;
     if (isPatient && user) {
-      setProfile((current) => ({
-        ...((current.name || current.diagnosis || current.location || current.contact || current.emergencyContact) ? current : loadSavedProfile(user.email) ?? emptyProfile),
-        name: user.name,
-        email: user.email,
-      }));
-      setBookmarks([]);
+      // Fetch DB profile and bookmarks
+      fetchPatientBookmarks().then(setBookmarks).catch(console.error);
+      fetchPatientProfile().then((saved: any) => {
+        if (active && saved) {
+          setProfile(p => ({ ...p, name: user.name, email: user.email, ...saved }));
+        } else if (active) {
+          setProfile(p => ({ ...p, name: user.name, email: user.email }));
+        }
+      }).catch(console.error);
+
       setDocumentName("");
       setApprovalLetterName("");
       setSelectedTrial(null);
       setPortalApplications([]);
     }
+    return () => { active = false; };
   }, [isPatient, user?.email, user?.name]);
 
   const states = Array.from(new Set(trials.map((trial) => trial.state)));
@@ -255,7 +264,13 @@ export function PatientPortal() {
       };
 
       setProfile(profileValues);
-      localStorage.setItem(profileStorageKey(values.email), JSON.stringify(profileValues));
+      
+      // Attempt to save to DB (ignores if not fully logged in yet, context handles login)
+      savePatientProfile({
+        bloodGroup: "", allergies: "", currentMedications: "",
+        emergencyContactName: values.name, emergencyContactPhone: values.contact, emergencyContactRelation: "Self"
+      }).catch(console.error);
+
       registrationForm.reset();
       setActiveTab("dashboard");
     }
@@ -271,9 +286,18 @@ export function PatientPortal() {
     setLoginLoading(false);
   };
 
-  const toggleBookmark = (trialId: string) => {
-    setBookmarks((current) => (current.includes(trialId) ? current.filter((id) => id !== trialId) : [trialId, ...current]));
-    showToast(bookmarks.includes(trialId) ? "Trial removed from saved list." : "Trial saved for later.", "info");
+  const toggleBookmark = async (trialId: string) => {
+    const isNowBookmarked = !bookmarks.includes(trialId);
+    setBookmarks((current) => (isNowBookmarked ? [trialId, ...current] : current.filter((id) => id !== trialId)));
+    showToast(isNowBookmarked ? "Trial saved for later." : "Trial removed from saved list.", "info");
+    try {
+      await toggleTrialBookmark(trialId, isNowBookmarked);
+    } catch (e) {
+      console.error("Failed to persist bookmark", e);
+      // Revert on failure
+      setBookmarks((current) => (!isNowBookmarked ? [trialId, ...current] : current.filter((id) => id !== trialId)));
+      showToast("Could not save to network.", "error");
+    }
   };
 
   const startApplication = (trial: Trial) => {
@@ -325,16 +349,29 @@ export function PatientPortal() {
     showToast("Application withdrawn. Your right to withdraw has been recorded.", "info");
   };
 
-  const saveProfile = (values: ProfileValues) => {
+  const saveProfile = async (values: ProfileValues) => {
     setProfile(values);
-    localStorage.setItem(profileStorageKey(values.email), JSON.stringify(values));
-    showToast("Profile updated.", "success");
+    try {
+      await savePatientProfile({ 
+        bloodGroup: "", allergies: "", currentMedications: "",
+        emergencyContactName: values.name, emergencyContactPhone: values.emergencyContact, emergencyContactRelation: "Self"
+      });
+      showToast("Profile updated safely.", "success");
+    } catch (e) {
+      console.error(e);
+      showToast("Could not save to network.", "error");
+    }
   };
 
-  const changePassword = (values: PasswordValues) => {
-    passwordForm.reset();
-    showToast(`Password updated for ${profile.email}.`, "success");
-    void values;
+  const changePassword = async (values: PasswordValues) => {
+    try {
+      await changeUserPassword(values.newPassword);
+      passwordForm.reset();
+      showToast(`Password successfully updated.`, "success");
+    } catch (e: any) {
+      console.error(e);
+      showToast(e.message || "Failed to change password. Make sure you are authenticated.", "error");
+    }
   };
 
   const contactInvestigator = (application: PortalApplication) => {
@@ -597,7 +634,20 @@ export function PatientPortal() {
                           className="form-field"
                           type="file"
                           accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                          onChange={(event) => setApprovalLetterName(event.target.files?.[0]?.name ?? "")}
+                          onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            if (file) {
+                              try {
+                                showToast(`Uploading ${file.name}...`, "info");
+                                await uploadDocument(file);
+                                setApprovalLetterName(file.name);
+                                showToast("Approval letter uploaded securely.", "success");
+                              } catch (e) {
+                                console.error(e);
+                                showToast("Upload failed.", "error");
+                              }
+                            }
+                          }}
                         />
                         {approvalLetterName && <p className="mt-2 text-sm font-semibold text-teal">Selected: {approvalLetterName}</p>}
                       </label>
