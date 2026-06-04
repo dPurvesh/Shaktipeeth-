@@ -195,6 +195,18 @@ export async function fetchTrials() {
   ];
 }
 
+export async function seedTrialCatalog() {
+  const client = assertSupabase();
+  const payload = trialSeed.map((trial) => fromTrial(trial));
+  const { error } = await client.from("trials").upsert(payload, { onConflict: "id" });
+
+  if (error) {
+    throw error;
+  }
+
+  return payload.length;
+}
+
 export async function createTrial(trial: Trial) {
   const client = assertSupabase();
   const { data, error } = await client.from("trials").insert(fromTrial(trial)).select("*").single();
@@ -710,21 +722,6 @@ export async function submitStakeholderTrialProposal(payload: StakeholderTrialPr
 
 export async function submitStakeholderVerification(payload: StakeholderVerificationPayload) {
   const client = assertSupabase();
-  // Prevent duplicate verification requests by email or verification ID
-  const { data: existing, error: existingError } = await client
-    .from("stakeholder_verification_requests")
-    .select("id")
-    .or(`lower(email).eq.${payload.email.toLowerCase()},verification_id.eq.${payload.verificationId}`)
-    .limit(1)
-    .maybeSingle();
-
-  if (existingError) {
-    throw existingError;
-  }
-
-  if (existing) {
-    throw new Error("A stakeholder with this email or verification ID already exists. If this is you, please sign in or contact support.");
-  }
   const { error } = await client.from("stakeholder_verification_requests").insert({
     role_type: payload.roleType,
     full_name: payload.fullName,
@@ -741,6 +738,10 @@ export async function submitStakeholderVerification(payload: StakeholderVerifica
   });
 
   if (error) {
+    if (error.code === "23505") {
+      // Unique constraint hit; treat as success.
+      return;
+    }
     const fallbackMessage = [
       `Stakeholder verification request`,
       `Role: ${payload.roleType}`,
@@ -784,7 +785,7 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     client.from("event_registrations").select("id, name, email, event").order("created_at", { ascending: false }).limit(8),
   ]);
 
-  const errors = [patients.error, memberships.error, applications.error, messages.error, events.error].filter(Boolean);
+  const errors = [patients.error, memberships.error, applications.error, proposals.error, verifications.error, messages.error, events.error].filter(Boolean);
   if (errors.length > 0) {
     throw errors[0];
   }

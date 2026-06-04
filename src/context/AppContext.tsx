@@ -63,6 +63,7 @@ interface AppContextValue {
   language: "English" | "Hindi";
   login: (email: string, password: string, role: Role) => Promise<boolean>;
   logout: () => Promise<void>;
+  refreshTrials: () => Promise<void>;
   setLanguage: (language: "English" | "Hindi") => void;
   showToast: (message: string, type?: ToastType) => void;
   submitContactMessage: (payload: ContactMessagePayload) => Promise<boolean>;
@@ -144,6 +145,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
+  }, [showToast]);
+
+  const refreshTrials = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      showToast("Supabase env variables are missing. Backend data is unavailable.", "error");
+      return;
+    }
+
+    try {
+      const remoteTrials = await fetchTrials();
+      setTrials(remoteTrials);
+    } catch (error) {
+      console.error(error);
+      showToast("Supabase tables are not ready yet. Run supabase-schema.sql, then refresh.", "info");
+    }
   }, [showToast]);
 
   useEffect(() => {
@@ -411,6 +427,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       language,
       login,
       logout,
+      refreshTrials,
       setLanguage,
       showToast,
       submitContactMessage,

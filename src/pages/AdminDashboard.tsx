@@ -19,7 +19,7 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
-import { fetchAdminSubmissionSummary, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
+import { fetchAdminSubmissionSummary, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const adminLoginSchema = z.object({
@@ -60,9 +60,10 @@ const emptyAdminSummary: AdminSubmissionSummary = {
 };
 
 export function AdminDashboard() {
-  const { user, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast } = useApp();
+  const { user, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast, refreshTrials } = useApp();
   const [loginLoading, setLoginLoading] = useState(false);
   const [trialLoading, setTrialLoading] = useState(false);
+  const [seedLoading, setSeedLoading] = useState(false);
   const [editingTrial, setEditingTrial] = useState<Trial | null>(null);
   const [adminSummary, setAdminSummary] = useState<AdminSubmissionSummary>(emptyAdminSummary);
   const [adminDataLoading, setAdminDataLoading] = useState(false);
@@ -86,36 +87,27 @@ export function AdminDashboard() {
     resolver: zodResolver(trialSchema),
   });
 
+  const refreshAdminSummary = async () => {
+    setAdminDataLoading(true);
+    try {
+      const summary = await fetchAdminSubmissionSummary();
+      setAdminSummary(summary);
+    } catch (error) {
+      console.error(error);
+      setAdminSummary(emptyAdminSummary);
+      showToast("Could not load admin submissions. Check Supabase admin read policies or addon tables.", "error");
+    } finally {
+      setAdminDataLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (user?.role !== "Admin") {
       return;
     }
 
-    let active = true;
-    setAdminDataLoading(true);
-    fetchAdminSubmissionSummary()
-      .then((summary) => {
-        if (active) {
-          setAdminSummary(summary);
-        }
-      })
-      .catch((error) => {
-        console.error(error);
-        if (active) {
-          setAdminSummary(emptyAdminSummary);
-          showToast("Could not load admin submissions. Check Supabase admin read policies or addon tables.", "error");
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setAdminDataLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [showToast, user?.role]);
+    void refreshAdminSummary();
+  }, [user?.role]);
 
   const dashboardCounts = useMemo(
     () => ({
@@ -245,6 +237,20 @@ export function AdminDashboard() {
     setTrialLoading(false);
   };
 
+  const seedTrials = async () => {
+    setSeedLoading(true);
+    try {
+      const count = await seedTrialCatalog();
+      await refreshTrials();
+      showToast(`Seeded ${count} trials into Supabase.`, "success");
+    } catch (error) {
+      console.error(error);
+      showToast("Could not seed trials. Check admin permissions and Supabase policies.", "error");
+    } finally {
+      setSeedLoading(false);
+    }
+  };
+
   const updateMembership = async (id: string, status: string) => {
     const previous = adminSummary.memberships;
     setAdminSummary((current) => ({
@@ -356,6 +362,17 @@ export function AdminDashboard() {
             <div className="flex items-center gap-3">
               <Edit3 className="h-6 w-6 text-teal" aria-hidden="true" />
               <h2 className="text-2xl font-bold text-navy">Manage Trials</h2>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+              <button
+                type="button"
+                onClick={seedTrials}
+                disabled={seedLoading}
+                className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70"
+              >
+                {seedLoading ? "Seeding..." : "Seed sample trials"}
+              </button>
+              <span>Use once to sync the demo trials into Supabase for patient applications.</span>
             </div>
             <div className="mt-6 grid gap-4">
               {trials.map((trial) => (
@@ -543,6 +560,17 @@ export function AdminDashboard() {
             <div className="flex items-center gap-3">
               <UsersRound className="h-6 w-6 text-teal" aria-hidden="true" />
               <h2 className="text-2xl font-bold text-navy">Manage Users & Submissions</h2>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+              <button
+                type="button"
+                onClick={refreshAdminSummary}
+                disabled={adminDataLoading}
+                className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70"
+              >
+                {adminDataLoading ? "Refreshing..." : "Refresh submissions"}
+              </button>
+              <span>Use this after new stakeholder verification requests are submitted.</span>
             </div>
             {adminDataLoading && <p className="mt-3 text-sm font-semibold text-slate-600">Loading Supabase submissions...</p>}
             <div className="mt-6 space-y-4">

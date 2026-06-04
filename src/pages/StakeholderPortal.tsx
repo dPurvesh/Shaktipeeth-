@@ -113,19 +113,17 @@ export function StakeholderPortal() {
         summary: "Your active stakeholder console with access summary and next actions.",
       },
     ],
-    [],
+    [proposalUnlocked],
   );
 
   useEffect(() => {
     if (user?.role === "Investigator") {
-      setActiveSection("workspace");
+      setActiveSection((section) => (section === "login" || section === "verify" ? "workspace" : section));
       return;
     }
 
-    if (activeSection === "workspace") {
-      setActiveSection("login");
-    }
-  }, [activeSection, user?.role]);
+    setActiveSection((section) => (section === "workspace" || section === "proposal" ? "login" : section));
+  }, [user?.role]);
 
   useEffect(() => {
     let active = true;
