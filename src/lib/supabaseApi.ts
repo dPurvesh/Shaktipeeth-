@@ -552,21 +552,33 @@ export async function submitPatientRegistration(payload: PatientRegistrationPayl
 export async function submitTrialApplication(trial: Trial, patientEmail?: string) {
   const client = assertSupabase();
   const { data: userData } = await client.auth.getUser();
-  const { data, error } = await client
-    .from("trial_applications")
-    .insert({
-      user_id: userData.user?.id ?? null,
-      trial_id: trial.id,
-      trial_title: trial.title,
-      patient_email: patientEmail ?? userData.user?.email ?? null,
-      consent_note: "User clicked Express Interest / Apply after seeing consent information note.",
-    })
-    .select("id, trial_id, trial_title, status, created_at")
-    .single();
+  const payload = {
+    user_id: userData.user?.id ?? null,
+    trial_id: trial.id,
+    trial_title: trial.title,
+    patient_email: patientEmail ?? userData.user?.email ?? null,
+    consent_note: "User clicked Express Interest / Apply after seeing consent information note.",
+  };
 
-  if (error) {
-    throw error;
+  const attemptInsert = async (dataPayload: Record<string, unknown>) =>
+    client
+      .from("trial_applications")
+      .insert(dataPayload)
+      .select("id, trial_id, trial_title, status, created_at")
+      .single();
+
+  let data;
+  let error;
+
+  ({ data, error } = await attemptInsert(payload));
+
+  if (error && String(error.message || "").toLowerCase().includes("consent_note")) {
+    // Backward compatibility: older schema without consent_note
+    const { consent_note: _consent, ...fallbackPayload } = payload as Record<string, unknown>;
+    ({ data, error } = await attemptInsert(fallbackPayload));
   }
+
+  if (error || !data) throw error ?? new Error("Trial application insert returned no data.");
 
   return {
     id: data.id as string,
@@ -835,4 +847,37 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       event: row.event as string,
     })),
   };
+}
+
+export type StakeholderKpiCounts = {
+  activeSiteFeasibilities: number;
+  recruitmentPipelines: number;
+  consortiumPartners: number;
+  pendingReviews: number;
+};
+
+export async function fetchStakeholderKpiCounts(): Promise<StakeholderKpiCounts> {
+  const client = assertSupabase();
+
+  // Active site feasibilities: count of trials that are recruiting or active
+  const trialsRes = await client.from('trials').select('id', { count: 'exact', head: true }).in('status', ['Recruiting', 'Active']);
+  if (trialsRes.error) throw trialsRes.error;
+  const activeSiteFeasibilities = Number(trialsRes.count ?? 0);
+
+  // Recruitment pipelines: total trial applications
+  const appsRes = await client.from('trial_applications').select('id', { count: 'exact', head: true });
+  if (appsRes.error) throw appsRes.error;
+  const recruitmentPipelines = Number(appsRes.count ?? 0);
+
+  // Consortium partners: total membership applications
+  const membersRes = await client.from('membership_applications').select('id', { count: 'exact', head: true });
+  if (membersRes.error) throw membersRes.error;
+  const consortiumPartners = Number(membersRes.count ?? 0);
+
+  // Pending reviews: stakeholder verification requests in 'Pending' state
+  const pendingRes = await client.from('stakeholder_verification_requests').select('id', { count: 'exact', head: true }).eq('status', 'Pending');
+  if (pendingRes.error) throw pendingRes.error;
+  const pendingReviews = Number(pendingRes.count ?? 0);
+
+  return { activeSiteFeasibilities, recruitmentPipelines, consortiumPartners, pendingReviews };
 }

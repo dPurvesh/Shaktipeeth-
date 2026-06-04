@@ -209,7 +209,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return true;
       } catch (error) {
         console.error(error);
-        showToast("Could not save your trial application. Please try again or contact patient navigation.", "error");
+        const message = error instanceof Error ? error.message : "";
+        const hint = message.toLowerCase().includes("trial_applications") || message.toLowerCase().includes("permission")
+          ? " Check that supabase-schema.sql is applied and RLS policies allow inserts."
+          : "";
+        showToast(`Could not save your trial application.${hint}`, "error");
         return false;
       }
     },

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
+import { fetchStakeholderKpiCounts } from "../lib/supabaseApi";
 
 const stakeholderLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
@@ -49,15 +50,9 @@ type StakeholderLoginValues = z.infer<typeof stakeholderLoginSchema>;
 type ProposalValues = z.infer<typeof proposalSchema>;
 type VerificationValues = z.infer<typeof verificationSchema>;
 
-const pipeline = [
-  { title: "Protocol feasibility", count: 7, tone: "bg-teal/10 text-teal" },
-  { title: "Site selection", count: 12, tone: "bg-gold/15 text-amber-800" },
-  { title: "Recruitment active", count: 18, tone: "bg-navy/10 text-navy" },
-  { title: "Quality review", count: 5, tone: "bg-slate-100 text-slate-700" },
-];
-
 export function StakeholderPortal() {
   const { user, login, logout, submitStakeholderTrialProposal, submitStakeholderVerification } = useApp();
+  const [kpis, setKpis] = useState<{ label: string; value: number; icon: any }[]>([]);
   const [loginLoading, setLoginLoading] = useState(false);
   const [proposalLoading, setProposalLoading] = useState(false);
   const [verificationLoading, setVerificationLoading] = useState(false);
@@ -132,6 +127,27 @@ export function StakeholderPortal() {
     }
   }, [activeSection, user?.role]);
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const counts = await fetchStakeholderKpiCounts();
+        if (!active) return;
+        setKpis([
+          { label: "Active site feasibilities", value: counts.activeSiteFeasibilities, icon: ClipboardCheck },
+          { label: "Recruitment pipelines", value: counts.recruitmentPipelines, icon: LineChart },
+          { label: "Consortium partners", value: counts.consortiumPartners, icon: Network },
+          { label: "Pending reviews", value: counts.pendingReviews, icon: UsersRound },
+        ]);
+      } catch (e) {
+        console.error("Failed to load KPI counts", e);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const onLogin = async (values: StakeholderLoginValues) => {
     setLoginLoading(true);
     await login(values.email, values.password, "Investigator");
@@ -193,12 +209,15 @@ export function StakeholderPortal() {
           />
           <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
             <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                { label: "Active site feasibilities", value: "31", icon: ClipboardCheck },
-                { label: "Recruitment pipelines", value: "18", icon: LineChart },
-                { label: "Consortium partners", value: "64", icon: Network },
-                { label: "Pending reviews", value: "9", icon: UsersRound },
-              ].map(({ label, value, icon: Icon }) => (
+              {(kpis.length
+                ? kpis
+                : [
+                    { label: "Active site feasibilities", value: 31, icon: ClipboardCheck },
+                    { label: "Recruitment pipelines", value: 18, icon: LineChart },
+                    { label: "Consortium partners", value: 64, icon: Network },
+                    { label: "Pending reviews", value: 9, icon: UsersRound },
+                  ]
+              ).map(({ label, value, icon: Icon }) => (
                 <div key={label} className="rounded-md bg-mist p-4">
                   <Icon className="h-6 w-6 text-teal" aria-hidden="true" />
                   <p className="mt-3 text-3xl font-bold text-navy">{value}</p>
@@ -266,10 +285,15 @@ export function StakeholderPortal() {
             <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-xl font-bold text-navy">Recruitment Dashboard</h3>
               <div className="mt-5 grid gap-3">
-                {pipeline.map((item) => (
-                  <div key={item.title} className="flex items-center justify-between rounded-md border border-slate-200 bg-mist p-4">
-                    <span className="font-bold text-navy">{item.title}</span>
-                    <span className={`rounded-full px-3 py-1 text-sm font-bold ${item.tone}`}>{item.count}</span>
+                {(kpis.length ? kpis : [
+                  { label: "Protocol feasibility", value: 7, icon: ClipboardCheck },
+                  { label: "Site selection", value: 12, icon: LineChart },
+                  { label: "Recruitment active", value: 18, icon: Network },
+                  { label: "Quality review", value: 5, icon: UsersRound },
+                ]).map((item) => (
+                  <div key={item.label} className="flex items-center justify-between rounded-md border border-slate-200 bg-mist p-4">
+                    <span className="font-bold text-navy">{item.label}</span>
+                    <span className={`rounded-full px-3 py-1 text-sm font-bold`}>{item.value}</span>
                   </div>
                 ))}
               </div>

@@ -24,7 +24,7 @@ import {
   UserPlus,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { z } from "zod";
@@ -33,6 +33,14 @@ import { PasswordStrength } from "../components/PasswordStrength";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApp } from "../context/AppContext";
+import {
+  changeUserPassword,
+  fetchPatientBookmarks,
+  fetchPatientProfile,
+  savePatientProfile,
+  toggleTrialBookmark,
+  uploadDocument,
+} from "../lib/supabaseApi";
 import type { Trial, TrialPhase, TrialStatus } from "../types";
 
 const emailField = z.preprocess((value) => String(value).trim().toLowerCase(), z.string().email("Please enter a valid email."));
@@ -130,6 +138,20 @@ const tabItems: Array<{ id: PortalTab; label: string; icon: typeof UserCog }> = 
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
+const diagnosisOptions = [
+  "Breast cancer",
+  "Lung cancer",
+  "Cervical cancer",
+  "Leukemia",
+  "Lymphoma",
+  "Diabetes",
+  "Heart disease",
+  "Hypertension",
+  "Asthma",
+  "Autoimmune disorders",
+  "Rare disease",
+];
+
 const emptyProfile: ProfileValues = {
   name: "",
   age: "" as unknown as number,
@@ -158,6 +180,14 @@ const loadSavedProfile = (email: string): ProfileValues | null => {
     };
   } catch {
     return null;
+  }
+};
+
+const saveProfileToStorage = (profile: ProfileValues) => {
+  try {
+    localStorage.setItem(profileStorageKey(profile.email), JSON.stringify(profile));
+  } catch {
+    // Ignore storage failures (private browsing, quota, etc.)
   }
 };
 
@@ -192,9 +222,7 @@ export function PatientPortal() {
   const [location, setLocation] = useState("All");
   const [profile, setProfile] = useState<ProfileValues>(emptyProfile);
   const [portalApplications, setPortalApplications] = useState<PortalApplication[]>([]);
-
-  // Update these imports/calls to use DB persistence rather than local state missing links
-  const { fetchPatientProfile, savePatientProfile, changeUserPassword, uploadDocument, toggleTrialBookmark, fetchPatientBookmarks } = require("../lib/supabaseApi");
+  const applicationFormRef = useRef<HTMLFormElement | null>(null);
 
   const isPatient = user?.role === "Patient";
   const bodyScaleStyle = { fontSize: `${fontScale}%` };
@@ -216,13 +244,19 @@ export function PatientPortal() {
   useEffect(() => {
     let active = true;
     if (isPatient && user) {
+      // Load local profile snapshot and bookmarks
+      const savedLocal = loadSavedProfile(user.email);
+      if (savedLocal) {
+        setProfile({ ...savedLocal, name: user.name, email: user.email });
+      } else {
+        setProfile((current) => ({ ...current, name: user.name, email: user.email }));
+      }
+
       // Fetch DB profile and bookmarks
       fetchPatientBookmarks().then(setBookmarks).catch(console.error);
       fetchPatientProfile().then((saved: any) => {
         if (active && saved) {
-          setProfile(p => ({ ...p, name: user.name, email: user.email, ...saved }));
-        } else if (active) {
-          setProfile(p => ({ ...p, name: user.name, email: user.email }));
+          setProfile((p) => ({ ...p, name: user.name, email: user.email, ...saved }));
         }
       }).catch(console.error);
 
@@ -264,6 +298,7 @@ export function PatientPortal() {
       };
 
       setProfile(profileValues);
+      saveProfileToStorage(profileValues);
       
       // Attempt to save to DB (ignores if not fully logged in yet, context handles login)
       savePatientProfile({
@@ -305,6 +340,9 @@ export function PatientPortal() {
     setActiveTab("trials");
     applicationForm.reset({ doctorName: "", doctorContact: "", notes: "", consent: false });
     setApprovalLetterName("");
+    requestAnimationFrame(() => {
+      applicationFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   };
 
   const submitApplication = async (values: ApplicationValues) => {
@@ -351,6 +389,7 @@ export function PatientPortal() {
 
   const saveProfile = async (values: ProfileValues) => {
     setProfile(values);
+    saveProfileToStorage(values);
     try {
       await savePatientProfile({ 
         bloodGroup: "", allergies: "", currentMedications: "",
@@ -377,6 +416,19 @@ export function PatientPortal() {
   const contactInvestigator = (application: PortalApplication) => {
     showToast(`Secure message opened for ${application.investigator}.`, "info");
   };
+
+  const suggestedTrials = useMemo(() => {
+    const diagnosis = profile.diagnosis.trim().toLowerCase();
+    if (!diagnosis) {
+      return trials.filter((trial) => trial.status === "Recruiting").slice(0, 3);
+    }
+
+    const matches = trials.filter((trial) =>
+      [trial.title, trial.area, trial.description].some((value) => value.toLowerCase().includes(diagnosis)),
+    );
+
+    return (matches.length > 0 ? matches : trials).slice(0, 3);
+  }, [profile.diagnosis, trials]);
 
   if (isPatient) {
     const activeApplications = portalApplications.filter((application) => application.status !== "Withdrawn");
@@ -505,6 +557,27 @@ export function PatientPortal() {
                       )}
                     </div>
                   </div>
+                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                    <h2 className="text-2xl font-bold text-navy">Suggested trials for you</h2>
+                    <p className="mt-2 text-sm text-slate-600">Based on {profile.diagnosis || "your profile"}.</p>
+                    <div className="mt-4 space-y-3">
+                      {suggestedTrials.length > 0 ? (
+                        suggestedTrials.map((trial) => (
+                          <button
+                            key={trial.id}
+                            type="button"
+                            onClick={() => startApplication(trial)}
+                            className="focus-ring w-full rounded-md border border-slate-200 p-4 text-left hover:border-teal"
+                          >
+                            <p className="font-bold text-navy">{trial.title}</p>
+                            <p className="mt-1 text-sm text-slate-600">{trial.sites[0]}</p>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="rounded-md bg-mist p-4 text-slate-700">No suggestions yet.</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -601,7 +674,7 @@ export function PatientPortal() {
                 </div>
 
                 {selectedTrial && (
-                  <form onSubmit={applicationForm.handleSubmit(submitApplication)} className="contrast-panel rounded-md border border-teal bg-white p-6 shadow-soft" noValidate>
+                  <form ref={applicationFormRef} onSubmit={applicationForm.handleSubmit(submitApplication)} className="contrast-panel rounded-md border border-teal bg-white p-6 shadow-soft" noValidate>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className="text-sm font-bold uppercase tracking-wide text-teal">Multi-step application</p>
@@ -694,7 +767,6 @@ export function PatientPortal() {
                     {[
                       ["name", "Full name", "text"],
                       ["age", "Age", "number"],
-                      ["diagnosis", "Diagnosis", "text"],
                       ["location", "Location", "text"],
                       ["contact", "Contact number", "tel"],
                       ["email", "Email", "email"],
@@ -706,6 +778,16 @@ export function PatientPortal() {
                         {profileForm.formState.errors[name as keyof ProfileValues] && <p className="form-error">{profileForm.formState.errors[name as keyof ProfileValues]?.message}</p>}
                       </label>
                     ))}
+                    <label>
+                      <span className="form-label">Diagnosis</span>
+                      <select className="form-field" {...profileForm.register("diagnosis")}>
+                        <option value="">Select</option>
+                        {diagnosisOptions.map((item) => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
+                      </select>
+                      {profileForm.formState.errors.diagnosis && <p className="form-error">{profileForm.formState.errors.diagnosis.message}</p>}
+                    </label>
                     <label>
                       <span className="form-label">Gender</span>
                       <select className="form-field" {...profileForm.register("gender")}>
@@ -922,7 +1004,12 @@ export function PatientPortal() {
               </label>
               <label>
                 <span className="form-label">Diagnosis</span>
-                <input className="form-field" {...registrationForm.register("diagnosis")} />
+                <select className="form-field" {...registrationForm.register("diagnosis")}>
+                  <option value="">Select</option>
+                  {diagnosisOptions.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
                 {registrationForm.formState.errors.diagnosis && <p className="form-error">{registrationForm.formState.errors.diagnosis.message}</p>}
               </label>
               <label>
@@ -948,16 +1035,21 @@ export function PatientPortal() {
               </label>
               <label className="md:col-span-2">
                 <span className="form-label">Medical history document</span>
-                <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (file) {
-                    try {
-                      showToast(`Document selected: ${file.name}. It will be uploaded securely when you submit registration if signed in.`, "info");
-                    } catch (e) {
-                      console.error(e);
+                <input
+                  className="form-field"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (file) {
+                      try {
+                        showToast(`Document selected: ${file.name}. It will be uploaded securely when you submit registration if signed in.`, "info");
+                      } catch (e) {
+                        console.error(e);
+                      }
                     }
-                  }
-                }} />
+                  }}
+                />
               </label>
             </div>
             <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
