@@ -11,7 +11,6 @@ import {
   FileQuestion,
   FileText,
   HelpCircle,
-  Lock,
   LogIn,
   LogOut,
   MessageCircle,
@@ -23,18 +22,18 @@ import {
   UserCog,
   UserPlus,
   XCircle,
+  Link as LinkIcon,
+  Files,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { Link } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
-import { PasswordStrength } from "../components/PasswordStrength";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { useApp } from "../context/AppContext";
 import {
-  changeUserPassword,
   fetchPatientBookmarks,
   fetchPatientProfile,
   savePatientProfile,
@@ -42,28 +41,69 @@ import {
   uploadDocument,
 } from "../lib/supabaseApi";
 import type { Trial, TrialPhase, TrialStatus } from "../types";
+import { calculateAge } from "../utils/calculateAge";
+import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient } from "../lib/supabaseApi";
+
+const INDIAN_STATES_AND_UTS = [
+  "Andaman and Nicobar Islands",
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chandigarh",
+  "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Lakshadweep",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal"
+];
 
 const emailField = z.preprocess((value) => String(value).trim().toLowerCase(), z.string().email("Please enter a valid email."));
 
 const registrationSchema = z.object({
   name: z.string().min(2, "Please enter your full name."),
-  age: z.coerce.number().min(1, "Age is required.").max(120, "Please enter a valid age."),
+  dateOfBirth: z.string().min(1, "Date of birth is required.").refine(v => !isNaN(Date.parse(v)) && new Date(v) < new Date(), "Date of birth must be in the past").refine(v => { const age = calculateAge(v); return age >= 0 && age <= 120; }, "Age must be realistically under 120"),
   gender: z.string().min(1, "Please select a gender."),
-  diagnosis: z.string().min(2, "Please enter your diagnosis."),
-  location: z.string().min(2, "Please enter your city or state."),
+  state: z.string().min(1, "Please select a state."),
+  city: z.string().min(2, "Please enter your city."),
   contact: z.string().min(10, "Please enter a valid contact number."),
   email: emailField,
-  password: z.string().min(8, "Password must be at least 8 characters."),
   consent: z.boolean().refine(Boolean, "Consent is required to create a patient profile."),
 });
 
 const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  otp: z.string().min(6, "OTP/Password must be at least 6 characters."),
 });
 
-const profileSchema = registrationSchema.omit({ password: true, consent: true }).extend({
+const profileSchema = registrationSchema.omit({ consent: true }).extend({
   emergencyContact: z.string().min(10, "Please enter an emergency contact number."),
+  diagnosis: z.string().optional().or(z.literal("")),
 });
 
 const applicationSchema = z.object({
@@ -73,24 +113,13 @@ const applicationSchema = z.object({
   consent: z.boolean().refine(Boolean, "Digital informed consent is required."),
 });
 
-const passwordSchema = z
-  .object({
-    currentPassword: z.string().min(8, "Current password is required."),
-    newPassword: z.string().min(8, "New password must be at least 8 characters."),
-    confirmPassword: z.string().min(8, "Please confirm your new password."),
-  })
-  .refine((values) => values.newPassword === values.confirmPassword, {
-    message: "Passwords do not match.",
-    path: ["confirmPassword"],
-  });
-
 type RegistrationValues = z.infer<typeof registrationSchema>;
 type LoginValues = z.infer<typeof loginSchema>;
 type ProfileValues = z.infer<typeof profileSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
-type PasswordValues = z.infer<typeof passwordSchema>;
 
-type PortalTab = "dashboard" | "trials" | "applications" | "profile" | "education" | "settings";
+
+type PortalTab = "dashboard" | "trials" | "applications" | "profile" | "education" | "connections" | "documents" | "settings";
 
 interface PortalApplication {
   id: string;
@@ -129,11 +158,13 @@ const educationItems = [
   },
 ];
 
-const tabItems: Array<{ id: PortalTab; label: string; icon: typeof UserCog }> = [
+const tabItems: Array<{ id: PortalTab; label: string; icon: any }> = [
   { id: "dashboard", label: "Dashboard", icon: SlidersHorizontal },
   { id: "trials", label: "Find Trials", icon: Search },
   { id: "applications", label: "Applications", icon: FileCheck2 },
   { id: "profile", label: "Profile", icon: UserCog },
+  { id: "connections", label: "My Doctors", icon: LinkIcon },
+  { id: "documents", label: "Documents", icon: Files },
   { id: "education", label: "Education", icon: BookOpen },
   { id: "settings", label: "Settings", icon: Settings },
 ];
@@ -154,10 +185,11 @@ const diagnosisOptions = [
 
 const emptyProfile: ProfileValues = {
   name: "",
-  age: "" as unknown as number,
+  dateOfBirth: "",
   gender: "",
   diagnosis: "",
-  location: "",
+  state: "",
+  city: "",
   contact: "",
   email: "",
   emergencyContact: "",
@@ -207,10 +239,79 @@ export function PatientPortal() {
     user,
   } = useApp();
 
+  const navigate = useNavigate();
+  const routerLocation = useLocation();
+
   const [loading, setLoading] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<PortalTab>("dashboard");
+  const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [bookmarks, setBookmarks] = useState<string[]>([]);
+  const [doctorCodeInput, setDoctorCodeInput] = useState("");
+  const [doctorConnections, setDoctorConnections] = useState<any[]>([]);
+  const [consentRequests, setConsentRequests] = useState<any[]>([]);
+  const [advocateCodeInput, setAdvocateCodeInput] = useState("");
+  const [advocateConnections, setAdvocateConnections] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadData() {
+      if (!user) return;
+      try {
+        const conns = await fetchPatientDoctorConnectionsForPatient(user.email);
+        const consents = await fetchPatientConsentRequests(user.email);
+        const advConns = await fetchPatientAdvocateConnectionsForPatient(user.email);
+        if (!active) return;
+        setDoctorConnections(conns);
+        setConsentRequests(consents);
+        setAdvocateConnections(advConns);
+      } catch (e) {}
+    }
+    if (activeTab === "connections" || activeTab === "dashboard") {
+       void loadData();
+    }
+    return () => { active = false; };
+  }, [user, activeTab]);
+
+  async function handleInviteDoctor() {
+    if (!user || !doctorCodeInput) return;
+    try {
+      await inviteDoctorByCode(user.email, doctorCodeInput);
+      showToast("Connection request sent to doctor", "success");
+      setDoctorCodeInput("");
+      const conns = await fetchPatientDoctorConnectionsForPatient(user.email);
+      setDoctorConnections(conns);
+    } catch (e: any) {
+      showToast(e.message || "Failed to send connection request", "error");
+    }
+  }
+
+  async function handleInviteAdvocate() {
+    if (!user || !advocateCodeInput) return;
+    try {
+      await inviteAdvocateByCode(user.email, advocateCodeInput);
+      showToast("Connection request sent to patient advocate", "success");
+      setAdvocateCodeInput("");
+      const advConns = await fetchPatientAdvocateConnectionsForPatient(user.email);
+      setAdvocateConnections(advConns);
+    } catch (e: any) {
+      showToast(e.message || "Failed to send advocate connection request", "error");
+    }
+  }
+
+  async function handleConsentStatus(id: string, status: "approved" | "declined") {
+    try {
+      await updateConsentStatus(id, status);
+      showToast(`Consent ${status}`, "success");
+      if (user) {
+         const consents = await fetchPatientConsentRequests(user.email);
+         setConsentRequests(consents);
+      }
+    } catch (e) {
+      showToast("Failed to update consent", "error");
+    }
+  }
+  
   const [selectedTrial, setSelectedTrial] = useState<Trial | null>(null);
   const [documentName, setDocumentName] = useState("");
   const [approvalLetterName, setApprovalLetterName] = useState("");
@@ -222,6 +323,8 @@ export function PatientPortal() {
   const [location, setLocation] = useState("All");
   const [profile, setProfile] = useState<ProfileValues>(emptyProfile);
   const [portalApplications, setPortalApplications] = useState<PortalApplication[]>([]);
+  const [hideCompleteProfile, setHideCompleteProfile] = useState(false);
+  const [hideCompleteBanner, setHideCompleteBanner] = useState(false);
   const applicationFormRef = useRef<HTMLFormElement | null>(null);
 
   const isPatient = user?.role === "Patient";
@@ -231,7 +334,7 @@ export function PatientPortal() {
     resolver: zodResolver(registrationSchema),
     defaultValues: { gender: "", consent: false },
   });
-  const password = useWatch({ control: registrationForm.control, name: "password" }) || "";
+
 
   const loginForm = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
   const profileForm = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), values: profile });
@@ -239,7 +342,21 @@ export function PatientPortal() {
     resolver: zodResolver(applicationSchema),
     defaultValues: { consent: false },
   });
-  const passwordForm = useForm<PasswordValues>({ resolver: zodResolver(passwordSchema) });
+
+  useEffect(() => {
+    const isDashboardPath = routerLocation.pathname === "/patient-dashboard";
+    const isPortalPath = routerLocation.pathname === "/patient-portal";
+
+    if (user && user.role === "Patient") {
+      if (isPortalPath) {
+        navigate("/patient-dashboard", { replace: true });
+      }
+    } else {
+      if (isDashboardPath) {
+        navigate("/patient-portal", { replace: true });
+      }
+    }
+  }, [user, routerLocation.pathname, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -288,10 +405,11 @@ export function PatientPortal() {
     if (saved) {
       const profileValues: ProfileValues = {
         name: values.name,
-        age: values.age,
+        dateOfBirth: values.dateOfBirth,
         gender: values.gender,
-        diagnosis: values.diagnosis,
-        location: values.location,
+        diagnosis: "",
+        state: values.state,
+        city: values.city,
         contact: values.contact,
         email: values.email,
         emergencyContact: "",
@@ -307,16 +425,16 @@ export function PatientPortal() {
       }).catch(console.error);
 
       registrationForm.reset();
-      setActiveTab("dashboard");
+      navigate("/patient-dashboard", { state: { isNewUser: true } });
     }
     setLoading(false);
   };
 
   const onLogin = async (values: LoginValues) => {
     setLoginLoading(true);
-    const ok = await login(values.email, values.password, "Patient");
+    const ok = await login(values.email, values.otp, "Patient");
     if (ok) {
-      setActiveTab("dashboard");
+      navigate("/patient-dashboard");
     }
     setLoginLoading(false);
   };
@@ -336,13 +454,7 @@ export function PatientPortal() {
   };
 
   const startApplication = (trial: Trial) => {
-    setSelectedTrial(trial);
-    setActiveTab("trials");
-    applicationForm.reset({ doctorName: "", doctorContact: "", notes: "", consent: false });
-    setApprovalLetterName("");
-    requestAnimationFrame(() => {
-      applicationFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    navigate(`/clinical-trials/${trial.id}`);
   };
 
   const submitApplication = async (values: ApplicationValues) => {
@@ -402,23 +514,14 @@ export function PatientPortal() {
     }
   };
 
-  const changePassword = async (values: PasswordValues) => {
-    try {
-      await changeUserPassword(values.newPassword);
-      passwordForm.reset();
-      showToast(`Password successfully updated.`, "success");
-    } catch (e: any) {
-      console.error(e);
-      showToast(e.message || "Failed to change password. Make sure you are authenticated.", "error");
-    }
-  };
+
 
   const contactInvestigator = (application: PortalApplication) => {
     showToast(`Secure message opened for ${application.investigator}.`, "info");
   };
 
   const suggestedTrials = useMemo(() => {
-    const diagnosis = profile.diagnosis.trim().toLowerCase();
+    const diagnosis = (profile.diagnosis || "").trim().toLowerCase();
     if (!diagnosis) {
       return trials.filter((trial) => trial.status === "Recruiting").slice(0, 3);
     }
@@ -481,6 +584,59 @@ export function PatientPortal() {
           <div className="container-page">
             {activeTab === "dashboard" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+                {(!profile.diagnosis || !documentName) && !hideCompleteProfile && (
+                  <div className="lg:col-span-2 contrast-panel rounded-md border-2 border-teal bg-teal/5 p-6 shadow-sm relative">
+                    <button type="button" onClick={() => { setHideCompleteProfile(true); setHideCompleteBanner(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-navy">
+                      <XCircle className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <div className="flex items-center gap-3 mb-4">
+                      <UserCog className="h-6 w-6 text-teal" />
+                      <h2 className="text-xl font-bold text-navy">Complete Your Profile</h2>
+                    </div>
+                    <div className="grid gap-6 md:grid-cols-2">
+                      <label className="block">
+                        <span className="form-label text-navy">Diagnosis</span>
+                        <p className="text-xs text-slate-600 mb-2">Select if known — this helps us show relevant trials immediately. You can update this anytime.</p>
+                        <select className="form-field w-full" value={profile.diagnosis} onChange={(e) => setProfile({...profile, diagnosis: e.target.value})}>
+                          <option value="">Select</option>
+                          {diagnosisOptions.map(item => <option key={item} value={item}>{item}</option>)}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="form-label text-navy">Medical history document</span>
+                        <p className="text-xs text-slate-600 mb-2">Upload relevant medical records to strengthen future trial applications. You can also add this later when expressing interest in a specific trial.</p>
+                        <input className="form-field w-full bg-white" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (file) {
+                            try {
+                              showToast(`Uploading ${file.name}...`, "info");
+                              await uploadDocument(file);
+                              setDocumentName(file.name);
+                              showToast("Medical document uploaded securely.", "success");
+                            } catch (e) {
+                              console.error(e);
+                              showToast("Upload failed.", "error");
+                            }
+                          }
+                        }} />
+                        {documentName && <p className="mt-2 text-sm font-semibold text-teal">Uploaded: {documentName}</p>}
+                      </label>
+                    </div>
+                    <button type="button" onClick={() => { saveProfile(profile); setHideCompleteProfile(true); }} className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy">
+                      Save Profile
+                    </button>
+                  </div>
+                )}
+                {(!profile.diagnosis || !documentName) && hideCompleteProfile && !hideCompleteBanner && (
+                  <div className="lg:col-span-2 flex items-center justify-between gap-4 contrast-panel rounded-md border border-gold bg-gold/10 p-4 shadow-sm relative pr-12">
+                     <button type="button" onClick={() => setHideCompleteBanner(true)} className="absolute top-4 right-4 text-slate-400 hover:text-navy">
+                      <XCircle className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <p className="font-semibold text-navy">
+                      Your profile is {(!profile.diagnosis && !documentName) ? "50" : "75"}% complete — <button type="button" onClick={() => setHideCompleteProfile(false)} className="text-teal underline underline-offset-2 hover:text-navy">add {!profile.diagnosis ? "diagnosis info" : "medical records"}</button> to see personalized trial matches.
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-6">
                   <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
                     <div className="flex items-center justify-between gap-4">
@@ -523,7 +679,8 @@ export function PatientPortal() {
                     <dl className="mt-4 grid gap-3 text-slate-700">
                       {[
                         ["Diagnosis", profile.diagnosis],
-                        ["Location", profile.location],
+                        ["State", profile.state],
+                        ["City", profile.city],
                         ["Contact", profile.contact],
                         ["Email", profile.email],
                       ].map(([label, value]) => (
@@ -621,7 +778,8 @@ export function PatientPortal() {
                   </div>
                 </div>
 
-                <div className="grid gap-5 lg:grid-cols-2">
+                {!selectedTrial ? (
+                  <div className="grid gap-5 lg:grid-cols-2">
                   {visibleTrials.map((trial) => (
                     <article key={trial.id} className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-teal">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -664,77 +822,11 @@ export function PatientPortal() {
                           <Eye className="h-4 w-4" aria-hidden="true" />
                           View details
                         </Link>
-                        <button type="button" onClick={() => startApplication(trial)} className="focus-ring inline-flex items-center gap-2 rounded-md bg-teal px-4 py-3 font-bold text-white hover:bg-navy">
-                          Apply
-                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                        </button>
                       </div>
                     </article>
                   ))}
-                </div>
-
-                {selectedTrial && (
-                  <form ref={applicationFormRef} onSubmit={applicationForm.handleSubmit(submitApplication)} className="contrast-panel rounded-md border border-teal bg-white p-6 shadow-soft" noValidate>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="text-sm font-bold uppercase tracking-wide text-teal">Multi-step application</p>
-                        <h2 className="mt-1 text-2xl font-bold text-navy">{selectedTrial.title}</h2>
-                        <p className="mt-2 text-slate-700">Step 1 interest, Step 2 doctor approval, Step 3 investigator review, Step 4 screening, Step 5 enrolled.</p>
-                      </div>
-                      <button type="button" onClick={() => setSelectedTrial(null)} className="focus-ring rounded-md border border-slate-300 p-3 text-navy hover:border-red-300 hover:text-red-700" aria-label="Close application form">
-                        <XCircle className="h-5 w-5" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div className="mt-6 grid gap-4 md:grid-cols-2">
-                      <label>
-                        <span className="form-label">Doctor's name</span>
-                        <input className="form-field" {...applicationForm.register("doctorName")} />
-                        {applicationForm.formState.errors.doctorName && <p className="form-error">{applicationForm.formState.errors.doctorName.message}</p>}
-                      </label>
-                      <label>
-                        <span className="form-label">Doctor's contact</span>
-                        <input className="form-field" {...applicationForm.register("doctorContact")} />
-                        {applicationForm.formState.errors.doctorContact && <p className="form-error">{applicationForm.formState.errors.doctorContact.message}</p>}
-                      </label>
-                      <label className="md:col-span-2">
-                        <span className="form-label">Medical summary</span>
-                        <textarea className="form-field min-h-28" {...applicationForm.register("notes")} />
-                        {applicationForm.formState.errors.notes && <p className="form-error">{applicationForm.formState.errors.notes.message}</p>}
-                      </label>
-                      <label className="md:col-span-2">
-                        <span className="form-label">Upload doctor's approval letter</span>
-                        <input
-                          className="form-field"
-                          type="file"
-                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                          onChange={async (event) => {
-                            const file = event.target.files?.[0];
-                            if (file) {
-                              try {
-                                showToast(`Uploading ${file.name}...`, "info");
-                                await uploadDocument(file);
-                                setApprovalLetterName(file.name);
-                                showToast("Approval letter uploaded securely.", "success");
-                              } catch (e) {
-                                console.error(e);
-                                showToast("Upload failed.", "error");
-                              }
-                            }
-                          }}
-                        />
-                        {approvalLetterName && <p className="mt-2 text-sm font-semibold text-teal">Selected: {approvalLetterName}</p>}
-                      </label>
-                    </div>
-                    <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
-                      <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...applicationForm.register("consent")} />
-                      <span>I digitally sign informed consent to share my application, doctor details, and uploaded documents with the trial team for screening.</span>
-                    </label>
-                    {applicationForm.formState.errors.consent && <p className="form-error">{applicationForm.formState.errors.consent.message}</p>}
-                    <button type="submit" className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy">
-                      Submit application
-                    </button>
-                  </form>
-                )}
+                  </div>
+                ) : null}
               </div>
             )}
 
@@ -766,8 +858,8 @@ export function PatientPortal() {
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     {[
                       ["name", "Full name", "text"],
-                      ["age", "Age", "number"],
-                      ["location", "Location", "text"],
+                      ["dateOfBirth", "Date of Birth", "date"],
+                      ["city", "City", "text"],
                       ["contact", "Contact number", "tel"],
                       ["email", "Email", "email"],
                       ["emergencyContact", "Emergency contact", "tel"],
@@ -778,6 +870,16 @@ export function PatientPortal() {
                         {profileForm.formState.errors[name as keyof ProfileValues] && <p className="form-error">{profileForm.formState.errors[name as keyof ProfileValues]?.message}</p>}
                       </label>
                     ))}
+                    <label>
+                      <span className="form-label">State</span>
+                      <select className="form-field" {...profileForm.register("state")}>
+                        <option value="">Select State</option>
+                        {INDIAN_STATES_AND_UTS.map((item) => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
+                      </select>
+                      {profileForm.formState.errors.state && <p className="form-error">{profileForm.formState.errors.state.message}</p>}
+                    </label>
                     <label>
                       <span className="form-label">Diagnosis</span>
                       <select className="form-field" {...profileForm.register("diagnosis")}>
@@ -821,32 +923,7 @@ export function PatientPortal() {
                   </button>
                 </form>
 
-                <form onSubmit={passwordForm.handleSubmit(changePassword)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-                  <div className="flex items-center gap-3">
-                    <Lock className="h-6 w-6 text-teal" aria-hidden="true" />
-                    <h2 className="text-2xl font-bold text-navy">Change password</h2>
-                  </div>
-                  <div className="mt-6 grid gap-4">
-                    <label>
-                      <span className="form-label">Current password</span>
-                      <input className="form-field" type="password" {...passwordForm.register("currentPassword")} />
-                      {passwordForm.formState.errors.currentPassword && <p className="form-error">{passwordForm.formState.errors.currentPassword.message}</p>}
-                    </label>
-                    <label>
-                      <span className="form-label">New password</span>
-                      <input className="form-field" type="password" {...passwordForm.register("newPassword")} />
-                      {passwordForm.formState.errors.newPassword && <p className="form-error">{passwordForm.formState.errors.newPassword.message}</p>}
-                    </label>
-                    <label>
-                      <span className="form-label">Confirm password</span>
-                      <input className="form-field" type="password" {...passwordForm.register("confirmPassword")} />
-                      {passwordForm.formState.errors.confirmPassword && <p className="form-error">{passwordForm.formState.errors.confirmPassword.message}</p>}
-                    </label>
-                  </div>
-                  <button type="submit" className="focus-ring mt-6 rounded-md bg-navy px-5 py-3 font-bold text-white hover:bg-teal">
-                    Update password
-                  </button>
-                </form>
+
               </div>
             )}
 
@@ -883,6 +960,142 @@ export function PatientPortal() {
                     <FileQuestion className="h-4 w-4" aria-hidden="true" />
                     Browse all resources
                   </Link>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "connections" && (
+              <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 className="text-2xl font-bold text-navy">Connect With Doctor</h2>
+                <p className="mt-2 text-slate-600">Enter your doctor's unique code to share your medical history and trial enrollment status.</p>
+                <div className="mt-6 flex flex-col md:flex-row gap-4">
+                  <div className="flex-1">
+                    <label className="form-label">Doctor Code</label>
+                    <input className="form-field font-mono uppercase" placeholder="DOC-XXXXXX" value={doctorCodeInput} onChange={e => setDoctorCodeInput(e.target.value.toUpperCase())} />
+                  </div>
+                  <div className="flex items-end">
+                    <button onClick={handleInviteDoctor} disabled={!doctorCodeInput} className="focus-ring w-full md:w-auto rounded bg-teal px-6 py-3 font-bold text-white hover:bg-navy disabled:opacity-50">
+                      Connect
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="mt-12">
+                  <h3 className="text-lg font-bold text-navy border-b border-slate-200 pb-2 mb-4">My Connections</h3>
+                  {doctorConnections.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 bg-mist rounded border border-slate-200">
+                      <LinkIcon className="h-10 w-10 mx-auto text-slate-300 mb-2" />
+                      <p>No active doctor connections yet.</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      {doctorConnections.map((conn) => (
+                        <div key={conn.id} className="p-4 border border-slate-200 rounded-md shadow-sm">
+                          <p className="font-bold text-navy">{conn.doctorEmail}</p>
+                          <p className="text-sm text-slate-500">Connected: {new Date(conn.createdAt).toLocaleDateString()}</p>
+                          <span className={`inline-block mt-2 px-2 py-1 text-xs font-bold rounded-full ${conn.status === 'Approved' ? 'bg-teal/10 text-teal' : 'bg-orange-100 text-orange-600'}`}>
+                            {conn.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* ── Patient Advocate Section ── */}
+                <div className="mt-12 border-t border-slate-200 pt-8">
+                  <h2 className="text-2xl font-bold text-navy">Connect With a Patient Advocate</h2>
+                  <p className="mt-2 text-slate-600">If a Patient Advocate is helping you navigate clinical trials, enter their unique code below to link accounts.</p>
+                  <div className="mt-6 flex flex-col md:flex-row gap-4">
+                    <div className="flex-1">
+                      <label className="form-label">Advocate Code</label>
+                      <input
+                        className="form-field font-mono uppercase"
+                        placeholder="ADV-XXXXXX"
+                        value={advocateCodeInput}
+                        onChange={(e) => setAdvocateCodeInput(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        onClick={handleInviteAdvocate}
+                        disabled={!advocateCodeInput}
+                        className="focus-ring w-full md:w-auto rounded bg-navy px-6 py-3 font-bold text-white hover:bg-teal disabled:opacity-50"
+                      >
+                        Connect to Advocate
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-8">
+                    <h3 className="text-lg font-bold text-navy border-b border-slate-200 pb-2 mb-4">My Advocate Connections</h3>
+                    {advocateConnections.length === 0 ? (
+                      <div className="p-8 text-center text-slate-500 bg-mist rounded border border-slate-200">
+                        <p>No advocate connections yet.</p>
+                      </div>
+                    ) : (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {advocateConnections.map((conn) => (
+                          <div key={conn.id} className="p-4 border border-slate-200 rounded-md shadow-sm">
+                            <p className="font-bold text-navy">{conn.advocateEmail}</p>
+                            <p className="text-sm text-slate-500">Connected: {new Date(conn.createdAt).toLocaleDateString()}</p>
+                            <span className={`inline-block mt-2 px-2 py-1 text-xs font-bold rounded-full ${conn.status === 'Approved' ? 'bg-teal/10 text-teal' : 'bg-orange-100 text-orange-600'}`}>
+                              {conn.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-12">
+                  <h3 className="text-lg font-bold text-navy border-b border-slate-200 pb-2 mb-4">Consent Requests</h3>
+                  {consentRequests.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 bg-mist rounded border border-slate-200">
+                      <p>No pending consent requests.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {consentRequests.map((req) => (
+                        <div key={req.id} className="p-4 border border-slate-200 rounded-md shadow-sm">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <p className="font-bold text-navy">Trial: {req.trialTitle}</p>
+                              <p className="text-sm text-slate-600">Requested by: {req.doctorEmail}</p>
+                              <p className="text-sm text-slate-600">Sponsor: {req.sponsorName}</p>
+                            </div>
+                            <span className="px-2 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-600">
+                              {req.status}
+                            </span>
+                          </div>
+                          {req.status === "pending" && (
+                            <div className="mt-4 flex gap-3">
+                              <button onClick={() => handleConsentStatus(req.id, "approved")} className="px-4 py-2 bg-teal text-white rounded font-bold text-sm hover:bg-navy">Approve</button>
+                              <button onClick={() => handleConsentStatus(req.id, "declined")} className="px-4 py-2 border border-slate-300 text-slate-700 rounded font-bold text-sm hover:bg-slate-50">Decline</button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "documents" && (
+              <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 className="text-2xl font-bold text-navy">Medical Documents</h2>
+                <p className="mt-2 text-slate-600">Upload and manage your medical reports securely.</p>
+                
+                <div className="mt-6">
+                  <div className="border-2 border-dashed border-slate-300 rounded-md p-12 text-center bg-slate-50">
+                    <Files className="mx-auto h-12 w-12 text-slate-300 mb-4" />
+                    <p className="text-slate-600 font-medium">Drag and drop your reports here, or click to browse.</p>
+                    <button className="mt-4 px-6 py-2 bg-navy text-white font-bold rounded hover:bg-teal">
+                      Browse Files
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -973,130 +1186,160 @@ export function PatientPortal() {
         </div>
       </section>
 
-      <section className="py-16">
-        <div className="container-page grid gap-8 lg:grid-cols-2">
-          <form onSubmit={registrationForm.handleSubmit(onRegister)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-            <div className="flex items-center gap-3">
-              <UserPlus className="h-6 w-6 text-teal" aria-hidden="true" />
-              <h2 className="text-2xl font-bold text-navy">Patient Registration</h2>
-            </div>
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
-              <label>
-                <span className="form-label">Full name</span>
-                <input className="form-field" {...registrationForm.register("name")} />
-                {registrationForm.formState.errors.name && <p className="form-error">{registrationForm.formState.errors.name.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Age</span>
-                <input className="form-field" type="number" min="1" {...registrationForm.register("age")} />
-                {registrationForm.formState.errors.age && <p className="form-error">{registrationForm.formState.errors.age.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Gender</span>
-                <select className="form-field" {...registrationForm.register("gender")}>
-                  <option value="">Select</option>
-                  <option>Female</option>
-                  <option>Male</option>
-                  <option>Non-binary</option>
-                  <option>Prefer not to say</option>
-                </select>
-                {registrationForm.formState.errors.gender && <p className="form-error">{registrationForm.formState.errors.gender.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Diagnosis</span>
-                <select className="form-field" {...registrationForm.register("diagnosis")}>
-                  <option value="">Select</option>
-                  {diagnosisOptions.map((item) => (
-                    <option key={item} value={item}>{item}</option>
-                  ))}
-                </select>
-                {registrationForm.formState.errors.diagnosis && <p className="form-error">{registrationForm.formState.errors.diagnosis.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Location</span>
-                <input className="form-field" placeholder="City, State" {...registrationForm.register("location")} />
-                {registrationForm.formState.errors.location && <p className="form-error">{registrationForm.formState.errors.location.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Contact number</span>
-                <input className="form-field" type="tel" {...registrationForm.register("contact")} />
-                {registrationForm.formState.errors.contact && <p className="form-error">{registrationForm.formState.errors.contact.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Email</span>
-                <input className="form-field" type="email" {...registrationForm.register("email")} />
-                {registrationForm.formState.errors.email && <p className="form-error">{registrationForm.formState.errors.email.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Password</span>
-                <input className="form-field" type="password" autoComplete="new-password" {...registrationForm.register("password")} />
-                <PasswordStrength password={password} />
-                {registrationForm.formState.errors.password && <p className="form-error">{registrationForm.formState.errors.password.message}</p>}
-              </label>
-              <label className="md:col-span-2">
-                <span className="form-label">Medical history document</span>
-                <input
-                  className="form-field"
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0];
-                    if (file) {
-                      try {
-                        showToast(`Document selected: ${file.name}. It will be uploaded securely when you submit registration if signed in.`, "info");
-                      } catch (e) {
-                        console.error(e);
-                      }
-                    }
-                  }}
-                />
-              </label>
-            </div>
-            <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
-              <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...registrationForm.register("consent")} />
-              <span>
-                I give explicit consent for Shaktipeeth to use my submitted health information only for trial matching, patient navigation, and related communication.
-              </span>
-            </label>
-            {registrationForm.formState.errors.consent && <p className="form-error">{registrationForm.formState.errors.consent.message}</p>}
-            <button type="submit" disabled={loading} className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy disabled:cursor-wait disabled:opacity-70">
-              {loading ? "Creating profile..." : "Register Patient Profile"}
+      <section className="py-12 md:py-16">
+        <div className="container-page flex flex-col items-center">
+          {/* Tab Navigation */}
+          <div className="flex w-full max-w-md rounded-lg border border-slate-200 bg-slate-50 p-1 shadow-sm mb-8">
+            <button
+              type="button"
+              onClick={() => setAuthTab("login")}
+              className={`flex-1 rounded-md py-3 text-sm font-bold transition-all focus-ring ${
+                authTab === "login" ? "bg-teal text-white shadow" : "text-slate-500 hover:text-navy"
+              }`}
+            >
+              Login
             </button>
-          </form>
+            <button
+              type="button"
+              onClick={() => setAuthTab("register")}
+              className={`flex-1 rounded-md py-3 text-sm font-bold transition-all focus-ring ${
+                authTab === "register" ? "bg-teal text-white shadow" : "text-slate-500 hover:text-navy"
+              }`}
+            >
+              New Patient Registration
+            </button>
+          </div>
 
-          <div className="space-y-6">
-            <form onSubmit={loginForm.handleSubmit(onLogin)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-              <div className="flex items-center gap-3">
-                <LogIn className="h-6 w-6 text-teal" aria-hidden="true" />
-                <h2 className="text-2xl font-bold text-navy">Patient Login</h2>
-              </div>
-              <div className="mt-6 grid gap-4">
-                <label>
-                  <span className="form-label">Email</span>
-                  <input className="form-field" type="email" {...loginForm.register("email")} />
-                  {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
-                </label>
-                <label>
-                  <span className="form-label">Password</span>
-                  <input className="form-field" type="password" autoComplete="current-password" {...loginForm.register("password")} />
-                  {loginForm.formState.errors.password && <p className="form-error">{loginForm.formState.errors.password.message}</p>}
-                </label>
-              </div>
-              <button type="submit" disabled={loginLoading} className="focus-ring mt-6 rounded-md bg-navy px-5 py-3 font-bold text-white hover:bg-teal disabled:cursor-wait disabled:opacity-70">
-                {loginLoading ? "Signing in..." : "Login to Dashboard"}
-              </button>
-            </form>
-
-            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-2xl font-bold text-navy">What opens after login</h2>
-              <div className="mt-5 grid gap-3">
-                {["Trial search and bookmarks", "Multi-step applications with consent", "Status tracking and appointments", "Profile documents and settings"].map((item) => (
-                  <div key={item} className="flex items-center gap-3 rounded-md bg-mist p-4 font-semibold text-navy">
-                    <CheckCircle2 className="h-5 w-5 text-teal" aria-hidden="true" />
-                    {item}
+          {/* Tab Content Container */}
+          <div className="w-full max-w-2xl relative">
+            {/* Login Form */}
+            {authTab === "login" && (
+              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <form onSubmit={loginForm.handleSubmit(onLogin)} className="contrast-panel rounded-xl border border-slate-200 bg-white p-6 md:p-10 shadow-sm mx-auto max-w-md" noValidate>
+                  <div className="flex items-center gap-3 justify-center mb-8">
+                    <LogIn className="h-6 w-6 text-teal" aria-hidden="true" />
+                    <h2 className="text-2xl font-bold text-navy">Patient Login</h2>
                   </div>
-                ))}
+                  <div className="grid gap-5">
+                    <label className="block">
+                      <span className="form-label">Email</span>
+                      <input className="form-field w-full h-12" type="email" {...loginForm.register("email")} />
+                      {loginForm.formState.errors.email && <p className="form-error mt-1">{loginForm.formState.errors.email.message}</p>}
+                    </label>
+                    <label className="block">
+                      <input className="form-field w-full h-12" type="text" placeholder="Enter OTP or Password" {...loginForm.register("otp")} />
+                      {loginForm.formState.errors.otp && <p className="form-error mt-1">{loginForm.formState.errors.otp.message}</p>}
+                      {import.meta.env.DEV && (
+                        <p className="mt-2 text-xs font-mono text-teal bg-teal/10 inline-block px-2 py-1 rounded">Dev only: 123456</p>
+                      )}
+                    </label>
+                  </div>
+                  <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-md bg-navy px-5 py-4 font-bold text-white hover:bg-teal transition-colors disabled:cursor-wait disabled:opacity-70">
+                    {loginLoading ? "Signing in..." : "Login to Dashboard"}
+                  </button>
+                  <p className="mt-6 text-center text-sm font-medium text-slate-600">
+                    New here? <button type="button" onClick={() => setAuthTab("register")} className="text-teal hover:text-navy underline underline-offset-2 focus-ring rounded-sm">Register a patient profile</button>
+                  </p>
+                </form>
               </div>
+            )}
+
+            {/* Registration Form */}
+            {authTab === "register" && (
+              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <form onSubmit={registrationForm.handleSubmit(onRegister)} className="contrast-panel rounded-xl border border-slate-200 bg-white p-6 md:p-10 shadow-sm mx-auto" noValidate>
+                  <div className="flex items-center gap-3 justify-center mb-8">
+                    <UserPlus className="h-6 w-6 text-teal" aria-hidden="true" />
+                    <h2 className="text-2xl font-bold text-navy">Patient Registration</h2>
+                  </div>
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <label className="block md:col-span-2">
+                      <span className="form-label">Full name</span>
+                      <input className="form-field w-full h-12" {...registrationForm.register("name")} />
+                      {registrationForm.formState.errors.name && <p className="form-error mt-1">{registrationForm.formState.errors.name.message}</p>}
+                    </label>
+                    <label className="block">
+                      <span className="form-label">Date of Birth</span>
+                      <input className="form-field w-full h-12" type="date" {...registrationForm.register("dateOfBirth")} />
+                      {registrationForm.formState.errors.dateOfBirth && <p className="form-error mt-1">{registrationForm.formState.errors.dateOfBirth.message}</p>}
+                    </label>
+                    <label className="block">
+                      <span className="form-label">Gender</span>
+                      <select className="form-field w-full h-12" {...registrationForm.register("gender")}>
+                        <option value="">Select</option>
+                        <option>Female</option>
+                        <option>Male</option>
+                        <option>Non-binary</option>
+                        <option>Prefer not to say</option>
+                      </select>
+                      {registrationForm.formState.errors.gender && <p className="form-error mt-1">{registrationForm.formState.errors.gender.message}</p>}
+                    </label>
+
+                    <label className="block">
+                      <span className="form-label">State</span>
+                      <select className="form-field w-full h-12" {...registrationForm.register("state")}>
+                        <option value="">Select State</option>
+                        {INDIAN_STATES_AND_UTS.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                      </select>
+                      {registrationForm.formState.errors.state && <p className="form-error mt-1">{registrationForm.formState.errors.state.message}</p>}
+                    </label>
+                    <label className="block">
+                      <span className="form-label">City</span>
+                      <input className="form-field w-full h-12" placeholder="Enter City" {...registrationForm.register("city")} />
+                      {registrationForm.formState.errors.city && <p className="form-error mt-1">{registrationForm.formState.errors.city.message}</p>}
+                    </label>
+                    <label className="block">
+                      <span className="form-label">Contact number</span>
+                      <input className="form-field w-full h-12" type="tel" {...registrationForm.register("contact")} />
+                      {registrationForm.formState.errors.contact && <p className="form-error mt-1">{registrationForm.formState.errors.contact.message}</p>}
+                    </label>
+                    <label className="block md:col-span-2">
+                      <span className="form-label">Email</span>
+                      <input className="form-field w-full h-12" type="email" {...registrationForm.register("email")} />
+                      {registrationForm.formState.errors.email && <p className="form-error mt-1">{registrationForm.formState.errors.email.message}</p>}
+                    </label>
+                  </div>
+                  <label className="mt-6 flex items-start gap-3 text-sm font-medium text-slate-700 cursor-pointer group">
+                    <div className="relative flex items-start pt-0.5">
+                      <input type="checkbox" className="peer mt-0 h-5 w-5 cursor-pointer rounded border-slate-300 text-teal focus:ring-teal" {...registrationForm.register("consent")} />
+                    </div>
+                    <span className="group-hover:text-navy transition-colors leading-relaxed">
+                      I give explicit consent for Shaktipeeth to use my submitted information only for trial matching, patient navigation, and related communication.
+                    </span>
+                  </label>
+                  {registrationForm.formState.errors.consent && <p className="form-error mt-2">{registrationForm.formState.errors.consent.message}</p>}
+                  <button type="submit" disabled={loading} className="focus-ring mt-8 w-full md:w-auto inline-flex justify-center rounded-md bg-teal px-8 py-4 font-bold text-white hover:bg-navy transition-colors disabled:cursor-wait disabled:opacity-70">
+                    {loading ? "Creating profile..." : "Register Patient Profile"}
+                  </button>
+                  <div className="mt-8 pt-6 border-t border-slate-100 text-center">
+                    <p className="text-sm font-medium text-slate-600">
+                      Already registered? <button type="button" onClick={() => setAuthTab("login")} className="text-teal hover:text-navy underline underline-offset-2 focus-ring rounded-sm">Login here</button>
+                    </p>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+
+          {/* Feature List */}
+          <div className="w-full mt-16 border-t border-slate-200 pt-12 md:pt-16">
+            <h3 className="text-center text-xl font-bold text-navy mb-8">What opens after login</h3>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 w-full">
+              {[
+                { title: "Trial search and bookmarks", icon: Search },
+                { title: "Multi-step applications with consent", icon: FileCheck2 },
+                { title: "Status tracking and appointments", icon: Bell },
+                { title: "Profile documents and settings", icon: UserCog }
+              ].map((item) => (
+                <div key={item.title} className="flex flex-col items-center text-center gap-3 rounded-xl bg-white border border-slate-100 p-6 shadow-sm">
+                  <div className="grid h-12 w-12 place-items-center rounded-full bg-teal/10 text-teal">
+                    <item.icon className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="font-semibold text-navy leading-tight">{item.title}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>

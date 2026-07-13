@@ -8,6 +8,9 @@ const ClinicalTrials = lazy(() => import("./pages/ClinicalTrials").then((module)
 const TrialDetail = lazy(() => import("./pages/TrialDetail").then((module) => ({ default: module.TrialDetail })));
 const PatientPortal = lazy(() => import("./pages/PatientPortal").then((module) => ({ default: module.PatientPortal })));
 const StakeholderPortal = lazy(() => import("./pages/StakeholderPortal").then((module) => ({ default: module.StakeholderPortal })));
+const StakeholderLogin = lazy(() => import("./pages/StakeholderLogin").then((module) => ({ default: module.StakeholderLogin })));
+const StakeholderVerify = lazy(() => import("./pages/StakeholderVerify").then((module) => ({ default: module.StakeholderVerify })));
+const StakeholderDashboard = lazy(() => import("./pages/StakeholderDashboard").then((module) => ({ default: module.StakeholderDashboard })));
 const Membership = lazy(() => import("./pages/Membership").then((module) => ({ default: module.Membership })));
 const Resources = lazy(() => import("./pages/Resources").then((module) => ({ default: module.Resources })));
 const NewsEvents = lazy(() => import("./pages/NewsEvents").then((module) => ({ default: module.NewsEvents })));
@@ -16,6 +19,8 @@ const Contact = lazy(() => import("./pages/Contact").then((module) => ({ default
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy").then((module) => ({ default: module.PrivacyPolicy })));
 const Terms = lazy(() => import("./pages/Terms").then((module) => ({ default: module.Terms })));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard").then((module) => ({ default: module.AdminDashboard })));
+const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard").then((module) => ({ default: module.DoctorDashboard })));
+const AdvocateDashboard = lazy(() => import("./pages/AdvocateDashboard").then((module) => ({ default: module.AdvocateDashboard })));
 const NotFound = lazy(() => import("./pages/NotFound").then((module) => ({ default: module.NotFound })));
 
 function RouteLoader() {
@@ -39,7 +44,11 @@ export default function App() {
           <Route path="/clinical-trials" element={<ClinicalTrials />} />
           <Route path="/clinical-trials/:trialId" element={<TrialDetail />} />
           <Route path="/patient-portal" element={<PatientPortal />} />
+          <Route path="/patient-dashboard" element={<PatientPortal />} />
           <Route path="/stakeholder-portal" element={<StakeholderPortal />} />
+          <Route path="/stakeholder-portal/login" element={<StakeholderLogin />} />
+          <Route path="/stakeholder-portal/verify" element={<StakeholderVerify />} />
+          <Route path="/stakeholder-dashboard" element={<StakeholderDashboard />} />
           <Route path="/membership" element={<Membership />} />
           <Route path="/resources" element={<Resources />} />
           <Route path="/news-events" element={<NewsEvents />} />
@@ -48,6 +57,8 @@ export default function App() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
+          <Route path="/advocate-dashboard" element={<AdvocateDashboard />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

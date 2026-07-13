@@ -1,0 +1,346 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { BadgeCheck, Send, Stethoscope, Building2, FlaskConical, FileText, HeartHandshake } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Link } from "react-router-dom";
+import { z } from "zod";
+import { DataNotice } from "../components/DataNotice";
+import { useApp } from "../context/AppContext";
+import { indianStates } from "../constants/indianStates";
+
+const stateMedicalCouncils: Record<string, string> = {
+  "Andhra Pradesh": "APMC (Andhra Pradesh Medical Council)",
+  "Arunachal Pradesh": "APMC (Arunachal Pradesh Medical Council)",
+  "Assam": "AMC (Assam Medical Council)",
+  "Bihar": "BMC (Bihar Medical Council)",
+  "Chhattisgarh": "CGMC (Chhattisgarh Medical Council)",
+  "Goa": "GMC (Goa Medical Council)",
+  "Gujarat": "GMC (Gujarat Medical Council)",
+  "Haryana": "HMC (Haryana Medical Council)",
+  "Himachal Pradesh": "HPMC (Himachal Pradesh Medical Council)",
+  "Jharkhand": "JMC (Jharkhand Medical Council)",
+  "Karnataka": "KMC (Karnataka Medical Council)",
+  "Kerala": "TCMC (Travancore-Cochin Medical Council)",
+  "Madhya Pradesh": "MPMCO (Madhya Pradesh Medical Council)",
+  "Maharashtra": "MMC (Maharashtra Medical Council)",
+  "Manipur": "MMC (Manipur Medical Council)",
+  "Meghalaya": "MMC (Meghalaya Medical Council)",
+  "Mizoram": "MMC (Mizoram Medical Council)",
+  "Nagaland": "NMC (Nagaland Medical Council)",
+  "Odisha": "OCMR (Odisha Council of Medical Registration)",
+  "Punjab": "PMC (Punjab Medical Council)",
+  "Rajasthan": "RMC (Rajasthan Medical Council)",
+  "Sikkim": "SMC (Sikkim Medical Council)",
+  "Tamil Nadu": "TNMC (Tamil Nadu Medical Council)",
+  "Telangana": "TSMC (Telangana State Medical Council)",
+  "Tripura": "TSMC (Tripura State Medical Council)",
+  "Uttar Pradesh": "UPMC (Uttar Pradesh Medical Council)",
+  "Uttarakhand": "UKMC (Uttarakhand Medical Council)",
+  "West Bengal": "WBMC (West Bengal Medical Council)",
+  "Andaman and Nicobar Islands": "WBMC (Under West Bengal Medical Council)",
+  "Chandigarh": "CMC (Chandigarh Medical Council)",
+  "Dadra and Nagar Haveli and Daman and Diu": "GMC / MMC (Under Gujarat or Maharashtra)",
+  "Delhi": "DMC (Delhi Medical Council)",
+  "Jammu and Kashmir": "JKMC (Jammu and Kashmir Medical Council)",
+  "Ladakh": "JKMC (Under Jammu and Kashmir Medical Council)",
+  "Lakshadweep": "TCMC (Under Kerala Travancore-Cochin Medical Council)",
+  "Puducherry": "PMC (Puducherry Medical Council)",
+};
+
+const verificationSchema = z.object({
+  roleType: z.enum(["Doctor / Investigator", "Pharma Company", "CRO", "Patient Advocate"]),
+  doctorName: z.string().min(2, "Please enter the doctor's full name."),
+  hospitalName: z.string().min(2, "Please enter the hospital or institution."),
+  email: z.string().email("Please enter a valid email."),
+  phone: z.string().min(10, "Please enter a valid phone number."),
+  city: z.string().min(2, "Please enter the city."),
+  state: z.string().min(2, "Please select a state."),
+  specialization: z.string().min(2, "Please enter specialization or therapeutic area."),
+  verificationId: z.string().min(4, "Please enter the required verification ID."),
+  verificationType: z.enum(["link", "upload"]),
+  verificationLink: z.string().optional(),
+  verificationDocument: z.string().optional(),
+  message: z.string().min(10, "Please add a short note for the admin team."),
+  consent: z.boolean().refine(Boolean, "Consent is required for verification review."),
+}).superRefine((data, ctx) => {
+  if (data.verificationType === "link" && (!data.verificationLink || data.verificationLink.length < 3)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Please enter a valid document link.",
+      path: ["verificationLink"]
+    });
+  }
+  if (data.verificationType === "upload" && !data.verificationDocument) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Please upload a document.",
+      path: ["verificationDocument"]
+    });
+  }
+});
+
+type VerificationValues = z.infer<typeof verificationSchema>;
+
+export function StakeholderVerify() {
+  const { submitStakeholderVerification, submitAdvocateVerification } = useApp();
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
+
+  const verificationForm = useForm<VerificationValues>({
+    resolver: zodResolver(verificationSchema),
+    defaultValues: {
+      roleType: "Doctor / Investigator",
+      verificationType: "link",
+      consent: false,
+    },
+  });
+  
+  const selectedRole = verificationForm.watch("roleType");
+  const verificationType = verificationForm.watch("verificationType");
+  const selectedState = verificationForm.watch("state");
+  
+  const doctorVerificationLabel = selectedState && stateMedicalCouncils[selectedState] 
+    ? `${stateMedicalCouncils[selectedState]} Number` 
+    : "NMR Number";
+
+  const verificationLabel =
+    selectedRole === "Doctor / Investigator"
+      ? doctorVerificationLabel
+      : selectedRole === "Pharma Company"
+        ? "Manufacturing License Number"
+        : selectedRole === "Patient Advocate"
+          ? "Certification / Credential Number"
+          : "CRO Registration Number / Clinical Trial Registration ID";
+
+  const onVerification = async (values: VerificationValues) => {
+    setVerificationLoading(true);
+    let saved = false;
+    
+    if (values.roleType === "Patient Advocate") {
+      saved = await submitAdvocateVerification({
+        advocateName: values.doctorName,
+        organization: values.hospitalName,
+        email: values.email,
+        phone: values.phone,
+        city: values.city,
+        state: values.state,
+        specialization: values.specialization,
+        certificationId: values.verificationId,
+        verificationLink: values.verificationLink,
+        verificationDocument: values.verificationDocument,
+        message: values.message,
+        consent: values.consent,
+      });
+    } else {
+      saved = await submitStakeholderVerification(values as any);
+    }
+    
+    if (saved) {
+      setIsSuccess(true);
+    }
+    setVerificationLoading(false);
+  };
+
+  if (isSuccess) {
+    return (
+      <section className="bg-mist flex min-h-[80vh] items-center justify-center py-16 contrast-surface">
+        <div className="w-full max-w-2xl px-4 text-center">
+          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-12 shadow-sm">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal/10 text-teal">
+              <BadgeCheck className="h-8 w-8" aria-hidden="true" />
+            </div>
+            <h1 className="mt-6 text-3xl font-bold text-navy">Application Received</h1>
+            <p className="mt-4 text-lg text-slate-700">
+              Your verification request has been submitted. The consortium secretariat will review your credentials and contact you within 3-5 working days.
+            </p>
+            <div className="mt-8">
+              <Link to="/" className="focus-ring inline-block rounded-md bg-navy px-6 py-3 font-bold text-white hover:bg-teal">
+                Return to Homepage
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="bg-mist py-16 contrast-surface">
+      <div className="container-page max-w-4xl">
+        <Link to="/stakeholder-portal" className="mb-6 inline-block text-sm font-semibold text-teal hover:underline">
+          &larr; Back to Portal
+        </Link>
+        <form onSubmit={verificationForm.handleSubmit(onVerification)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm sm:p-10" noValidate>
+          <div className="flex items-center gap-3">
+            <BadgeCheck className="h-8 w-8 text-teal" aria-hidden="true" />
+            <h1 className="text-3xl font-bold text-navy">Get Verified</h1>
+          </div>
+          <p className="mt-4 text-lg text-slate-700">
+            Submit your credentials and institutional details for admin verification. Access is activated only after the consortium team approves the request.
+          </p>
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            <div className="md:col-span-2">
+              <span className="form-label">Role</span>
+              <div className="mt-3 grid gap-4 grid-cols-2 lg:grid-cols-4">
+                {[
+                  { id: "Doctor / Investigator", icon: Stethoscope },
+                  { id: "Pharma Company", icon: FlaskConical },
+                  { id: "CRO", icon: FileText },
+                  { id: "Patient Advocate", icon: HeartHandshake },
+                ].map(({ id, icon: Icon }) => (
+                  <label
+                    key={id}
+                    className={`cursor-pointer rounded-xl border p-4 text-center transition-all ${
+                      selectedRole === id
+                        ? "border-teal bg-teal/5 shadow-sm ring-1 ring-teal"
+                        : "border-slate-200 bg-white hover:border-teal/50 hover:bg-slate-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      value={id}
+                      className="sr-only"
+                      {...verificationForm.register("roleType")}
+                    />
+                    <div
+                      className={`mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                        selectedRole === id ? "bg-teal text-white" : "bg-teal/10 text-teal"
+                      }`}
+                    >
+                      <Icon className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span
+                      className={`block text-sm font-bold ${
+                        selectedRole === id ? "text-navy" : "text-slate-600"
+                      }`}
+                    >
+                      {id}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <label>
+              <span className="form-label">
+                {selectedRole === "Doctor / Investigator" ? "Doctor's Full Name" : selectedRole === "Patient Advocate" ? "Advocate's Full Name" : "Authorized contact name"}
+              </span>
+              <input className="form-field" {...verificationForm.register("doctorName")} />
+              {verificationForm.formState.errors.doctorName && <p className="form-error">{verificationForm.formState.errors.doctorName.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">
+                {selectedRole === "Doctor / Investigator" ? "Hospital / Institution they are working at" : selectedRole === "Patient Advocate" ? "Organization / NGO Name" : "Organization / Company name"}
+              </span>
+              <input className="form-field" {...verificationForm.register("hospitalName")} />
+              {verificationForm.formState.errors.hospitalName && <p className="form-error">{verificationForm.formState.errors.hospitalName.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">Email for authentication</span>
+              <input className="form-field" type="email" {...verificationForm.register("email")} />
+              {verificationForm.formState.errors.email && <p className="form-error">{verificationForm.formState.errors.email.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">Phone</span>
+              <input className="form-field" type="tel" {...verificationForm.register("phone")} />
+              {verificationForm.formState.errors.phone && <p className="form-error">{verificationForm.formState.errors.phone.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">State</span>
+              <select className="form-field" {...verificationForm.register("state")}>
+                <option value="">Select state...</option>
+                {indianStates.map((state) => (
+                  <option key={state} value={state}>
+                    {state}
+                  </option>
+                ))}
+              </select>
+              {verificationForm.formState.errors.state && <p className="form-error">{verificationForm.formState.errors.state.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">City</span>
+              <input className="form-field" {...verificationForm.register("city")} />
+              {verificationForm.formState.errors.city && <p className="form-error">{verificationForm.formState.errors.city.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">Specialization / Therapeutic area</span>
+              <input className="form-field" placeholder="Oncology, Rare Diseases..." {...verificationForm.register("specialization")} />
+              {verificationForm.formState.errors.specialization && <p className="form-error">{verificationForm.formState.errors.specialization.message}</p>}
+            </label>
+            <label>
+              <span className="form-label">{verificationLabel}</span>
+              <input className="form-field" {...verificationForm.register("verificationId")} />
+              {verificationForm.formState.errors.verificationId && <p className="form-error">{verificationForm.formState.errors.verificationId.message}</p>}
+            </label>
+            <div className="md:col-span-2">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="form-label mb-0">Verification document link / upload</span>
+                <div className="flex items-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-sm font-medium">
+                  <label className={`cursor-pointer px-4 py-1.5 transition-colors ${verificationType === "link" ? "bg-white text-navy shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                    <input type="radio" value="link" className="sr-only" {...verificationForm.register("verificationType")} />
+                    Provide Link
+                  </label>
+                  <label className={`cursor-pointer px-4 py-1.5 transition-colors ${verificationType === "upload" ? "bg-white text-navy shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                    <input type="radio" value="upload" className="sr-only" {...verificationForm.register("verificationType")} />
+                    Upload Document
+                  </label>
+                </div>
+              </div>
+              
+              {verificationType === "link" ? (
+                <div>
+                  <input className="form-field" placeholder="Enter document URL or reference link" {...verificationForm.register("verificationLink")} />
+                  {verificationForm.formState.errors.verificationLink && <p className="form-error">{verificationForm.formState.errors.verificationLink.message}</p>}
+                </div>
+              ) : (
+                <div>
+                  <div className="flex w-full items-center justify-center rounded-md border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-6 transition-colors hover:border-teal/50 hover:bg-slate-100">
+                    <label className="flex cursor-pointer flex-col items-center justify-center space-y-2">
+                      <span className="inline-flex rounded-md bg-navy px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-teal">
+                        Select File
+                      </span>
+                      <span className="text-xs text-slate-500">PDF, JPG, PNG up to 10MB</span>
+                      <input 
+                        type="file" 
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="sr-only" 
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            verificationForm.setValue("verificationDocument", file.name, { shouldValidate: true });
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {verificationForm.watch("verificationDocument") && (
+                    <p className="mt-2 text-sm font-medium text-teal">Selected: {verificationForm.watch("verificationDocument")}</p>
+                  )}
+                  {verificationForm.formState.errors.verificationDocument && <p className="form-error">{verificationForm.formState.errors.verificationDocument.message}</p>}
+                </div>
+              )}
+            </div>
+          </div>
+          <label className="mt-6 block">
+            <span className="form-label">Admin review note</span>
+            <textarea className="form-field min-h-32" {...verificationForm.register("message")} />
+            {verificationForm.formState.errors.message && <p className="form-error">{verificationForm.formState.errors.message.message}</p>}
+          </label>
+          <label className="mt-6 flex gap-3 text-sm font-medium text-slate-700">
+            <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...verificationForm.register("consent")} />
+            <span>I confirm that the submitted professional or institutional credentials can be reviewed by the Shaktipeeth admin team.</span>
+          </label>
+          {verificationForm.formState.errors.consent && <p className="form-error">{verificationForm.formState.errors.consent.message}</p>}
+          <div className="mt-6">
+            <DataNotice />
+          </div>
+          <div className="mt-8 flex justify-end">
+            <button type="submit" disabled={verificationLoading} className="focus-ring inline-flex items-center gap-2 rounded-md bg-navy px-8 py-4 text-lg font-bold text-white hover:bg-teal disabled:cursor-wait disabled:opacity-70">
+              <Send className="h-5 w-5" aria-hidden="true" />
+              {verificationLoading ? "Submitting..." : "Submit Verification Request"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  );
+}

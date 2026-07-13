@@ -29,14 +29,20 @@ export function Footer() {
           <h2 className="text-lg font-bold">Navigate</h2>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {navItems.map((item) => (
-              <Link key={item.href} to={item.href} className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold">
+              <Link key={item.href} to={item.href} className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold text-sm">
                 {item.label}
               </Link>
             ))}
-            <Link to="/privacy-policy" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold">
+            <Link to="/resources" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold text-sm">
+              Resources
+            </Link>
+            <Link to="/news-events" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold text-sm">
+              News & Events
+            </Link>
+            <Link to="/privacy-policy" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold text-sm">
               Privacy Policy
             </Link>
-            <Link to="/terms" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold">
+            <Link to="/terms" className="contrast-link focus-ring rounded-md py-1 text-slate-200 hover:text-gold text-sm">
               Terms of Use
             </Link>
           </div>

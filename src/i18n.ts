@@ -107,7 +107,7 @@ export const hiTranslations: Record<string, string> = {
   "My Applications": "मेरे आवेदन",
   "Patient Registration": "रोगी पंजीकरण",
   "Full name": "पूरा नाम",
-  Age: "आयु",
+  "Date of Birth": "जन्म तिथि",
   Gender: "लिंग",
   Select: "चुनें",
   Female: "महिला",

@@ -19,12 +19,21 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
-import { fetchAdminSubmissionSummary, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
+import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
+
+const TABS = [
+  { id: "overview", label: "Consortium Operations Overview" },
+  { id: "trials", label: "Manage and Add Trials" },
+  { id: "users", label: "Manage and Approve Users" },
+  { id: "memberships", label: "Manage Memberships" },
+  { id: "advocates", label: "Patient Advocates" },
+  { id: "content", label: "Content Management" },
+];
 
 const adminLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  otp: z.string().length(6, "OTP must be exactly 6 digits."),
 });
 
 const trialSchema = z.object({
@@ -46,6 +55,29 @@ type TrialValues = z.infer<typeof trialSchema>;
 
 const chartColors = ["#0D9488", "#0A2342", "#F59E0B", "#2563EB", "#7C3AED"];
 
+const VERIFICATION_CHECKLISTS: Record<string, string[]> = {
+  "Doctor / Investigator": [
+    "Verify NMR Number against National Medical Register database.",
+    "Check GCP (Good Clinical Practice) compliance or clinical trial training certificate.",
+    "Confirm investigator affiliation with the specified clinical trial site/hospital."
+  ],
+  "Hospital": [
+    "Verify hospital registration number in the state registry.",
+    "Check CDSCO registration status of the Ethics Committee.",
+    "Confirm the authorized contact person's employment status."
+  ],
+  "Pharmaceutical Company": [
+    "Verify manufacturing license against MCA/CDSCO registries.",
+    "Verify corporate email domain matches company records.",
+    "Confirm authorized signatory status of the contact person."
+  ],
+  "CRO": [
+    "Verify CRO registration ID and CDSCO registration status.",
+    "Verify GCP training certificates for operational leads.",
+    "Confirm corporate email domain and official representation."
+  ]
+};
+
 const createId = (title: string) =>
   `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
 
@@ -55,6 +87,7 @@ const emptyAdminSummary: AdminSubmissionSummary = {
   applications: [],
   stakeholderProposals: [],
   verificationRequests: [],
+  advocateVerificationRequests: [],
   messages: [],
   events: [],
 };
@@ -66,14 +99,23 @@ export function AdminDashboard() {
   const [seedLoading, setSeedLoading] = useState(false);
   const [editingTrial, setEditingTrial] = useState<Trial | null>(null);
   const [adminSummary, setAdminSummary] = useState<AdminSubmissionSummary>(emptyAdminSummary);
+  const [stakeholderKpis, setStakeholderKpis] = useState<{ label: string; value: number }[]>([]);
   const [adminDataLoading, setAdminDataLoading] = useState(false);
   const [finalApprovals, setFinalApprovals] = useState<Record<string, boolean>>({});
+  const [checklistTicks, setChecklistTicks] = useState<Record<string, Record<number, boolean>>>({});
   const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
+  const [activeTab, setActiveTab] = useState("overview");
+
+  const isChecklistComplete = (requestId: string, roleType: string) => {
+    const list = VERIFICATION_CHECKLISTS[roleType] || [];
+    const ticks = checklistTicks[requestId] || {};
+    return list.every((_, index) => ticks[index]);
+  };
 
   const loginForm = useForm<AdminLoginValues>({
     resolver: zodResolver(adminLoginSchema),
   });
-  const adminPassword = useWatch({ control: loginForm.control, name: "password" }) || "";
+  const adminOtp = useWatch({ control: loginForm.control, name: "otp" }) || "";
 
   const trialForm = useForm<TrialValues>({
     resolver: zodResolver(trialSchema),
@@ -92,6 +134,14 @@ export function AdminDashboard() {
     try {
       const summary = await fetchAdminSubmissionSummary();
       setAdminSummary(summary);
+      
+      const counts = await fetchStakeholderKpiCounts();
+      setStakeholderKpis([
+        { label: "Active site feasibilities", value: counts.activeSiteFeasibilities },
+        { label: "Recruitment pipelines", value: counts.recruitmentPipelines },
+        { label: "Consortium partners", value: counts.consortiumPartners },
+        { label: "Pending reviews", value: counts.pendingReviews },
+      ]);
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -154,7 +204,7 @@ export function AdminDashboard() {
 
   const onAdminLogin = async (values: AdminLoginValues) => {
     setLoginLoading(true);
-    await login(values.email, values.password, "Admin");
+    await login(values.email, values.otp, "Admin");
     setLoginLoading(false);
   };
 
@@ -269,19 +319,60 @@ export function AdminDashboard() {
   };
 
   const updateVerificationRequest = async (id: string, status: string) => {
+    let reason: string | undefined = undefined;
+    if (status === "Rejected") {
+      const input = window.prompt("Please provide a reason for rejecting this application:");
+      if (input === null) return; // User cancelled
+      if (!input.trim()) {
+        showToast("A reason is required to reject an application.", "error");
+        return;
+      }
+      reason = input.trim();
+    }
+
     const previous = adminSummary.verificationRequests;
     setAdminSummary((current) => ({
       ...current,
-      verificationRequests: current.verificationRequests.map((item) => (item.id === id ? { ...item, status } : item)),
+      verificationRequests: current.verificationRequests.map((item) => (item.id === id ? { ...item, status, rejectionReason: reason } : item)),
     }));
 
     try {
-      await updateStakeholderVerificationStatus(id, status);
+      await updateStakeholderVerificationStatus(id, status, reason);
       showToast(`Stakeholder verification marked as ${status.toLowerCase()}.`, "success");
     } catch (error) {
       console.error(error);
       setAdminSummary((current) => ({ ...current, verificationRequests: previous }));
       showToast("Could not save stakeholder verification status to Supabase.", "error");
+    }
+  };
+
+  const updateAdvocateRequest = async (id: string, status: string) => {
+    let reason: string | undefined = undefined;
+    if (status === "Rejected") {
+      const input = window.prompt("Please provide a reason for rejecting this advocate application:");
+      if (input === null) return;
+      if (!input.trim()) {
+        showToast("A reason is required to reject an application.", "error");
+        return;
+      }
+      reason = input.trim();
+    }
+
+    const previous = adminSummary.advocateVerificationRequests;
+    setAdminSummary((current) => ({
+      ...current,
+      advocateVerificationRequests: current.advocateVerificationRequests.map((item) =>
+        item.id === id ? { ...item, status, rejectionReason: reason } : item
+      ),
+    }));
+
+    try {
+      await updateAdvocateVerificationStatus(id, status, reason);
+      showToast(`Advocate verification marked as ${status.toLowerCase()}.`, "success");
+    } catch (error) {
+      console.error(error);
+      setAdminSummary((current) => ({ ...current, advocateVerificationRequests: previous }));
+      showToast("Could not save advocate verification status to Supabase.", "error");
     }
   };
 
@@ -296,6 +387,142 @@ export function AdminDashboard() {
         showToast(`${item.title} moved to ${next}.`, "success");
         return { ...item, status: next };
       }),
+    );
+  };
+  const pendingVerifications = adminSummary.verificationRequests.filter((r) => r.status !== "Approved" && r.status !== "Rejected");
+  const approvedVerifications = adminSummary.verificationRequests.filter((r) => r.status === "Approved");
+  const rejectedVerifications = adminSummary.verificationRequests.filter((r) => r.status === "Rejected");
+
+  const approvedGroups = approvedVerifications.reduce((acc, curr) => {
+    if (!acc[curr.roleType]) acc[curr.roleType] = [];
+    acc[curr.roleType].push(curr);
+    return acc;
+  }, {} as Record<string, typeof approvedVerifications>);
+
+  const renderVerificationCard = (request: typeof adminSummary.verificationRequests[0]) => {
+    const approvedChecklist = isChecklistComplete(request.id, request.roleType);
+    return (
+      <article key={request.id} className="relative rounded-md border border-slate-200 bg-white p-5 shadow-sm mt-3">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex-1">
+            <p className="text-sm font-bold uppercase tracking-wide text-teal">{request.roleType}</p>
+            <h4 className="font-bold text-navy text-lg">{request.fullName}</h4>
+            <p className="font-semibold text-slate-800">{request.organization}</p>
+            
+            <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 text-sm text-slate-600">
+              <p><strong>Email:</strong> {request.email}</p>
+              <p><strong>Phone:</strong> {request.phone}</p>
+              <p><strong>Location:</strong> {request.city}, {request.state}</p>
+              <p><strong>Specialization:</strong> {request.specialization}</p>
+              <p><strong>Credential ID:</strong> <code className="bg-slate-100 px-1 rounded font-bold text-navy">{request.verificationId}</code></p>
+            </div>
+
+            {request.documentReference && (
+              <div className="mt-3 text-sm">
+                <span className="font-bold text-slate-700">Document Reference: </span>
+                {request.documentReference.startsWith("http://") || request.documentReference.startsWith("https://") ? (
+                  <a href={request.documentReference} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline font-semibold break-all">
+                    {request.documentReference}
+                  </a>
+                ) : (
+                  <span className="inline-block bg-teal/10 text-teal px-2 py-0.5 rounded font-bold text-xs">
+                    {request.documentReference}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {request.message && (
+              <div className="mt-3 bg-slate-50 border-l-2 border-slate-300 p-2.5 rounded-r text-sm text-slate-700 italic">
+                "{request.message}"
+              </div>
+            )}
+
+            {request.status === "Rejected" && request.rejectionReason && (
+              <div className="mt-3 bg-red-50 border-l-2 border-red-400 p-2.5 rounded-r text-sm text-red-700">
+                <span className="font-bold">Rejection Reason:</span> {request.rejectionReason}
+              </div>
+            )}
+
+            {/* Role-Specific Verification Checklist */}
+            {request.status !== "Approved" && request.status !== "Rejected" && (
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Required Verification Steps</p>
+                <div className="space-y-2">
+                  {(VERIFICATION_CHECKLISTS[request.roleType] || []).map((step, idx) => {
+                    const isChecked = Boolean(checklistTicks[request.id]?.[idx]);
+                    return (
+                      <label key={idx} className="flex items-start gap-2.5 text-sm font-medium text-slate-700 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setChecklistTicks((prev) => ({
+                              ...prev,
+                              [request.id]: {
+                                ...(prev[request.id] || {}),
+                                [idx]: e.target.checked
+                              }
+                            }));
+                          }}
+                          className="mt-0.5 h-4.5 w-4.5 rounded border-slate-300 text-teal focus:ring-teal cursor-pointer"
+                        />
+                        <span className={isChecked ? "text-slate-500 line-through transition-all duration-200" : "text-slate-700 transition-all duration-200"}>
+                          {step}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col items-end gap-3 lg:w-72 lg:shrink-0 mt-4 lg:mt-0">
+            {request.status !== "Approved" && request.status !== "Rejected" && (
+              <>
+                <div className="flex flex-wrap gap-2 justify-end w-full">
+                  <button
+                    type="button"
+                    onClick={() => updateVerificationRequest(request.id, "More information needed")}
+                    className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-navy hover:border-gold"
+                  >
+                    More Info
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateVerificationRequest(request.id, "Rejected")}
+                    className="focus-ring rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateVerificationRequest(request.id, "Approved")}
+                    disabled={!finalApprovals[request.id] || !approvedChecklist}
+                    className="focus-ring rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={!approvedChecklist ? "Please complete all verification checklist items first" : !finalApprovals[request.id] ? "Please check Final approval first" : ""}
+                  >
+                    Approve
+                  </button>
+                </div>
+                <label className="mt-1 flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(finalApprovals[request.id])}
+                    onChange={(e) => setFinalApprovals((cur) => ({ ...cur, [request.id]: e.target.checked }))}
+                    className="h-4.5 w-4.5 rounded border-slate-300 text-teal focus:ring-teal cursor-pointer"
+                  />
+                  <span className="font-semibold text-slate-700">Final approval</span>
+                </label>
+              </>
+            )}
+            <div className="mt-2 text-right">
+              <span className="inline-block rounded-full bg-gold/15 px-3 py-1 text-sm font-bold text-amber-800">{request.status}</span>
+            </div>
+          </div>
+        </div>
+      </article>
     );
   };
 
@@ -320,9 +547,10 @@ export function AdminDashboard() {
                 {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
               </label>
               <label>
-                <span className="form-label">Password</span>
-                <input className="form-field" type="password" autoComplete="current-password" {...loginForm.register("password")} />
-                {loginForm.formState.errors.password && <p className="form-error">{loginForm.formState.errors.password.message}</p>}
+                <span className="form-label">OTP Code</span>
+                <input className="form-field" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="Enter 6-digit OTP" {...loginForm.register("otp")} />
+                {loginForm.formState.errors.otp && <p className="form-error">{loginForm.formState.errors.otp.message}</p>}
+                <p className="mt-1 text-xs text-slate-500">Test OTP: 123456</p>
               </label>
             </div>
             <button type="submit" disabled={loginLoading} className="focus-ring mt-6 rounded-md bg-navy px-5 py-3 font-bold text-white hover:bg-teal disabled:cursor-wait disabled:opacity-70">
@@ -336,7 +564,30 @@ export function AdminDashboard() {
 
   return (
     <>
-      <section className="bg-mist py-12 contrast-surface">
+      <div className="bg-white border-b border-slate-200 sticky top-[5rem] z-40 shadow-sm">
+        <div className="container-page">
+          <nav className="flex space-x-8 overflow-x-auto scrollbar-hide" aria-label="Admin Tabs">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-bold transition-colors ${
+                  activeTab === tab.id
+                    ? "border-teal text-teal"
+                    : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </div>
+
+      <div className="min-h-[60vh] pb-16">
+        {activeTab === "overview" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="bg-mist py-12 contrast-surface">
         <div className="container-page">
           <SectionHeader eyebrow="Admin dashboard" title="Consortium operations overview" />
           <div className="mt-8 grid gap-4 md:grid-cols-4">
@@ -353,10 +604,84 @@ export function AdminDashboard() {
               </div>
             ))}
           </div>
+
+          <div className="mt-8 grid gap-4 md:grid-cols-4">
+            {(stakeholderKpis.length
+              ? stakeholderKpis
+              : [
+                  { label: "Active site feasibilities", value: 31 },
+                  { label: "Recruitment pipelines", value: 18 },
+                  { label: "Consortium partners", value: 64 },
+                  { label: "Pending reviews", value: 9 },
+                ]
+            ).map(({ label, value }) => (
+              <div key={label} className="contrast-panel rounded-md border border-teal/20 bg-teal/5 p-5 shadow-sm">
+                <p className="text-sm font-bold uppercase tracking-wide text-teal">{label}</p>
+                <p className="mt-2 text-3xl font-bold text-navy">{value}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
+            <section className="bg-mist py-16 contrast-surface">
+        <div className="container-page">
+          <SectionHeader eyebrow="Analytics" title="Trial and registration trends" />
+          <div className="mt-10 grid gap-6 xl:grid-cols-3">
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="flex items-center gap-2 font-bold text-navy">
+                <BarChart3 className="h-5 w-5 text-teal" aria-hidden="true" />
+                Trials by area
+              </h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={trialAreaData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="area" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Bar dataKey="trials" fill="#0D9488" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-navy">Registrations over time</h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={registrationTrendData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis allowDecimals={false} />
+                    <Tooltip />
+                    <Line type="monotone" dataKey="patients" stroke="#0A2342" strokeWidth={3} dot={{ r: 4 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="font-bold text-navy">Applications per trial</h3>
+              <div className="mt-4 h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={applicationChartData} dataKey="value" nameKey="name" outerRadius={95} label>
+                      {applicationChartData.map((entry, index) => (
+                        <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+          </div>
+        )}
 
-      <section className="py-16">
+        {activeTab === "trials" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-16">
         <div className="container-page grid gap-8 xl:grid-cols-[1.1fr_0.9fr]">
           <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center gap-3">
@@ -499,81 +824,111 @@ export function AdminDashboard() {
           </form>
         </div>
       </section>
-
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page">
-          <SectionHeader eyebrow="Analytics" title="Trial and registration trends" />
-          <div className="mt-10 grid gap-6 xl:grid-cols-3">
-            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="flex items-center gap-2 font-bold text-navy">
-                <BarChart3 className="h-5 w-5 text-teal" aria-hidden="true" />
-                Trials by area
-              </h3>
-              <div className="mt-4 h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={trialAreaData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="area" />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
-                    <Bar dataKey="trials" fill="#0D9488" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+            <section className="py-8">
+              <div className="container-page">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-4xl mx-auto">
+                  <div className="mt-8 grid gap-4">
+              <h3 className="font-bold text-navy">Stakeholder Trial Proposals</h3>
+              {adminSummary.stakeholderProposals.map((proposal) => (
+                <article key={proposal.id} className="rounded-md border border-slate-200 bg-mist p-4">
+                  <p className="font-bold text-navy">{proposal.trialTitle}</p>
+                  <p className="text-sm text-slate-600">
+                    {proposal.organization} - {proposal.email}
+                  </p>
+                  <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
+                </article>
+              ))}
+              {adminSummary.stakeholderProposals.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder trial proposals found.</p>}
             </div>
-            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="font-bold text-navy">Registrations over time</h3>
-              <div className="mt-4 h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={registrationTrendData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="date" />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
-                    <Line type="monotone" dataKey="patients" stroke="#0A2342" strokeWidth={3} dot={{ r: 4 }} />
-                  </LineChart>
-                </ResponsiveContainer>
+            
+                </div>
               </div>
-            </div>
-            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="font-bold text-navy">Applications per trial</h3>
-              <div className="mt-4 h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={applicationChartData} dataKey="value" nameKey="name" outerRadius={95} label>
-                      {applicationChartData.map((entry, index) => (
-                        <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
+            </section>
           </div>
-        </div>
-      </section>
+        )}
 
-      <section className="py-16">
-        <div className="container-page grid gap-8 lg:grid-cols-2">
-          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex items-center gap-3">
-              <UsersRound className="h-6 w-6 text-teal" aria-hidden="true" />
-              <h2 className="text-2xl font-bold text-navy">Manage Users & Submissions</h2>
+        {activeTab === "users" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-8">
+              <div className="container-page">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-5xl mx-auto">
+                  <div className="flex items-center justify-between mb-6">
+                    <h2 className="text-2xl font-bold text-navy">Manage Users & Approvals</h2>
+                    <button
+                      type="button"
+                      onClick={refreshAdminSummary}
+                      disabled={adminDataLoading}
+                      className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70 text-sm"
+                    >
+                      {adminDataLoading ? "Refreshing..." : "Refresh submissions"}
+                    </button>
+                  </div>
+                  <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Stakeholder Verification Queue</h3>
+              {pendingVerifications.map(renderVerificationCard)}
+              {pendingVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No pending stakeholder verification requests found.</p>}
+
+              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">Approved Stakeholders</h3>
+              {Object.entries(approvedGroups).map(([role, requests]) => (
+                <div key={role} className="mt-4">
+                  <h4 className="font-bold text-teal uppercase tracking-wide text-sm mb-1">{role}</h4>
+                  <div>
+                    {requests.map(renderVerificationCard)}
+                  </div>
+                </div>
+              ))}
+              {approvedVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No approved stakeholders found.</p>}
+
+              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">Rejected Applications</h3>
+              {rejectedVerifications.map(renderVerificationCard)}
+              {rejectedVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No rejected applications found.</p>}
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
-              <button
-                type="button"
-                onClick={refreshAdminSummary}
-                disabled={adminDataLoading}
-                className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70"
-              >
-                {adminDataLoading ? "Refreshing..." : "Refresh submissions"}
-              </button>
-              <span>Use this after new stakeholder verification requests are submitted.</span>
+            
+                  <div className="mt-8 pt-8 border-t border-slate-100">
+                    <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Recent Patients</h3>
+              {adminSummary.patients.map((patient) => (
+                <div key={patient.id} className="rounded-md border border-slate-200 bg-white p-3">
+                  <p className="font-bold text-navy">{patient.name}</p>
+                  <p className="text-sm text-slate-600">
+                    {patient.diagnosis} - {patient.email} - {patient.createdAt}
+                  </p>
+                </div>
+              ))}
+              {adminSummary.patients.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No patient registrations found.</p>}
             </div>
-            {adminDataLoading && <p className="mt-3 text-sm font-semibold text-slate-600">Loading Supabase submissions...</p>}
-            <div className="mt-6 space-y-4">
+            
+                  </div>
+                  <div className="mt-8 pt-8 border-t border-slate-100">
+                    <div className="mt-6 grid gap-3">
+              <h3 className="font-bold text-navy">Recent Trial Applications</h3>
+              {adminSummary.applications.map((application) => (
+                <div key={application.id} className="rounded-md border border-slate-200 bg-white p-3">
+                  <p className="font-bold text-navy">{application.trialTitle}</p>
+                  <p className="text-sm text-slate-600">
+                    {application.email} - {application.status}
+                  </p>
+                </div>
+              ))}
+              {adminSummary.applications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications found.</p>}
+            </div>
+          
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "memberships" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-8">
+              <div className="container-page">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-4xl mx-auto">
+                  <h2 className="text-2xl font-bold text-navy mb-6">Membership Management</h2>
+                  <div className="mb-8">
+                    <h3 className="font-bold text-navy mb-4">Membership Requests</h3>
+                    <div className="mt-6 space-y-4">
               {adminSummary.memberships.map(({ id, type, name, email, status }) => (
                 <article key={email} className="rounded-md border border-slate-200 bg-mist p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -597,88 +952,102 @@ export function AdminDashboard() {
               ))}
               {adminSummary.memberships.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No membership requests found.</p>}
             </div>
-            <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Stakeholder Verification Queue</h3>
-              {adminSummary.verificationRequests.map((request) => (
-                <article key={request.id} className="relative rounded-md border border-slate-200 bg-white p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="text-sm font-bold uppercase tracking-wide text-teal">{request.roleType}</p>
-                      <h4 className="font-bold text-navy">{request.fullName}</h4>
-                      <p className="text-sm text-slate-600">{request.organization}</p>
-                      <p className="text-sm text-slate-600">{request.email}</p>
-                      <p className="mt-2 text-sm font-semibold text-slate-700">ID: {request.verificationId}</p>
-                    </div>
-                    <div className="flex flex-col items-end gap-3">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => updateVerificationRequest(request.id, "More information needed")}
-                          className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-navy hover:border-gold"
-                        >
-                          More Info
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateVerificationRequest(request.id, "Rejected")}
-                          disabled={!finalApprovals[request.id]}
-                          className="focus-ring rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          Reject
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateVerificationRequest(request.id, "Approved")}
-                          disabled={!finalApprovals[request.id]}
-                          className="focus-ring rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          Approve
-                        </button>
-                      </div>
-                      <label className="mt-1 flex items-center gap-2 text-sm text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(finalApprovals[request.id])}
-                          onChange={(e) => setFinalApprovals((cur) => ({ ...cur, [request.id]: e.target.checked }))}
-                          className="h-4 w-4 rounded border-slate-300"
-                        />
-                        <span className="font-semibold">Final approval</span>
-                      </label>
-                    </div>
+            
                   </div>
-                  <span className="absolute right-4 bottom-4 rounded-full bg-gold/15 px-3 py-2 text-sm font-bold text-amber-800">{request.status}</span>
-                </article>
-              ))}
-              {adminSummary.verificationRequests.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder verification requests found.</p>}
-            </div>
-            <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Recent Patients</h3>
-              {adminSummary.patients.map((patient) => (
-                <div key={patient.id} className="rounded-md border border-slate-200 bg-white p-3">
-                  <p className="font-bold text-navy">{patient.name}</p>
-                  <p className="text-sm text-slate-600">
-                    {patient.diagnosis} - {patient.email} - {patient.createdAt}
-                  </p>
+                  <div className="mt-8 pt-8 border-t border-slate-100">
+                    <div className="mt-8 grid gap-4">
+              <h3 className="font-bold text-navy">Contact & Event Queue</h3>
+              {[...adminSummary.messages.map((item) => `${item.name} - ${item.queryType}`), ...adminSummary.events.map((item) => `${item.name} - ${item.event}`)].map((item) => (
+                <div key={item} className="rounded-md border border-slate-200 bg-mist p-3 text-sm font-semibold text-slate-700">
+                  {item}
                 </div>
               ))}
-              {adminSummary.patients.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No patient registrations found.</p>}
+              {adminSummary.messages.length === 0 && adminSummary.events.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No contact messages or event registrations found.</p>}
             </div>
-            <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Recent Trial Applications</h3>
-              {adminSummary.applications.map((application) => (
-                <div key={application.id} className="rounded-md border border-slate-200 bg-white p-3">
-                  <p className="font-bold text-navy">{application.trialTitle}</p>
-                  <p className="text-sm text-slate-600">
-                    {application.email} - {application.status}
-                  </p>
+                  </div>
                 </div>
-              ))}
-              {adminSummary.applications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications found.</p>}
-            </div>
+              </div>
+            </section>
           </div>
+        )}
 
-          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-2xl font-bold text-navy">Content Management</h2>
+        {activeTab === "advocates" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-8">
+              <div className="container-page">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <h2 className="text-2xl font-bold text-navy">Patient Advocate Verifications</h2>
+                  <p className="mt-2 text-slate-600">Review and approve registration requests from Patient Advocates.</p>
+
+                  {adminDataLoading ? (
+                    <p className="mt-6 text-slate-500">Loading...</p>
+                  ) : adminSummary.advocateVerificationRequests.length === 0 ? (
+                    <div className="mt-8 p-10 text-center text-slate-500 bg-mist rounded border border-slate-200">
+                      <p>No patient advocate verification requests yet.</p>
+                    </div>
+                  ) : (
+                    <div className="mt-6 space-y-4">
+                      {adminSummary.advocateVerificationRequests.map((req) => (
+                        <article key={req.id} className="relative rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+                          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                            <div className="flex-1">
+                              <p className="text-sm font-bold uppercase tracking-wide text-teal">Patient Advocate</p>
+                              <h4 className="font-bold text-navy text-lg">{req.advocateName}</h4>
+                              <p className="font-semibold text-slate-800">{req.organization}</p>
+                              {req.orgAffiliation && <p className="text-sm text-slate-500">Affiliation: {req.orgAffiliation}</p>}
+                              <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 text-sm text-slate-600">
+                                <p><strong>Email:</strong> {req.email}</p>
+                                <p><strong>Phone:</strong> {req.phone}</p>
+                                <p><strong>Location:</strong> {req.city}, {req.state}</p>
+                                <p><strong>Specialization:</strong> {req.specialization}</p>
+                                <p><strong>Certification ID:</strong> <code className="bg-slate-100 px-1 rounded font-bold text-navy">{req.certificationId}</code></p>
+                              </div>
+                              {req.rejectionReason && (
+                                <div className="mt-3 bg-red-50 border-l-2 border-red-400 p-2.5 rounded-r text-sm text-red-700">
+                                  <span className="font-bold">Rejection Reason:</span> {req.rejectionReason}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-col items-end gap-3 lg:w-60 lg:shrink-0 mt-4 lg:mt-0">
+                              {req.status !== "Approved" && req.status !== "Rejected" && (
+                                <div className="flex flex-wrap gap-2 justify-end w-full">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateAdvocateRequest(req.id, "Rejected")}
+                                    className="focus-ring rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50"
+                                  >
+                                    Reject
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateAdvocateRequest(req.id, "Approved")}
+                                    className="focus-ring rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy"
+                                  >
+                                    Approve
+                                  </button>
+                                </div>
+                              )}
+                              <div className="mt-2 text-right">
+                                <span className="inline-block rounded-full bg-gold/15 px-3 py-1 text-sm font-bold text-amber-800">{req.status}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "content" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-8">
+              <div className="container-page">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-4xl mx-auto">
+                  <h2 className="text-2xl font-bold text-navy">Content Management</h2>
             <div className="mt-6 grid gap-4">
               {contentItems.map((item) => (
                 <button
@@ -710,31 +1079,13 @@ export function AdminDashboard() {
                 Add Draft Content
               </button>
             </div>
-            <div className="mt-8 grid gap-4">
-              <h3 className="font-bold text-navy">Stakeholder Trial Proposals</h3>
-              {adminSummary.stakeholderProposals.map((proposal) => (
-                <article key={proposal.id} className="rounded-md border border-slate-200 bg-mist p-4">
-                  <p className="font-bold text-navy">{proposal.trialTitle}</p>
-                  <p className="text-sm text-slate-600">
-                    {proposal.organization} - {proposal.email}
-                  </p>
-                  <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
-                </article>
-              ))}
-              {adminSummary.stakeholderProposals.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder trial proposals found.</p>}
-            </div>
-            <div className="mt-8 grid gap-4">
-              <h3 className="font-bold text-navy">Contact & Event Queue</h3>
-              {[...adminSummary.messages.map((item) => `${item.name} - ${item.queryType}`), ...adminSummary.events.map((item) => `${item.name} - ${item.event}`)].map((item) => (
-                <div key={item} className="rounded-md border border-slate-200 bg-mist p-3 text-sm font-semibold text-slate-700">
-                  {item}
+            
                 </div>
-              ))}
-              {adminSummary.messages.length === 0 && adminSummary.events.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No contact messages or event registrations found.</p>}
-            </div>
+              </div>
+            </section>
           </div>
-        </div>
-      </section>
+        )}
+      </div>
     </>
   );
 }

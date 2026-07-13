@@ -10,6 +10,7 @@ import {
   signIn,
   signUpPatient,
   signUpStakeholder,
+  signUpAdvocate,
   signOut,
   submitContactMessage as submitContactMessageRecord,
   submitEventRegistration as submitEventRegistrationRecord,
@@ -18,6 +19,7 @@ import {
   submitTrialApplication,
   submitStakeholderTrialProposal as submitStakeholderTrialProposalRecord,
   submitStakeholderVerification as submitStakeholderVerificationRecord,
+  submitAdvocateVerification as submitAdvocateVerificationRecord,
   submitTrialInquiry as submitTrialInquiryRecord,
   updateTrialRecord,
   updateTrialStatusRecord,
@@ -27,6 +29,7 @@ import {
   type PatientRegistrationPayload,
   type StakeholderTrialProposalPayload,
   type StakeholderVerificationPayload,
+  type AdvocateVerificationPayload,
   type TrialInquiryPayload,
 } from "../lib/supabaseApi";
 import { isSupabaseConfigured } from "../lib/supabase";
@@ -61,7 +64,7 @@ interface AppContextValue {
   dismissToast: (id: string) => void;
   highContrast: boolean;
   language: "English" | "Hindi";
-  login: (email: string, password: string, role: Role) => Promise<boolean>;
+  login: (email: string, otp: string, role: Role) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshTrials: () => Promise<void>;
   setLanguage: (language: "English" | "Hindi") => void;
@@ -72,6 +75,7 @@ interface AppContextValue {
   submitPatientRegistration: (payload: PatientRegistrationPayload) => Promise<boolean>;
   submitStakeholderTrialProposal: (payload: StakeholderTrialProposalPayload) => Promise<boolean>;
   submitStakeholderVerification: (payload: StakeholderVerificationPayload) => Promise<boolean>;
+  submitAdvocateVerification: (payload: AdvocateVerificationPayload) => Promise<boolean>;
   submitTrialInquiry: (payload: TrialInquiryPayload) => Promise<boolean>;
   toasts: Toast[];
   toggleHighContrast: () => void;
@@ -168,23 +172,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [highContrast]);
 
   const login = useCallback(
-    async (email: string, password: string, role: Role) => {
-      if (role === "Admin" && password.length < 8) {
-        showToast("Admin password must be at least 8 characters.", "error");
-        return false;
-      }
-
+    async (email: string, otp: string, role: Role) => {
       try {
-        const authenticatedUser = await signIn(email, password, role);
-        if (role === "Investigator") {
+        const authenticatedUser = await signIn(email, otp, role);
+        if (role === "Investigator" || role === "Patient Advocate") {
           const verificationStatus = await fetchStakeholderVerificationStatus(email).catch((error) => {
             console.error(error);
             return null;
           });
 
           if (verificationStatus && verificationStatus.toLowerCase() !== "approved") {
-            await signOut();
-            throw new Error("Your stakeholder verification is still pending admin approval.");
+            throw new Error("Your verification is still pending admin approval.");
           }
         }
         setUser(authenticatedUser);
@@ -416,6 +414,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [showToast],
   );
 
+  const submitAdvocateVerification = useCallback(
+    async (payload: AdvocateVerificationPayload) => {
+      try {
+        await signUpAdvocate(payload).catch((error) => {
+          const message = error instanceof Error ? error.message : "";
+          if (!message.toLowerCase().includes("already registered")) {
+            throw error;
+          }
+          showToast("Advocate login already exists. Saving the verification request anyway.", "info");
+        });
+        await submitAdvocateVerificationRecord(payload);
+        showToast("Advocate verification request submitted. Admin review is required before account activation.", "success");
+        return true;
+      } catch (error) {
+        console.error(error);
+        showToast("Could not submit advocate verification request. Please check Supabase policies.", "error");
+        return false;
+      }
+    },
+    [showToast],
+  );
+
   const value = useMemo(
     () => ({
       applications,
@@ -436,6 +456,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       submitPatientRegistration,
       submitStakeholderTrialProposal,
       submitStakeholderVerification,
+      submitAdvocateVerification,
       submitTrialInquiry,
       toasts,
       toggleHighContrast: () => setHighContrast((current) => !current),
@@ -461,6 +482,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       submitPatientRegistration,
       submitStakeholderTrialProposal,
       submitStakeholderVerification,
+      submitAdvocateVerification,
       submitTrialInquiry,
       toasts,
       trials,

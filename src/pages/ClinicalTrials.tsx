@@ -8,6 +8,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SectionHeader } from "../components/SectionHeader";
 import { TrialCard } from "../components/TrialCard";
 import { useApp } from "../context/AppContext";
+import { indianStates } from "../constants/indianStates";
 import type { SponsorType, TrialPhase, TrialStatus } from "../types";
 
 const contactSchema = z.object({
@@ -30,7 +31,7 @@ export function ClinicalTrials() {
   const [sponsorType, setSponsorType] = useState<SponsorType | "All">("All");
   const [submitting, setSubmitting] = useState(false);
 
-  const states = Array.from(new Set(trials.map((trial) => trial.state)));
+  const states = indianStates;
   const areas = Array.from(new Set(trials.map((trial) => trial.area)));
 
   const filteredTrials = useMemo(() => {

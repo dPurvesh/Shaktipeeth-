@@ -23,13 +23,13 @@ type TrialRow = {
 
 export type PatientRegistrationPayload = {
   name: string;
-  age: number;
+  dateOfBirth: string;
   gender: string;
-  diagnosis: string;
-  location: string;
+  state: string;
+  city: string;
   contact: string;
   email: string;
-  password: string;
+  password?: string;
   consent: boolean;
 };
 
@@ -81,17 +81,35 @@ export type StakeholderTrialProposalPayload = {
 };
 
 export type StakeholderVerificationPayload = {
-  roleType: "Doctor / Investigator" | "Hospital" | "Pharmaceutical Company" | "CRO";
-  fullName: string;
-  organization: string;
+  roleType: "Doctor / Investigator" | "Pharma Company" | "CRO";
+  doctorName: string;
+  hospitalName: string;
   email: string;
-  password: string;
+  password?: string;
   phone: string;
   city: string;
   state: string;
   specialization: string;
   verificationId: string;
-  documentReference: string;
+  verificationLink?: string;
+  verificationDocument?: string;
+  message: string;
+  consent: boolean;
+};
+
+export type AdvocateVerificationPayload = {
+  advocateName: string;
+  organization: string;
+  email: string;
+  password?: string;
+  phone: string;
+  city: string;
+  state: string;
+  specialization: string;
+  certificationId: string;
+  orgAffiliation?: string;
+  verificationLink?: string;
+  verificationDocument?: string;
   message: string;
   consent: boolean;
 };
@@ -122,8 +140,29 @@ export type AdminSubmissionSummary = {
     fullName: string;
     organization: string;
     email: string;
+    phone: string;
+    city: string;
+    state: string;
+    specialization: string;
     verificationId: string;
+    documentReference?: string;
+    message?: string;
     status: string;
+    rejectionReason?: string;
+  }>;
+  advocateVerificationRequests: Array<{
+    id: string;
+    advocateName: string;
+    organization: string;
+    email: string;
+    phone: string;
+    city: string;
+    state: string;
+    specialization: string;
+    certificationId: string;
+    orgAffiliation?: string;
+    status: string;
+    rejectionReason?: string;
   }>;
   messages: Array<{ id: string; name: string; email: string; queryType: string }>;
   events: Array<{ id: string; name: string; email: string; event: string }>;
@@ -310,13 +349,48 @@ export async function updateMembershipApplicationStatus(id: string, status: stri
   }
 }
 
-export async function updateStakeholderVerificationStatus(id: string, status: string) {
+export async function updateStakeholderVerificationStatus(id: string, status: string, reason?: string) {
   const client = assertSupabase();
-  const { error } = await client.from("stakeholder_verification_requests").update({ status }).eq("id", id);
+  const updatePayload = { status, rejection_reason: reason || null };
+  const [docRes, pharmRes, croRes] = await Promise.all([
+    client.from("doctor_verifications").update(updatePayload).eq("id", id),
+    client.from("pharma_verifications").update(updatePayload).eq("id", id),
+    client.from("cro_verifications").update(updatePayload).eq("id", id)
+  ]);
 
-  if (error) {
-    throw error;
-  }
+  if (docRes.error) throw docRes.error;
+  if (pharmRes.error) throw pharmRes.error;
+  if (croRes.error) throw croRes.error;
+}
+
+export async function updateAdvocateVerificationStatus(id: string, status: string, reason?: string) {
+  const client = assertSupabase();
+  const { error } = await client
+    .from("patient_advocate_verifications")
+    .update({ status, rejection_reason: reason || null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function submitAdvocateVerification(payload: AdvocateVerificationPayload) {
+  const client = assertSupabase();
+  const { error } = await client.from("patient_advocate_verifications").insert({
+    advocate_name: payload.advocateName,
+    organization: payload.organization,
+    email: payload.email,
+    phone: payload.phone,
+    city: payload.city,
+    state: payload.state,
+    specialization: payload.specialization,
+    certification_id: payload.certificationId,
+    org_affiliation: payload.orgAffiliation || null,
+    verification_link: payload.verificationLink || null,
+    verification_document: payload.verificationDocument || null,
+    message: payload.message,
+    consent: payload.consent,
+    status: "Pending verification",
+  });
+  if (error) throw error;
 }
 
 export async function deleteTrialRecord(trialId: string) {
@@ -332,7 +406,7 @@ export async function signUpPatient(payload: PatientRegistrationPayload) {
   const client = assertSupabase();
   const { data, error } = await client.auth.signUp({
     email: payload.email,
-    password: payload.password,
+    password: payload.password || "123456",
     options: {
       data: {
         full_name: payload.name,
@@ -361,10 +435,10 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
   const client = assertSupabase();
   const { data, error } = await client.auth.signUp({
     email: payload.email,
-    password: payload.password,
+    password: payload.password || "123456",
     options: {
       data: {
-        full_name: payload.fullName,
+        full_name: payload.doctorName || "Stakeholder",
         role: "Investigator",
       },
     },
@@ -437,19 +511,20 @@ export async function uploadDocument(file: File, bucket = 'documents') {
 
 export async function fetchStakeholderVerificationStatus(email: string) {
   const client = assertSupabase();
-  const { data, error } = await client
-    .from("stakeholder_verification_requests")
-    .select("status")
-    .eq("email", email)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  
+  const [docRes, pharmRes, croRes, advRes] = await Promise.all([
+    client.from("doctor_verifications").select("status").eq("email", email).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    client.from("pharma_verifications").select("status").eq("email", email).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    client.from("cro_verifications").select("status").eq("email", email).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    client.from("patient_advocate_verifications").select("status").eq("email", email).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
 
-  if (error) {
-    throw error;
-  }
+  if (docRes.error) throw docRes.error;
+  if (pharmRes.error) throw pharmRes.error;
+  if (croRes.error) throw croRes.error;
+  if (advRes.error) throw advRes.error;
 
-  return (data?.status as string | undefined) ?? null;
+  return (docRes.data?.status || pharmRes.data?.status || croRes.data?.status || advRes.data?.status || null) as string | null;
 }
 
 export type PatientProfileTableData = {
@@ -544,20 +619,26 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
 
 export async function submitPatientRegistration(payload: PatientRegistrationPayload, userId: string | null) {
   const client = assertSupabase();
-  const { error } = await client.from("patient_registrations").insert({
-    user_id: userId,
-    name: payload.name,
-    age: payload.age,
-    gender: payload.gender,
-    diagnosis: payload.diagnosis,
-    location: payload.location,
-    contact: payload.contact,
-    email: payload.email,
-    consent: payload.consent,
-  });
+  try {
+    const { error } = await client.from("patient_registrations").insert({
+      user_id: userId,
+      name: payload.name,
+      date_of_birth: payload.dateOfBirth,
+      gender: payload.gender,
+      state: payload.state,
+      city: payload.city,
+      contact: payload.contact,
+      email: payload.email,
+      consent: payload.consent,
+    });
 
-  if (error) {
-    throw error;
+    if (error) {
+      console.error("Supabase insert error details:", JSON.stringify(error, null, 2));
+      throw error;
+    }
+  } catch (err) {
+    console.error("submitPatientRegistration caught an error:", err);
+    throw err;
   }
 }
 
@@ -722,20 +803,57 @@ export async function submitStakeholderTrialProposal(payload: StakeholderTrialPr
 
 export async function submitStakeholderVerification(payload: StakeholderVerificationPayload) {
   const client = assertSupabase();
-  const { error } = await client.from("stakeholder_verification_requests").insert({
-    role_type: payload.roleType,
-    full_name: payload.fullName,
-    organization: payload.organization,
-    email: payload.email,
-    phone: payload.phone,
-    city: payload.city,
-    state: payload.state,
-    specialization: payload.specialization,
-    verification_id: payload.verificationId,
-    document_reference: payload.documentReference,
-    message: payload.message,
-    consent: payload.consent,
-  });
+  let error;
+  
+  if (payload.roleType === "Doctor / Investigator") {
+    const { error: err } = await client.from("doctor_verifications").insert({
+      doctor_name: payload.doctorName,
+      hospital_name: payload.hospitalName,
+      email: payload.email,
+      phone: payload.phone,
+      city: payload.city,
+      state: payload.state,
+      specialization: payload.specialization,
+      nmr_number: payload.verificationId,
+      verification_link: payload.verificationLink,
+      verification_document: payload.verificationDocument,
+      message: payload.message,
+      consent: payload.consent,
+    });
+    error = err;
+  } else if (payload.roleType === "Pharma Company") {
+    const { error: err } = await client.from("pharma_verifications").insert({
+      contact_name: payload.doctorName,
+      company_name: payload.hospitalName,
+      email: payload.email,
+      phone: payload.phone,
+      city: payload.city,
+      state: payload.state,
+      specialization: payload.specialization,
+      manufacturing_license: payload.verificationId,
+      verification_link: payload.verificationLink,
+      verification_document: payload.verificationDocument,
+      message: payload.message,
+      consent: payload.consent,
+    });
+    error = err;
+  } else if (payload.roleType === "CRO") {
+    const { error: err } = await client.from("cro_verifications").insert({
+      contact_name: payload.doctorName,
+      company_name: payload.hospitalName,
+      email: payload.email,
+      phone: payload.phone,
+      city: payload.city,
+      state: payload.state,
+      specialization: payload.specialization,
+      cro_registration_id: payload.verificationId,
+      verification_link: payload.verificationLink,
+      verification_document: payload.verificationDocument,
+      message: payload.message,
+      consent: payload.consent,
+    });
+    error = err;
+  }
 
   if (error) {
     if (error.code === "23505") {
@@ -745,19 +863,19 @@ export async function submitStakeholderVerification(payload: StakeholderVerifica
     const fallbackMessage = [
       `Stakeholder verification request`,
       `Role: ${payload.roleType}`,
-      `Name: ${payload.fullName}`,
-      `Organization: ${payload.organization}`,
+      `Name: ${payload.doctorName}`,
+      `Organization: ${payload.hospitalName}`,
       `Phone: ${payload.phone}`,
       `Location: ${payload.city}, ${payload.state}`,
       `Specialization: ${payload.specialization}`,
       `Verification ID: ${payload.verificationId}`,
-      `Document reference: ${payload.documentReference}`,
+      `Document reference: ${payload.verificationLink || 'No link provided'}`,
       `Message: ${payload.message}`,
     ].join("\n");
     const { error: fallbackError } = await client.from("contact_messages").insert({
-      name: payload.fullName,
+      name: payload.doctorName,
       email: payload.email,
-      organization: payload.organization,
+      organization: payload.hospitalName,
       query_type: "Stakeholder Verification Request",
       message: fallbackMessage,
       consent: payload.consent,
@@ -771,77 +889,125 @@ export async function submitStakeholderVerification(payload: StakeholderVerifica
 
 export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSummary> {
   const client = assertSupabase();
-  const [patients, memberships, applications, proposals, verifications, messages, events] = await Promise.all([
-    client.from("patient_registrations").select("id, name, email, diagnosis, created_at").order("created_at", { ascending: false }).limit(8),
-    client.from("membership_applications").select("id, membership_type, organization, email, status").order("created_at", { ascending: false }).limit(8),
-    client.from("trial_applications").select("id, trial_title, patient_email, status").order("created_at", { ascending: false }).limit(8),
-    client.from("stakeholder_trial_proposals").select("id, organization, trial_title, email, status").order("created_at", { ascending: false }).limit(8),
-    client
-      .from("stakeholder_verification_requests")
-      .select("id, role_type, full_name, organization, email, verification_id, status")
-      .order("created_at", { ascending: false })
-      .limit(8),
-    client.from("contact_messages").select("id, name, email, query_type").order("created_at", { ascending: false }).limit(8),
-    client.from("event_registrations").select("id, name, email, event").order("created_at", { ascending: false }).limit(8),
+  const [
+    { data: patients },
+    { data: memberships },
+    { data: applications },
+    { data: proposals },
+    { data: messages },
+    { data: events },
+    { data: doctorVerifications },
+    { data: pharmaVerifications },
+    { data: croVerifications },
+    { data: advocateVerifications }
+  ] = await Promise.all([
+    client.from("patient_registrations").select("id, name, email, created_at").order("created_at", { ascending: false }).limit(20),
+    client.from("membership_applications").select("id, name, email, membership_type, status").order("created_at", { ascending: false }).limit(20),
+    client.from("trial_applications").select("id, trial_title, patient_email, status").order("created_at", { ascending: false }).limit(20),
+    client.from("stakeholder_trial_proposals").select("id, organization, trial_title, email, status").order("created_at", { ascending: false }).limit(20),
+    client.from("contact_messages").select("id, name, email, query_type").order("created_at", { ascending: false }).limit(20),
+    client.from("event_registrations").select("id, name, email, event").order("created_at", { ascending: false }).limit(20),
+    client.from("doctor_verifications").select("id, doctor_name, hospital_name, email, phone, city, state, specialization, nmr_number, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
+    client.from("pharma_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, manufacturing_license, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
+    client.from("cro_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, cro_registration_id, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
+    client.from("patient_advocate_verifications").select("id, advocate_name, organization, email, phone, city, state, specialization, certification_id, org_affiliation, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
   ]);
 
-  const errors = [patients.error, memberships.error, applications.error, proposals.error, verifications.error, messages.error, events.error].filter(Boolean);
-  if (errors.length > 0) {
-    throw errors[0];
-  }
+  const mappedVerifications = [
+    ...(doctorVerifications || []).map(v => ({
+      id: v.id,
+      roleType: "Doctor / Investigator",
+      fullName: v.doctor_name,
+      organization: v.hospital_name,
+      email: v.email,
+      phone: v.phone,
+      city: v.city,
+      state: v.state,
+      specialization: v.specialization,
+      verificationId: v.nmr_number,
+      status: v.status,
+      rejectionReason: v.rejection_reason
+    })),
+    ...(pharmaVerifications || []).map(v => ({
+      id: v.id,
+      roleType: "Pharma Company",
+      fullName: v.contact_name,
+      organization: v.company_name,
+      email: v.email,
+      phone: v.phone,
+      city: v.city,
+      state: v.state,
+      specialization: v.specialization,
+      verificationId: v.manufacturing_license,
+      status: v.status,
+      rejectionReason: v.rejection_reason
+    })),
+    ...(croVerifications || []).map(v => ({
+      id: v.id,
+      roleType: "CRO",
+      fullName: v.contact_name,
+      organization: v.company_name,
+      email: v.email,
+      phone: v.phone,
+      city: v.city,
+      state: v.state,
+      specialization: v.specialization,
+      verificationId: v.cro_registration_id,
+      status: v.status,
+      rejectionReason: v.rejection_reason
+    }))
+  ];
 
   return {
-    patients: (patients.data ?? []).map((row) => ({
-      id: row.id as string,
-      name: row.name as string,
-      email: row.email as string,
-      diagnosis: row.diagnosis as string,
-      createdAt: new Date(row.created_at as string).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
+    patients: (patients || []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      email: p.email,
+      diagnosis: "Not specified",
+      createdAt: p.created_at,
     })),
-    memberships: (memberships.data ?? []).map((row) => ({
-      id: row.id as string,
-      type: row.membership_type as string,
-      name: row.organization as string,
-      email: row.email as string,
-      status: row.status as string,
+    memberships: (memberships || []).map((m) => ({
+      id: m.id,
+      type: m.membership_type,
+      name: m.name,
+      email: m.email,
+      status: m.status,
     })),
-    applications: (applications.data ?? []).map((row) => ({
-      id: row.id as string,
-      trialTitle: row.trial_title as string,
-      email: (row.patient_email as string | null) ?? "Not provided",
-      status: row.status as string,
+    applications: (applications || []).map((a) => ({
+      id: a.id,
+      trialTitle: a.trial_title,
+      email: a.patient_email,
+      status: a.status,
     })),
-    stakeholderProposals: proposals.error
-      ? []
-      : (proposals.data ?? []).map((row) => ({
-          id: row.id as string,
-          organization: row.organization as string,
-          trialTitle: row.trial_title as string,
-          email: row.email as string,
-          status: row.status as string,
-        })),
-    verificationRequests: verifications.error
-      ? []
-      : (verifications.data ?? []).map((row) => ({
-          id: row.id as string,
-          roleType: row.role_type as string,
-          fullName: row.full_name as string,
-          organization: row.organization as string,
-          email: row.email as string,
-          verificationId: row.verification_id as string,
-          status: row.status as string,
-        })),
-    messages: (messages.data ?? []).map((row) => ({
+    stakeholderProposals: (proposals || []).map((p) => ({
+      id: p.id,
+      organization: p.organization,
+      trialTitle: p.trial_title,
+      email: p.email,
+      status: p.status,
+    })),
+    verificationRequests: mappedVerifications,
+    advocateVerificationRequests: (advocateVerifications || []).map(v => ({
+      id: v.id,
+      advocateName: v.advocate_name,
+      organization: v.organization,
+      email: v.email,
+      phone: v.phone,
+      city: v.city,
+      state: v.state,
+      specialization: v.specialization,
+      certificationId: v.certification_id,
+      orgAffiliation: v.org_affiliation || undefined,
+      status: v.status,
+      rejectionReason: v.rejection_reason || undefined,
+    })),
+    messages: (messages || []).map((row) => ({
       id: row.id as string,
       name: row.name as string,
       email: row.email as string,
       queryType: row.query_type as string,
     })),
-    events: (events.data ?? []).map((row) => ({
+    events: (events || []).map((row) => ({
       id: row.id as string,
       name: row.name as string,
       email: row.email as string,
@@ -875,10 +1041,344 @@ export async function fetchStakeholderKpiCounts(): Promise<StakeholderKpiCounts>
   if (membersRes.error) throw membersRes.error;
   const consortiumPartners = Number(membersRes.count ?? 0);
 
-  // Pending reviews: stakeholder verification requests in 'Pending' state
-  const pendingRes = await client.from('stakeholder_verification_requests').select('id', { count: 'exact', head: true }).eq('status', 'Pending');
-  if (pendingRes.error) throw pendingRes.error;
-  const pendingReviews = Number(pendingRes.count ?? 0);
+  // Pending reviews: stakeholder verification requests across 3 tables in 'Pending verification' state
+  const [docRes, pharmRes, croRes] = await Promise.all([
+    client.from('doctor_verifications').select('id', { count: 'exact', head: true }).eq('status', 'Pending verification'),
+    client.from('pharma_verifications').select('id', { count: 'exact', head: true }).eq('status', 'Pending verification'),
+    client.from('cro_verifications').select('id', { count: 'exact', head: true }).eq('status', 'Pending verification')
+  ]);
+  
+  if (docRes.error) throw docRes.error;
+  if (pharmRes.error) throw pharmRes.error;
+  if (croRes.error) throw croRes.error;
+  
+  const pendingReviews = (docRes.count ?? 0) + (pharmRes.count ?? 0) + (croRes.count ?? 0);
 
   return { activeSiteFeasibilities, recruitmentPipelines, consortiumPartners, pendingReviews };
+}
+
+// --- DOCTOR WORKFLOWS ---
+
+export async function fetchDoctorPatientConnections(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("doctor_email", doctorEmail).order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map(d => ({
+    id: d.id,
+    patientId: d.patient_id,
+    patientEmail: d.patient_email,
+    doctorEmail: d.doctor_email,
+    status: d.status,
+    consentExpiresAt: d.consent_expires_at,
+    createdAt: d.created_at
+  }));
+}
+
+export async function updatePatientConnectionStatus(id: string, status: "Approved" | "Rejected") {
+  const client = assertSupabase();
+  const updatePayload: any = { status };
+  if (status === "Approved") {
+    const expiresAt = new Date();
+    expiresAt.setMonth(expiresAt.getMonth() + 6); // 6 months consent
+    updatePayload.consent_expires_at = expiresAt.toISOString();
+  }
+  const { error } = await client.from("patient_doctor_connections").update(updatePayload).eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchPatientDoctorConnectionsForPatient(patientEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("patient_email", patientEmail).order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map(d => ({
+    id: d.id,
+    doctorEmail: d.doctor_email,
+    status: d.status,
+    createdAt: d.created_at,
+    consentExpiresAt: d.consent_expires_at
+  }));
+}
+
+export async function getOrGenerateDoctorCode(email: string): Promise<string> {
+  const client = assertSupabase();
+  const { data } = await client.from("doctor_codes").select("doctor_code").eq("doctor_email", email).maybeSingle();
+  
+  if (data?.doctor_code) {
+    return data.doctor_code;
+  }
+  
+  const newCode = "DOC-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+  const { error } = await client.from("doctor_codes").insert({
+    doctor_code: newCode,
+    doctor_email: email
+  });
+  
+  if (error && error.code === '23505') {
+     const { data: retryData } = await client.from("doctor_codes").select("doctor_code").eq("doctor_email", email).maybeSingle();
+     return retryData?.doctor_code || newCode;
+  } else if (error) {
+     throw error;
+  }
+  
+  return newCode;
+}
+
+export async function inviteDoctorByCode(patientEmail: string, doctorCode: string) {
+  const client = assertSupabase();
+  
+  const { data, error: codeErr } = await client.from("doctor_codes").select("doctor_email").eq("doctor_code", doctorCode).maybeSingle();
+  if (codeErr || !data) throw new Error("Invalid Doctor Code.");
+
+  const { error } = await client.from("patient_doctor_connections").insert({
+    patient_email: patientEmail,
+    doctor_email: data.doctor_email,
+    status: "Pending"
+  });
+  if (error) throw error;
+}
+
+export async function fetchDoctorPatients(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data: conns, error: connsErr } = await client.from("patient_doctor_connections")
+    .select("patient_email")
+    .ilike("doctor_email", doctorEmail)
+    .eq("status", "Approved");
+  if (connsErr) throw connsErr;
+  
+  if (!conns || conns.length === 0) return [];
+  
+  const emails = conns.map(c => c.patient_email);
+  const { data: patients, error: patErr } = await client.from("patient_registrations")
+    .select("*")
+    .in("email", emails);
+  if (patErr) throw patErr;
+  
+  return patients.map(p => ({
+    id: p.id,
+    name: p.name,
+    email: p.email,
+    diagnosis: "Not specified",
+    createdAt: p.created_at
+  }));
+}
+
+export async function sendConsentRequest(patientEmail: string, doctorEmail: string, trialId: string, sponsorName: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("patient_consents").insert({
+    patient_email: patientEmail,
+    doctor_email: doctorEmail,
+    trial_id: trialId,
+    sponsor_name: sponsorName,
+    consent_status: "pending"
+  });
+  if (error) throw error;
+}
+
+export async function fetchPatientConsentRequests(patientEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("patient_email", patientEmail).order("consent_requested_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((d: any) => ({
+    id: d.id,
+    doctorEmail: d.doctor_email,
+    trialId: d.trial_id,
+    trialTitle: d.trials?.title || "Unknown Trial",
+    sponsorName: d.sponsor_name,
+    status: d.consent_status,
+    requestedAt: d.consent_requested_at,
+    givenAt: d.consent_given_at
+  }));
+}
+
+export async function fetchDoctorConsentRequests(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("doctor_email", doctorEmail).order("consent_requested_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((d: any) => ({
+    id: d.id,
+    patientEmail: d.patient_email,
+    trialId: d.trial_id,
+    trialTitle: d.trials?.title || "Unknown Trial",
+    sponsorName: d.sponsor_name,
+    status: d.consent_status,
+    requestedAt: d.consent_requested_at,
+    givenAt: d.consent_given_at
+  }));
+}
+
+export async function updateConsentStatus(id: string, status: "approved" | "declined") {
+  const client = assertSupabase();
+  const updatePayload = {
+    consent_status: status,
+    consent_given_at: status === "approved" ? new Date().toISOString() : null
+  };
+  const { error } = await client.from("patient_consents").update(updatePayload).eq("id", id);
+  if (error) throw error;
+}
+
+export async function submitPIApplication(email: string, name: string, trialTitle: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("stakeholder_trial_proposals").insert({
+    email,
+    contact_name: name,
+    organization: "Investigator Applicant",
+    stakeholder_type: "Doctor / Investigator",
+    trial_title: trialTitle,
+    status: "Pending review",
+    message: "Automated PI Application from Doctor Dashboard"
+  });
+  if (error) throw error;
+}
+
+export async function fetchActiveTreatments(doctorEmail: string) {
+  const client = assertSupabase();
+  const patients = await fetchDoctorPatients(doctorEmail);
+  if (patients.length === 0) return [];
+  const patientEmails = patients.map(p => p.email);
+  const { data, error } = await client.from("trial_applications").select("*").in("patient_email", patientEmails).eq("status", "Enrolled");
+  if (error) throw error;
+  return (data || []).map((d: any) => ({
+    id: d.id,
+    patientEmail: d.patient_email,
+    trialId: d.trial_id,
+    trialTitle: d.trial_title,
+    status: d.status,
+    submittedAt: d.submitted_at
+  }));
+}
+
+export async function fetchPatientMedicalDocuments(patientEmail: string) {
+  // Mocking for now since there is no documents table specified
+  return [];
+}
+
+// ============================================================
+// PATIENT ADVOCATE - Code & Connection Functions
+// Mirrors the doctor_codes / patient_doctor_connections pattern
+// ============================================================
+
+export async function signUpAdvocate(payload: AdvocateVerificationPayload) {
+  const client = assertSupabase();
+  const { data, error } = await client.auth.signUp({
+    email: payload.email,
+    password: payload.password || "123456",
+    options: {
+      data: {
+        full_name: payload.advocateName || "Patient Advocate",
+        role: "Patient Advocate",
+      },
+    },
+  });
+
+  if (error) {
+    const message = error.message.toLowerCase();
+    if (message.includes("rate limit") || message.includes("too many requests")) {
+      throw new Error("Supabase has rate-limited signup requests. Wait a minute and try again.");
+    }
+    if (message.includes("already registered") || message.includes("user already exists")) {
+      throw new Error("This email is already registered. Use the existing password or reset it in Supabase Auth.");
+    }
+    throw error;
+  }
+
+  return data.user?.id ?? null;
+}
+
+export async function getOrGenerateAdvocateCode(email: string): Promise<string> {
+  const client = assertSupabase();
+  const { data } = await client
+    .from("patient_advocate_codes")
+    .select("advocate_code")
+    .eq("advocate_email", email)
+    .maybeSingle();
+
+  if (data?.advocate_code) {
+    return data.advocate_code;
+  }
+
+  const newCode = "ADV-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+  const { error } = await client.from("patient_advocate_codes").insert({
+    advocate_code: newCode,
+    advocate_email: email,
+  });
+
+  if (error && error.code === "23505") {
+    // Unique conflict — fetch again
+    const { data: retryData } = await client
+      .from("patient_advocate_codes")
+      .select("advocate_code")
+      .eq("advocate_email", email)
+      .maybeSingle();
+    return retryData?.advocate_code || newCode;
+  } else if (error) {
+    throw error;
+  }
+
+  return newCode;
+}
+
+export async function inviteAdvocateByCode(patientEmail: string, advocateCode: string) {
+  const client = assertSupabase();
+
+  const { data, error: codeErr } = await client
+    .from("patient_advocate_codes")
+    .select("advocate_email")
+    .eq("advocate_code", advocateCode)
+    .maybeSingle();
+
+  if (codeErr || !data) throw new Error("Invalid Advocate Code. Please check and try again.");
+
+  const { error } = await client.from("patient_advocate_connections").insert({
+    patient_email: patientEmail,
+    advocate_email: data.advocate_email,
+    status: "Pending",
+  });
+  if (error) throw error;
+}
+
+export async function fetchAdvocatePatientConnections(advocateEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("patient_advocate_connections")
+    .select("*")
+    .ilike("advocate_email", advocateEmail)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((d) => ({
+    id: d.id,
+    patientEmail: d.patient_email,
+    advocateEmail: d.advocate_email,
+    status: d.status,
+    consentExpiresAt: d.consent_expires_at,
+    createdAt: d.created_at,
+  }));
+}
+
+export async function updateAdvocateConnectionStatus(id: string, status: "Approved" | "Rejected") {
+  const client = assertSupabase();
+  const updatePayload: Record<string, unknown> = { status };
+  if (status === "Approved") {
+    const expiresAt = new Date();
+    expiresAt.setMonth(expiresAt.getMonth() + 6);
+    updatePayload.consent_expires_at = expiresAt.toISOString();
+  }
+  const { error } = await client.from("patient_advocate_connections").update(updatePayload).eq("id", id);
+  if (error) throw error;
+}
+
+export async function fetchPatientAdvocateConnectionsForPatient(patientEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("patient_advocate_connections")
+    .select("*")
+    .ilike("patient_email", patientEmail)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((d) => ({
+    id: d.id,
+    advocateEmail: d.advocate_email,
+    status: d.status,
+    createdAt: d.created_at,
+    consentExpiresAt: d.consent_expires_at,
+  }));
 }

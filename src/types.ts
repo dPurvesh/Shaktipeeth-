@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 export type TrialStatus = "Recruiting" | "Active" | "Completed";
 export type TrialPhase = "Phase I" | "Phase II" | "Phase III" | "Phase IV";
 export type SponsorType = "Academic" | "Pharma/Biotech" | "Government" | "CRO";
-export type Role = "Patient" | "Investigator" | "Admin";
+export type Role = "Patient" | "Investigator" | "Patient Advocate" | "Admin";
 
 export interface Trial {
   id: string;

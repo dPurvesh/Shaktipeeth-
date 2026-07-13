@@ -1,12 +1,16 @@
 import { ArrowLeft, ClipboardList, Hospital, UserRoundCheck } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { DataNotice } from "../components/DataNotice";
 import { StatusBadge } from "../components/StatusBadge";
+import { uploadDocument } from "../lib/supabaseApi";
+import { useState } from "react";
 import { useApp } from "../context/AppContext";
 
 export function TrialDetail() {
   const { trialId } = useParams();
-  const { trials, applyToTrial } = useApp();
+  const navigate = useNavigate();
+  const { trials, applyToTrial, user, showToast } = useApp();
+  const [documentName, setDocumentName] = useState("");
   const trial = trials.find((item) => item.id === trialId);
 
   if (!trial) {
@@ -109,10 +113,39 @@ export function TrialDetail() {
                   </div>
                 ))}
               </dl>
+              {user?.role === "Patient" && !documentName && (
+                <div className="mt-6 border border-slate-200 rounded-md p-4 bg-mist">
+                  <h3 className="font-bold text-navy text-sm mb-2">Complete your application</h3>
+                  <p className="text-xs text-slate-600 mb-3">Upload reports relevant to your diagnosis for the investigator's review.</p>
+                  <input className="form-field w-full text-sm bg-white" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (file) {
+                            try {
+                              showToast(`Uploading ${file.name}...`, "info");
+                              await uploadDocument(file);
+                              setDocumentName(file.name);
+                              showToast("Medical document uploaded securely.", "success");
+                            } catch (e) {
+                              console.error(e);
+                              showToast("Upload failed.", "error");
+                            }
+                          }
+                        }} />
+                </div>
+              )}
+              {documentName && (
+                <p className="mt-6 text-sm font-semibold text-teal">Document attached: {documentName}</p>
+              )}
               <button
                 type="button"
-                onClick={() => applyToTrial(trial)}
-                className="focus-ring mt-6 inline-flex w-full items-center justify-center gap-2 rounded-md bg-teal px-5 py-4 text-lg font-bold text-white hover:bg-navy"
+                onClick={() => {
+                  if (!user) {
+                    navigate("/patient-portal");
+                  } else {
+                    applyToTrial(trial);
+                  }
+                }}
+                className="focus-ring mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md bg-teal px-5 py-4 text-lg font-bold text-white hover:bg-navy"
               >
                 <UserRoundCheck className="h-5 w-5" aria-hidden="true" />
                 Express Interest / Apply
