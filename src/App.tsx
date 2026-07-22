@@ -20,6 +20,8 @@ const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy").then((module) =
 const Terms = lazy(() => import("./pages/Terms").then((module) => ({ default: module.Terms })));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard").then((module) => ({ default: module.AdminDashboard })));
 const DoctorDashboard = lazy(() => import("./pages/DoctorDashboard").then((module) => ({ default: module.DoctorDashboard })));
+const CroDashboard = lazy(() => import("./pages/CroDashboard").then((module) => ({ default: module.CroDashboard })));
+const PharmaDashboard = lazy(() => import("./pages/PharmaDashboard").then((module) => ({ default: module.PharmaDashboard })));
 const AdvocateDashboard = lazy(() => import("./pages/AdvocateDashboard").then((module) => ({ default: module.AdvocateDashboard })));
 const NotFound = lazy(() => import("./pages/NotFound").then((module) => ({ default: module.NotFound })));
 
@@ -57,10 +59,12 @@ export default function App() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
-          <Route path="/advocate-dashboard" element={<AdvocateDashboard />} />
+          <Route path="/cro-dashboard" element={<CroDashboard />} />
+          <Route path="/pharma-dashboard" element={<PharmaDashboard />} />
           <Route path="*" element={<NotFound />} />
         </Route>
+        <Route path="/doctor-dashboard" element={<DoctorDashboard />} />
+        <Route path="/advocate-dashboard" element={<AdvocateDashboard />} />
       </Routes>
     </Suspense>
   );

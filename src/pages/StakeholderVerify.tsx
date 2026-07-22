@@ -55,7 +55,7 @@ const verificationSchema = z.object({
   phone: z.string().min(10, "Please enter a valid phone number."),
   city: z.string().min(2, "Please enter the city."),
   state: z.string().min(2, "Please select a state."),
-  specialization: z.string().min(2, "Please enter specialization or therapeutic area."),
+  specialization: z.string().optional().or(z.literal("")),
   verificationId: z.string().min(4, "Please enter the required verification ID."),
   verificationType: z.enum(["link", "upload"]),
   verificationLink: z.string().optional(),
@@ -63,6 +63,14 @@ const verificationSchema = z.object({
   message: z.string().min(10, "Please add a short note for the admin team."),
   consent: z.boolean().refine(Boolean, "Consent is required for verification review."),
 }).superRefine((data, ctx) => {
+  if (data.roleType === "Doctor / Investigator" && (!data.specialization || data.specialization.length < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Please enter specialization or therapeutic area.",
+      path: ["specialization"]
+    });
+  }
+  
   if (data.verificationType === "link" && (!data.verificationLink || data.verificationLink.length < 3)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -124,7 +132,7 @@ export function StakeholderVerify() {
         phone: values.phone,
         city: values.city,
         state: values.state,
-        specialization: values.specialization,
+        specialization: values.specialization || "N/A",
         certificationId: values.verificationId,
         verificationLink: values.verificationLink,
         verificationDocument: values.verificationDocument,
@@ -261,11 +269,13 @@ export function StakeholderVerify() {
               <input className="form-field" {...verificationForm.register("city")} />
               {verificationForm.formState.errors.city && <p className="form-error">{verificationForm.formState.errors.city.message}</p>}
             </label>
-            <label>
-              <span className="form-label">Specialization / Therapeutic area</span>
-              <input className="form-field" placeholder="Oncology, Rare Diseases..." {...verificationForm.register("specialization")} />
-              {verificationForm.formState.errors.specialization && <p className="form-error">{verificationForm.formState.errors.specialization.message}</p>}
-            </label>
+            {selectedRole === "Doctor / Investigator" && (
+              <label>
+                <span className="form-label">Specialization / Therapeutic area</span>
+                <input className="form-field" placeholder="Oncology, Rare Diseases..." {...verificationForm.register("specialization")} />
+                {verificationForm.formState.errors.specialization && <p className="form-error">{verificationForm.formState.errors.specialization.message}</p>}
+              </label>
+            )}
             <label>
               <span className="form-label">{verificationLabel}</span>
               <input className="form-field" {...verificationForm.register("verificationId")} />

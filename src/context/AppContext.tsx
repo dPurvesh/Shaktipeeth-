@@ -175,15 +175,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (email: string, otp: string, role: Role) => {
       try {
         const authenticatedUser = await signIn(email, otp, role);
-        if (role === "Investigator" || role === "Patient Advocate") {
+        if (["Investigator", "Patient Advocate", "CRO", "Pharma Company"].includes(role)) {
           const verificationStatus = await fetchStakeholderVerificationStatus(email).catch((error) => {
             console.error(error);
             return null;
           });
-
-          if (verificationStatus && verificationStatus.toLowerCase() !== "approved") {
-            throw new Error("Your verification is still pending admin approval.");
-          }
+          // We no longer block login here. The Dashboard components will check status 
+          // and route to the Pending Workspace if not approved.
         }
         setUser(authenticatedUser);
         const remoteApplications = await fetchMyApplications().catch(() => []);

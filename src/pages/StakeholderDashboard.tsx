@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { DataNotice } from "../components/DataNotice";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
+import { fetchStakeholderVerificationStatus } from "../lib/supabaseApi";
 
 const proposalSchema = z.object({
   organization: z.string().min(2, "Please enter your organization."),
@@ -38,9 +39,24 @@ export function StakeholderDashboard() {
   });
 
   useEffect(() => {
-    if (!user || user.role !== "Investigator") {
+    if (!user || (user.role !== "Investigator" && user.role !== "Patient Advocate" && user.role !== "CRO" && user.role !== "Pharma Company")) {
       navigate("/stakeholder-portal/login", { replace: true });
+      return;
     }
+
+    async function checkStatus() {
+      if (!user) return;
+      try {
+        const status = await fetchStakeholderVerificationStatus(user.email);
+        if (status?.toLowerCase() === "approved") {
+          if (user.role === "Investigator") navigate("/doctor-dashboard", { replace: true });
+          if (user.role === "Patient Advocate") navigate("/advocate-dashboard", { replace: true });
+          if (user.role === "CRO") navigate("/cro-dashboard", { replace: true });
+          if (user.role === "Pharma Company") navigate("/pharma-dashboard", { replace: true });
+        }
+      } catch (err) {}
+    }
+    void checkStatus();
   }, [user, navigate]);
 
   const onProposal = async (values: ProposalValues) => {
@@ -69,8 +85,8 @@ export function StakeholderDashboard() {
         <div className="container-page">
           <SectionHeader
             eyebrow="Stakeholder Dashboard"
-            title="Consortium Workspace"
-            description="Manage your approved stakeholder account and submit clinical trial proposals for consortium review."
+            title="Pending Workspace"
+            description="Your account is currently under review by the consortium administration. You will gain full access once verified."
           />
         </div>
       </section>
@@ -92,15 +108,11 @@ export function StakeholderDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("proposal")}
-              className={`focus-ring flex w-full items-center gap-3 rounded-md border p-4 text-left font-bold transition ${
-                activeTab === "proposal"
-                  ? "border-teal bg-teal/10 text-teal shadow-sm"
-                  : "border-slate-200 bg-white text-navy hover:border-teal/50"
-              }`}
+              disabled
+              className="flex w-full items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 text-left font-bold text-slate-400 cursor-not-allowed"
             >
               <FilePlus2 className="h-5 w-5" aria-hidden="true" />
-              Trial Proposal
+              Trial Proposal (Locked)
             </button>
           </aside>
 
@@ -110,7 +122,7 @@ export function StakeholderDashboard() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <BadgeCheck className="h-8 w-8 text-teal" aria-hidden="true" />
-                    <h2 className="text-3xl font-bold text-navy">Approved Workspace</h2>
+                    <h2 className="text-3xl font-bold text-navy">Pending Verification</h2>
                   </div>
                   <button type="button" onClick={() => void logout()} className="focus-ring rounded-md border border-slate-300 px-6 py-2.5 font-bold text-navy hover:border-teal hover:text-teal">
                     Sign out
@@ -123,11 +135,11 @@ export function StakeholderDashboard() {
                   </div>
                   <div className="rounded-md bg-mist p-5">
                     <p className="text-sm font-bold uppercase tracking-wide text-teal">Approval</p>
-                    <p className="mt-2 font-semibold text-navy">Verification approved by consortium admin</p>
+                    <p className="mt-2 font-semibold text-navy">Pending admin approval</p>
                   </div>
                   <div className="rounded-md bg-mist p-5">
                     <p className="text-sm font-bold uppercase tracking-wide text-teal">Next action</p>
-                    <p className="mt-2 font-semibold text-navy">Submit a proposal using the Trial Proposal tab</p>
+                    <p className="mt-2 font-semibold text-navy">Please wait until your account is approved</p>
                   </div>
                 </div>
               </div>

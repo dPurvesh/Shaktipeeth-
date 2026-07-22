@@ -11,7 +11,7 @@ import type { Role } from "../types";
 const stakeholderLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
   otp: z.string().length(6, "OTP must be exactly 6 digits."),
-  role: z.enum(["Investigator", "Patient Advocate"]),
+  role: z.enum(["Investigator", "Patient Advocate", "Pharma Company", "CRO"]),
 });
 
 type StakeholderLoginValues = z.infer<typeof stakeholderLoginSchema>;
@@ -30,6 +30,10 @@ export function StakeholderLogin() {
       navigate("/doctor-dashboard", { replace: true });
     } else if (user?.role === "Patient Advocate") {
       navigate("/advocate-dashboard", { replace: true });
+    } else if (user?.role === "CRO") {
+      navigate("/cro-dashboard", { replace: true });
+    } else if (user?.role === "Pharma Company") {
+      navigate("/pharma-dashboard", { replace: true });
     }
   }, [user?.role, navigate]);
 
@@ -59,6 +63,8 @@ export function StakeholderLogin() {
               <span className="form-label">Login As</span>
               <select className="form-field" defaultValue="Investigator" {...loginForm.register("role")}>
                 <option value="Investigator">Doctor / Investigator</option>
+                <option value="Pharma Company">Pharma Company</option>
+                <option value="CRO">CRO</option>
                 <option value="Patient Advocate">Patient Advocate</option>
               </select>
               {loginForm.formState.errors.role && <p className="form-error">{loginForm.formState.errors.role.message}</p>}

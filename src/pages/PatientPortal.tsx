@@ -991,7 +991,8 @@ export function PatientPortal() {
                     <div className="grid gap-4 sm:grid-cols-2">
                       {doctorConnections.map((conn) => (
                         <div key={conn.id} className="p-4 border border-slate-200 rounded-md shadow-sm">
-                          <p className="font-bold text-navy">{conn.doctorEmail}</p>
+                          <p className="font-bold text-navy">{conn.doctorName}</p>
+                          <p className="text-sm text-slate-700">{conn.organization}</p>
                           <p className="text-sm text-slate-500">Connected: {new Date(conn.createdAt).toLocaleDateString()}</p>
                           <span className={`inline-block mt-2 px-2 py-1 text-xs font-bold rounded-full ${conn.status === 'Approved' ? 'bg-teal/10 text-teal' : 'bg-orange-100 text-orange-600'}`}>
                             {conn.status}

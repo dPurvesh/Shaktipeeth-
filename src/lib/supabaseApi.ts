@@ -439,7 +439,7 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
     options: {
       data: {
         full_name: payload.doctorName || "Stakeholder",
-        role: "Investigator",
+        role: payload.roleType === "Doctor / Investigator" ? "Investigator" : payload.roleType,
       },
     },
   });
@@ -477,10 +477,16 @@ export async function signIn(email: string, password: string, requestedRole: Rol
     throw new Error("This account is not configured as an Admin in Supabase Auth app_metadata.");
   }
 
+  // Prevent logging in as a different stakeholder role than what's in the database
+  if (requestedRole !== "Admin" && requestedRole !== "Patient" && role !== "Patient" && role !== requestedRole) {
+    await client.auth.signOut();
+    throw new Error(`Account role mismatch. This account is registered as a ${role}, not a ${requestedRole}.`);
+  }
+
   return {
     name: String(data.user?.user_metadata?.full_name ?? email.split("@")[0]?.replace(/[._-]/g, " ") ?? requestedRole),
     email,
-    role: requestedRole === "Admin" ? "Admin" : role === "Investigator" ? "Investigator" : "Patient",
+    role: requestedRole === "Admin" ? "Admin" : (role as Role),
   };
 }
 
@@ -1381,4 +1387,70 @@ export async function fetchPatientAdvocateConnectionsForPatient(patientEmail: st
     createdAt: d.created_at,
     consentExpiresAt: d.consent_expires_at,
   }));
+}
+
+// ============================================================
+// CRO & PHARMA COLLABORATION FUNCTIONS
+// ============================================================
+
+export async function fetchPharmaDrugs(pharmaEmail?: string) {
+  const client = assertSupabase();
+  let query = client.from("pharma_drugs").select("*").order("created_at", { ascending: false });
+  if (pharmaEmail) {
+    query = query.ilike("pharma_email", pharmaEmail);
+  }
+  const { data, error } = await query;
+  if (error) {
+    console.error("fetchPharmaDrugs error:", error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function createPharmaDrug(payload: { pharmaEmail: string; companyName: string; drugName: string; therapeuticArea: string; phase: string; description: string; }) {
+  const client = assertSupabase();
+  const { error } = await client.from("pharma_drugs").insert({
+    pharma_email: payload.pharmaEmail,
+    company_name: payload.companyName,
+    drug_name: payload.drugName,
+    therapeutic_area: payload.therapeuticArea,
+    phase: payload.phase,
+    description: payload.description,
+  });
+  if (error) throw error;
+}
+
+export async function fetchCroPharmaCollaborations(userEmail: string, role: "CRO" | "Pharma Company") {
+  const client = assertSupabase();
+  const column = role === "CRO" ? "cro_email" : "pharma_email";
+  
+  const { data, error } = await client
+    .from("cro_pharma_collaboration_details")
+    .select("*")
+    .ilike(column, userEmail)
+    .order("created_at", { ascending: false });
+    
+  if (error) {
+    console.error("fetchCroPharmaCollaborations error:", error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function requestCollaboration(payload: { croEmail: string; pharmaEmail: string; drugId: string; initiatedBy: "CRO" | "Pharma Company"; message: string; }) {
+  const client = assertSupabase();
+  const { error } = await client.from("cro_pharma_collaborations").insert({
+    cro_email: payload.croEmail,
+    pharma_email: payload.pharmaEmail,
+    drug_id: payload.drugId,
+    initiated_by: payload.initiatedBy,
+    message: payload.message,
+  });
+  if (error) throw error;
+}
+
+export async function updateCollaborationStatus(id: string, status: "Accepted" | "Rejected") {
+  const client = assertSupabase();
+  const { error } = await client.from("cro_pharma_collaborations").update({ status }).eq("id", id);
+  if (error) throw error;
 }

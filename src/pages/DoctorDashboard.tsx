@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { Activity, Bell, FileText, FlaskConical, LayoutDashboard, Link as LinkIcon, LogOut, Settings, Users, Copy } from "lucide-react";
-import { getOrGenerateDoctorCode } from "../lib/supabaseApi";
+import { getOrGenerateDoctorCode, fetchStakeholderVerificationStatus } from "../lib/supabaseApi";
 
 // Placeholder components - will be built next
 import { DashboardOverview } from "../components/doctor/DashboardOverview";
@@ -37,88 +37,114 @@ export function DoctorDashboard() {
       return;
     }
     
-    async function fetchCode(email: string) {
+    async function fetchCodeAndStatus(email: string) {
       try {
+        const status = await fetchStakeholderVerificationStatus(email);
+        if (status?.toLowerCase() !== "approved") {
+          navigate("/stakeholder-dashboard");
+          return;
+        }
+
         const code = await getOrGenerateDoctorCode(email);
         setDoctorCode(code);
       } catch (err) {
-        console.error("Failed to fetch doctor code", err);
+        console.error("Failed to fetch doctor info", err);
       }
     }
-    void fetchCode(user.email);
+    void fetchCodeAndStatus(user.email);
   }, [user, navigate]);
 
   if (!user) return null;
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] bg-slate-50">
-      {/* Sidebar */}
-      <aside className="w-64 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center border-b border-slate-200 px-6">
-          <h2 className="text-lg font-bold text-navy">Investigator Portal</h2>
-        </div>
-        <nav className="space-y-1 p-4">
-          {sidebarLinks.map((link) => (
-            <button
-              key={link.id}
-              onClick={() => setActiveTab(link.id)}
-              className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors ${
-                activeTab === link.id
-                  ? "bg-teal/10 text-teal"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-navy"
-              }`}
-            >
-              <link.icon className="h-5 w-5" />
-              {link.label}
-            </button>
-          ))}
-        </nav>
-        <div className="absolute bottom-0 w-64 border-t border-slate-200 p-4">
-          <button
-            onClick={() => {
-              void logout();
-              navigate("/stakeholder-portal");
-            }}
-            className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
-          >
-            <LogOut className="h-5 w-5" />
-            Sign Out
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-auto p-8">
-        <header className="mb-8 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-navy">
-            {sidebarLinks.find((l) => l.id === activeTab)?.label}
-          </h1>
-          <div className="flex items-center gap-4">
-            {doctorCode && (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1 bg-white border border-slate-200 rounded-md shadow-sm">
-                <span className="text-xs text-slate-500 font-bold uppercase">Doctor Code:</span>
-                <span className="text-sm font-mono font-bold text-teal">{doctorCode}</span>
-                <button 
-                  onClick={() => {
-                    navigator.clipboard.writeText(doctorCode);
-                    alert("Doctor Code copied to clipboard!");
-                  }}
-                  className="text-slate-400 hover:text-navy focus-ring rounded"
-                  title="Copy Code"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-            <div className="text-right">
-              <p className="text-sm font-bold text-navy">{user.name}</p>
-              <p className="text-xs text-slate-500">{user.email}</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal text-lg font-bold text-white">
-              {user.name.charAt(0)}
-            </div>
+    <div className="flex flex-col min-h-screen bg-slate-50">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 shadow-sm">
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate("/")}>
+          {/* Logo representation */}
+          <div className="flex h-8 w-8 items-center justify-center rounded bg-teal text-white shadow-sm">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-5 w-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2 17l10 5 10-5" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
+            </svg>
           </div>
-        </header>
+          <div className="hidden sm:block">
+            <span className="block text-lg font-bold leading-none text-navy">Shaktipeeth</span>
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-teal">Clinical Trial Consortium India</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-4">
+          {doctorCode && (
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-teal/5 border border-teal/20 rounded-md shadow-sm transition-all hover:bg-teal/10">
+              <span className="text-xs text-teal/80 font-bold uppercase">Doctor Code:</span>
+              <span className="text-sm font-mono font-bold text-teal">{doctorCode}</span>
+              <button 
+                onClick={() => {
+                  navigator.clipboard.writeText(doctorCode);
+                  alert("Doctor Code copied to clipboard!");
+                }}
+                className="text-teal/60 hover:text-teal focus-ring rounded transition-colors"
+                title="Copy Code"
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+          <div className="text-right hidden sm:block">
+            <p className="text-sm font-bold text-navy">{user.name}</p>
+            <p className="text-xs text-slate-500 font-medium">{user.email}</p>
+          </div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal to-navy text-lg font-bold text-white shadow-md ring-2 ring-white">
+            {user.name.charAt(0)}
+          </div>
+        </div>
+      </header>
+
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-64 border-r border-slate-200 bg-white hidden lg:flex lg:flex-col shrink-0">
+          <div className="flex items-center px-6 py-6 border-b border-slate-50">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400">Investigator Portal</h2>
+          </div>
+          <nav className="flex-1 space-y-1.5 px-4 py-4 overflow-y-auto">
+            {sidebarLinks.map((link) => (
+              <button
+                key={link.id}
+                onClick={() => setActiveTab(link.id)}
+                className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-bold transition-all ${
+                  activeTab === link.id
+                    ? "bg-teal/10 text-teal shadow-sm"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-navy"
+                }`}
+              >
+                <link.icon className={`h-5 w-5 ${activeTab === link.id ? "text-teal" : "text-slate-400"}`} />
+                {link.label}
+              </button>
+            ))}
+          </nav>
+          <div className="border-t border-slate-100 p-4">
+            <button
+              onClick={() => {
+                void logout();
+                navigate("/stakeholder-portal");
+              }}
+              className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm font-bold text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+            >
+              <LogOut className="h-5 w-5" />
+              Sign Out
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-50/50">
+          <header className="mb-8 flex items-center justify-between">
+            <h1 className="text-3xl font-bold text-navy tracking-tight">
+              {sidebarLinks.find((l) => l.id === activeTab)?.label}
+            </h1>
+          </header>
 
         <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
           {activeTab === "overview" && <DashboardOverview />}
@@ -179,5 +205,6 @@ export function DoctorDashboard() {
         </div>
       </main>
     </div>
-  );
+  </div>
+);
 }

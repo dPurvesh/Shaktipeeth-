@@ -75,6 +75,11 @@ const VERIFICATION_CHECKLISTS: Record<string, string[]> = {
     "Verify CRO registration ID and CDSCO registration status.",
     "Verify GCP training certificates for operational leads.",
     "Confirm corporate email domain and official representation."
+  ],
+  "Patient Advocate": [
+    "Verify patient advocacy certification or valid ID.",
+    "Check affiliation with the declared patient organization.",
+    "Confirm contact details and patient community representation."
   ]
 };
 
