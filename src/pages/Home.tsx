@@ -1,168 +1,140 @@
-import { ArrowRight, HeartHandshake } from "lucide-react";
+import { ArrowRight, HeartHandshake, TrendingUp, Users, Building2, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
-  ecosystemNodes,
   focusAreas,
   newsItems,
   organization,
   partnerLogos,
   stats,
-  tagline,
   whatWeDo,
 } from "../data";
-import { SectionHeader } from "../components/SectionHeader";
 
-function EcosystemVisual() {
-  return (
-    <div className="contrast-panel relative overflow-hidden rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(13,148,136,0.12),transparent_58%)]" aria-hidden="true" />
-      <div className="relative grid gap-4 lg:grid-cols-[1fr_220px_1fr]">
-        <div className="grid gap-3">
-          {ecosystemNodes.slice(0, 5).map(({ label, icon: Icon }) => (
-            <div key={label} className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
-              <span className="grid h-10 w-10 place-items-center rounded-md bg-teal/10 text-teal">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="font-bold text-navy">{label}</span>
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center justify-center">
-          <div className="grid h-52 w-52 place-items-center rounded-full border-8 border-teal/20 bg-navy text-center text-white shadow-soft">
-            <div>
-              <HeartHandshake className="mx-auto h-10 w-10 text-gold" aria-hidden="true" />
-              <p className="mt-3 px-6 text-lg font-bold leading-tight">Coordinated Trial Access Network</p>
-            </div>
-          </div>
-        </div>
-        <div className="grid gap-3">
-          {ecosystemNodes.slice(5).map(({ label, icon: Icon }) => (
-            <div key={label} className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
-              <span className="grid h-10 w-10 place-items-center rounded-md bg-gold/15 text-amber-700">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <span className="font-bold text-navy">{label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
+const HERO_IMAGES = [
+  "https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1581595220892-b0739db3ba8c?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80",
+];
+
+const FEATURE_IMAGES = [
+  "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=600&q=80",
+  "https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=600&q=80",
+  "https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=600&q=80",
+  "https://images.unsplash.com/photo-1582560475093-ba66accbc424?auto=format&fit=crop&w=600&q=80",
+];
 
 export function Home() {
   return (
     <>
-      <section className="bg-medical-hero bg-cover bg-center text-white">
-        <div className="container-page grid min-h-[680px] items-center py-20 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="max-w-4xl">
-            <p className="mb-4 inline-flex rounded-full bg-white/12 px-4 py-2 text-sm font-bold uppercase tracking-wide text-gold ring-1 ring-white/20">
-              Multi-stakeholder clinical research platform
+      {/* ── Hero ── */}
+      <section className="relative overflow-hidden bg-navy min-h-[90vh] flex items-center">
+        {/* Animated gradient background */}
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-[#0D9488]/30" />
+        <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")" }} />
+        
+        {/* Floating glow orbs */}
+        <div className="absolute top-20 right-1/4 w-96 h-96 bg-teal/20 rounded-full blur-[120px] animate-pulse" />
+        <div className="absolute bottom-10 left-1/4 w-72 h-72 bg-gold/15 rounded-full blur-[100px] animate-pulse" style={{ animationDelay: "2s" }} />
+
+        <div className="container-page relative z-10 grid gap-12 py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/10 backdrop-blur-sm border border-white/15 px-4 py-2 mb-8">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="text-sm font-semibold text-emerald-300 tracking-wide">India's Clinical Research Network</span>
+            </div>
+            <h1 className="text-5xl font-extrabold leading-[1.1] text-white sm:text-6xl lg:text-7xl">
+              {organization.split(":")[0]}
+              <span className="block mt-2 bg-gradient-to-r from-teal to-emerald-300 bg-clip-text text-transparent">
+                Clinical Trial Consortium
+              </span>
+            </h1>
+            <p className="mt-6 max-w-lg text-lg text-slate-300 leading-relaxed">
+              Accelerating ethical clinical research. Expanding patient access. Transforming cancer care across India.
             </p>
-            <h1 className="text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">{organization}</h1>
-            <p className="mt-6 max-w-3xl text-xl leading-relaxed text-slate-100 sm:text-2xl">{tagline}</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-10 flex flex-col gap-4 sm:flex-row">
               <Link
-                to="/clinical-trials"
-                className="focus-ring inline-flex items-center justify-center gap-2 rounded-md bg-teal px-6 py-4 text-lg font-bold text-white shadow-soft transition hover:bg-teal/90"
+                to="/patient-portal"
+                className="group focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-lg shadow-teal/25 transition-all hover:shadow-xl hover:shadow-teal/30 hover:-translate-y-0.5"
               >
-                Find a Clinical Trial
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                Get Started
+                <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
               </Link>
               <Link
-                to="/membership"
-                className="focus-ring inline-flex items-center justify-center rounded-md border border-white/60 bg-white/10 px-6 py-4 text-lg font-bold text-white transition hover:bg-white hover:text-navy"
+                to="/about"
+                className="focus-ring inline-flex items-center justify-center rounded-xl border border-white/20 bg-white/5 backdrop-blur-sm px-8 py-4 text-lg font-bold text-white transition-all hover:bg-white/10 hover:border-white/30"
               >
-                Join the Consortium
+                Learn More
               </Link>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="border-b border-slate-200 bg-white py-6 contrast-surface">
-        <div className="container-page grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {stats.map((stat) => (
-            <div key={stat.label} className="rounded-md border border-slate-200 bg-mist p-5 text-center">
-              <p className="text-3xl font-bold text-navy">{stat.value}</p>
-              <p className="mt-1 font-semibold text-slate-700">{stat.label}</p>
+          
+          {/* Image mosaic */}
+          <div className="hidden lg:grid grid-cols-2 gap-4">
+            <div className="space-y-4">
+              <div className="overflow-hidden rounded-2xl shadow-2xl">
+                <img src={HERO_IMAGES[0]} alt="Clinical research" className="h-48 w-full object-cover transition-transform duration-700 hover:scale-110" loading="lazy" />
+              </div>
+              <div className="overflow-hidden rounded-2xl shadow-2xl">
+                <img src={HERO_IMAGES[1]} alt="Medical laboratory" className="h-64 w-full object-cover transition-transform duration-700 hover:scale-110" loading="lazy" />
+              </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="py-16">
-        <div className="container-page">
-          <SectionHeader
-            eyebrow="What we do"
-            title="A coordinated platform for ethical, efficient trials"
-            description="Shaktipeeth strengthens the clinical research ecosystem by aligning people, processes, knowledge, and policy dialogue around patient access."
-          />
-          <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-            {whatWeDo.map(({ title, description, icon: Icon }) => (
-              <article key={title} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-soft">
-                <div className="grid h-12 w-12 place-items-center rounded-md bg-teal/10 text-teal">
-                  <Icon className="h-6 w-6" aria-hidden="true" />
+            <div className="mt-8 space-y-4">
+              <div className="overflow-hidden rounded-2xl shadow-2xl">
+                <img src={HERO_IMAGES[2]} alt="Patient care" className="h-64 w-full object-cover transition-transform duration-700 hover:scale-110" loading="lazy" />
+              </div>
+              <div className="grid h-48 place-items-center rounded-2xl bg-gradient-to-br from-teal/20 to-gold/20 border border-white/10 backdrop-blur-sm">
+                <div className="text-center">
+                  <HeartHandshake className="mx-auto h-10 w-10 text-gold" />
+                  <p className="mt-3 px-4 text-lg font-bold text-white">Coordinated Trial Network</p>
                 </div>
-                <h3 className="mt-5 text-xl font-bold text-navy">{title}</h3>
-                <p className="mt-3 text-slate-700">{description}</p>
-              </article>
-            ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="bg-mist py-16 contrast-surface">
+      {/* ── Stats Counter ── */}
+      <section className="relative -mt-16 z-20">
         <div className="container-page">
-          <SectionHeader
-            eyebrow="Research focus"
-            title="Built for cancer and rare disease innovation"
-            description="The consortium supports high-priority therapeutic areas where coordinated trial access can change patient outcomes."
-          />
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {focusAreas.map(({ title, icon: Icon }) => (
-              <div key={title} className="contrast-panel flex min-h-28 items-center gap-4 rounded-md border border-slate-200 bg-white p-5">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-navy text-white">
-                  <Icon className="h-6 w-6" aria-hidden="true" />
-                </span>
-                <h3 className="text-lg font-bold text-navy">{title}</h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 rounded-2xl bg-white p-3 shadow-xl shadow-navy/8">
+            {stats.map((stat, i) => (
+              <div key={stat.label} className={`flex items-center gap-4 rounded-xl p-5 ${i === 0 ? "bg-gradient-to-br from-teal to-emerald-500 text-white" : "bg-slate-50"}`}>
+                <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-lg ${i === 0 ? "bg-white/20" : "bg-teal/10"}`}>
+                  {i === 0 && <TrendingUp className="h-6 w-6 text-white" />}
+                  {i === 1 && <Building2 className="h-6 w-6 text-teal" />}
+                  {i === 2 && <Users className="h-6 w-6 text-teal" />}
+                  {i === 3 && <ShieldCheck className="h-6 w-6 text-teal" />}
+                </div>
+                <div>
+                  <p className={`text-2xl font-extrabold ${i === 0 ? "text-white" : "text-navy"}`}>{stat.value}</p>
+                  <p className={`text-sm font-medium ${i === 0 ? "text-emerald-100" : "text-slate-500"}`}>{stat.label}</p>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="py-16">
-        <div className="container-page grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-          <SectionHeader
-            eyebrow="Stakeholder ecosystem"
-            title="One network, many accountable partners"
-            description="Patients, investigators, hospitals, sponsors, operational partners, regulators, and advocacy groups work from a shared foundation of trust, ethics, and scientific quality."
-          />
-          <EcosystemVisual />
-        </div>
-      </section>
-
-      <section className="bg-mist py-16 contrast-surface">
+      {/* ── What We Do ── */}
+      <section className="py-24">
         <div className="container-page">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <SectionHeader eyebrow="Latest news" title="News and events" />
-            <Link to="/news-events" className="focus-ring inline-flex items-center gap-2 rounded-md text-base font-bold text-teal hover:text-navy">
-              View all updates
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+          <div className="text-center max-w-2xl mx-auto">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">What we do</p>
+            <h2 className="mt-3 text-4xl font-extrabold text-navy">Coordinated platform for ethical trials</h2>
+            <p className="mt-4 text-slate-600">Aligning people, processes, and policy around patient access.</p>
           </div>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {newsItems.map((item) => (
-              <article key={item.id} className="contrast-panel overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
-                <img src={item.image} alt="" className="h-48 w-full object-cover" loading="lazy" />
-                <div className="p-5">
-                  <div className="flex flex-wrap gap-2 text-sm font-bold">
-                    <span className="rounded-full bg-teal/10 px-3 py-1 text-teal">{item.category}</span>
-                    <span className="text-slate-500">{item.date}</span>
+          <div className="mt-14 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+            {whatWeDo.map(({ title, description, icon: Icon }, i) => (
+              <article key={title} className="group relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-7 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-teal/30">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-teal/5 to-transparent rounded-bl-full transition-all group-hover:from-teal/10" />
+                <div className="relative">
+                  {FEATURE_IMAGES[i] && (
+                    <img src={FEATURE_IMAGES[i]} alt={title} className="h-40 w-full object-cover rounded-xl mb-5" loading="lazy" />
+                  )}
+                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20">
+                    <Icon className="h-6 w-6" aria-hidden="true" />
                   </div>
-                  <h3 className="mt-4 text-xl font-bold text-navy">{item.title}</h3>
-                  <p className="mt-3 text-slate-700">{item.summary}</p>
+                  <h3 className="mt-5 text-xl font-bold text-navy">{title}</h3>
+                  <p className="mt-3 text-sm text-slate-600 leading-relaxed">{description}</p>
                 </div>
               </article>
             ))}
@@ -170,12 +142,76 @@ export function Home() {
         </div>
       </section>
 
-      <section className="py-12">
+      {/* ── Focus Areas ── */}
+      <section className="py-20 bg-gradient-to-b from-slate-50 to-white">
         <div className="container-page">
-          <p className="text-center text-sm font-bold uppercase tracking-wide text-slate-500">Selected network collaborators</p>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5 lg:grid-cols-10">
+          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-widest text-teal">Research focus</p>
+              <h2 className="mt-3 text-4xl font-extrabold text-navy leading-tight">Cancer & rare disease innovation</h2>
+              <p className="mt-4 text-slate-600 leading-relaxed">
+                High-priority therapeutic areas where coordinated access changes patient outcomes.
+              </p>
+              <img
+                src="https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=600&q=80"
+                alt="Medical research laboratory"
+                className="mt-8 rounded-2xl shadow-lg w-full h-56 object-cover"
+                loading="lazy"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {focusAreas.map(({ title, icon: Icon }) => (
+                <div key={title} className="group flex items-center gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:border-teal/30 hover:shadow-md hover:-translate-y-1">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-navy text-white shadow-md transition-all group-hover:bg-teal">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="font-bold text-navy">{title}</h3>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── News ── */}
+      <section className="py-20">
+        <div className="container-page">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end mb-12">
+            <div>
+              <p className="text-sm font-bold uppercase tracking-widest text-teal">Latest updates</p>
+              <h2 className="mt-3 text-4xl font-extrabold text-navy">News & Events</h2>
+            </div>
+            <Link to="/news-events" className="focus-ring group inline-flex items-center gap-2 font-bold text-teal hover:text-navy transition-colors">
+              View all
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid gap-6 md:grid-cols-3">
+            {newsItems.map((item) => (
+              <article key={item.id} className="group overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl">
+                <div className="overflow-hidden">
+                  <img src={item.image} alt="" className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy" />
+                </div>
+                <div className="p-6">
+                  <div className="flex flex-wrap gap-2 text-sm">
+                    <span className="rounded-full bg-teal/10 px-3 py-1 font-semibold text-teal">{item.category}</span>
+                    <span className="text-slate-400 font-medium">{item.date}</span>
+                  </div>
+                  <h3 className="mt-3 text-lg font-bold text-navy leading-snug">{item.title}</h3>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Partners ── */}
+      <section className="py-14 border-t border-slate-100">
+        <div className="container-page">
+          <p className="text-center text-sm font-bold uppercase tracking-widest text-slate-400 mb-8">Trusted network collaborators</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 lg:grid-cols-10">
             {partnerLogos.map((logo) => (
-              <div key={logo} className="contrast-panel grid h-20 place-items-center rounded-md border border-slate-200 bg-white text-sm font-black text-navy shadow-sm">
+              <div key={logo} className="grid h-16 place-items-center rounded-xl border border-slate-100 bg-white text-sm font-black text-navy shadow-sm transition-all hover:border-teal/30 hover:shadow-md">
                 {logo}
               </div>
             ))}
@@ -183,20 +219,22 @@ export function Home() {
         </div>
       </section>
 
-      <section className="pb-16">
+      {/* ── CTA ── */}
+      <section className="pb-20">
         <div className="container-page">
-          <div className="rounded-md bg-navy p-8 text-white shadow-soft md:p-10">
-            <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-navy via-[#0e3a5e] to-teal p-10 md:p-14 shadow-2xl">
+            <div className="absolute top-0 right-0 w-72 h-72 bg-teal/20 rounded-full blur-[80px]" />
+            <div className="absolute bottom-0 left-0 w-48 h-48 bg-gold/15 rounded-full blur-[60px]" />
+            <div className="relative grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
               <div>
-                <p className="text-sm font-bold uppercase tracking-wide text-gold">Patient support</p>
-                <h2 className="mt-2 text-3xl font-bold">Are you a patient looking for treatment options?</h2>
-                <p className="mt-3 max-w-3xl text-slate-200">
-                  Search recruiting trials, register your interest, and connect with a patient navigation team that can help you
-                  discuss options with your treating doctor.
+                <p className="text-sm font-bold uppercase tracking-widest text-gold">Patient Support</p>
+                <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">Looking for treatment options?</h2>
+                <p className="mt-3 text-slate-300 max-w-xl">
+                  Search recruiting trials, register your interest, and connect with a patient navigation team.
                 </p>
               </div>
-              <Link to="/patient-portal" className="focus-ring rounded-md bg-gold px-6 py-4 text-center text-lg font-bold text-navy hover:bg-white">
-                Start Patient Registration
+              <Link to="/patient-portal" className="focus-ring rounded-xl bg-gold px-8 py-4 text-center text-lg font-bold text-navy shadow-lg transition-all hover:bg-white hover:-translate-y-0.5">
+                Register Now
               </Link>
             </div>
           </div>

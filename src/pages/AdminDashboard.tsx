@@ -533,32 +533,39 @@ export function AdminDashboard() {
 
   if (user?.role !== "Admin") {
     return (
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-          <SectionHeader
-            eyebrow="Admin"
-            title="Protected dashboard"
-            description="Role-based access is required to manage trials, users, analytics, and content. Use an approved admin account."
-          />
-          <form onSubmit={loginForm.handleSubmit(onAdminLogin)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-            <div className="flex items-center gap-3">
-              <Lock className="h-6 w-6 text-teal" aria-hidden="true" />
-              <h1 className="text-2xl font-bold text-navy">Admin Login</h1>
+      <section className="relative overflow-hidden bg-navy py-20 min-h-[50vh] flex flex-col justify-center items-center">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute top-1/4 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
+        
+        <div className="container-page relative z-10 grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center max-w-6xl">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Admin</p>
+            <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Protected Dashboard</h1>
+            <p className="mt-4 text-lg text-slate-300">
+              Role-based access is required to manage trials, users, analytics, and content. Use an approved admin account.
+            </p>
+          </div>
+          <form onSubmit={loginForm.handleSubmit(onAdminLogin)} className="rounded-3xl border border-white/10 bg-white/5 p-8 md:p-10 backdrop-blur-md shadow-2xl" noValidate>
+            <div className="flex items-center gap-4 mb-8 border-b border-white/10 pb-6">
+              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
+                <Lock className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <h1 className="text-3xl font-extrabold text-white">Admin Login</h1>
             </div>
-            <div className="mt-6 grid gap-4">
-              <label>
-                <span className="form-label">Email</span>
-                <input className="form-field" type="email" {...loginForm.register("email")} />
-                {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
+            <div className="grid gap-6">
+              <label className="block">
+                <span className="form-label text-xs uppercase tracking-widest text-slate-300">Email</span>
+                <input className="form-field rounded-xl bg-white/10 border-white/10 focus:bg-white/20 text-white placeholder-slate-400 h-12" type="email" {...loginForm.register("email")} />
+                {loginForm.formState.errors.email && <p className="form-error mt-1 text-red-300">{loginForm.formState.errors.email.message}</p>}
               </label>
-              <label>
-                <span className="form-label">OTP Code</span>
-                <input className="form-field" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="Enter 6-digit OTP" {...loginForm.register("otp")} />
-                {loginForm.formState.errors.otp && <p className="form-error">{loginForm.formState.errors.otp.message}</p>}
-                <p className="mt-1 text-xs text-slate-500">Test OTP: 123456</p>
+              <label className="block">
+                <span className="form-label text-xs uppercase tracking-widest text-slate-300">OTP Code</span>
+                <input className="form-field rounded-xl bg-white/10 border-white/10 focus:bg-white/20 text-white placeholder-slate-400 h-12" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="Enter 6-digit OTP" {...loginForm.register("otp")} />
+                {loginForm.formState.errors.otp && <p className="form-error mt-1 text-red-300">{loginForm.formState.errors.otp.message}</p>}
+                <p className="mt-2 text-xs font-semibold text-emerald-300 bg-emerald-400/10 inline-block px-3 py-1.5 rounded-lg border border-emerald-400/20">Test OTP: 123456</p>
               </label>
             </div>
-            <button type="submit" disabled={loginLoading} className="focus-ring mt-6 rounded-md bg-navy px-5 py-3 font-bold text-white hover:bg-teal disabled:cursor-wait disabled:opacity-70">
+            <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-4 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:cursor-wait disabled:opacity-70">
               {loginLoading ? "Checking credentials..." : "Login as Admin"}
             </button>
           </form>
@@ -569,17 +576,17 @@ export function AdminDashboard() {
 
   return (
     <>
-      <div className="bg-white border-b border-slate-200 sticky top-[5rem] z-40 shadow-sm">
+      <div className="bg-gradient-to-r from-navy to-[#0e3a5e] border-b border-white/10 sticky top-[5rem] z-40 shadow-md">
         <div className="container-page">
-          <nav className="flex space-x-8 overflow-x-auto scrollbar-hide" aria-label="Admin Tabs">
+          <nav className="flex space-x-2 overflow-x-auto scrollbar-hide py-3" aria-label="Admin Tabs">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-bold transition-colors ${
+                className={`whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-bold transition-all focus-ring ${
                   activeTab === tab.id
-                    ? "border-teal text-teal"
-                    : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                    ? "bg-white/10 text-emerald-300 shadow-inner"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 {tab.label}

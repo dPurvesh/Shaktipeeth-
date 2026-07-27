@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, AlertCircle } from "lucide-react";
-import { SectionHeader } from "../components/SectionHeader";
+import { ChevronDown, AlertCircle, FileText } from "lucide-react";
 
 const termsSections = [
   {
@@ -83,126 +82,142 @@ export function Terms() {
   };
 
   return (
-    <section className="py-16">
-      <div className="container-page max-w-6xl">
-        <SectionHeader eyebrow="Terms of use" title="Responsible use of trial information" />
-        
-        <div className="mt-10 grid gap-10 lg:grid-cols-[280px_1fr] items-start">
-          
-          {/* Mobile TOC Dropdown */}
-          <div className="lg:hidden mb-2">
-            <label htmlFor="toc-select" className="sr-only">Jump to section</label>
-            <div className="relative">
-              <select 
-                id="toc-select"
-                className="form-field w-full appearance-none pr-10 font-bold text-navy bg-white shadow-sm"
-                onChange={(e) => {
-                  if(e.target.value) {
-                    scrollToSection(e.target.value);
-                    e.target.value = "";
-                  }
-                }}
-                defaultValue=""
-              >
-                <option value="" disabled>Jump to section...</option>
-                {termsSections.map(s => (
-                  <option key={s.id} value={s.id}>{s.title}</option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
-            </div>
-          </div>
+    <>
+      <section className="relative overflow-hidden bg-navy py-20">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute top-10 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
+        <div className="container-page relative z-10 max-w-6xl">
+          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Legal</p>
+          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Terms of Use</h1>
+          <p className="mt-4 text-lg text-slate-300">
+            Responsible use of trial information
+          </p>
+        </div>
+      </section>
 
-          {/* Desktop TOC Sidebar */}
-          <aside className="hidden lg:block sticky top-28 bg-white border border-slate-200 rounded-md p-4 shadow-sm contrast-panel">
-            <h3 className="font-bold text-navy mb-4 uppercase tracking-wide text-sm">Table of Contents</h3>
-            <nav className="flex flex-col space-y-1 border-l-2 border-slate-100">
-              {termsSections.map(s => {
-                const isActive = expandedSections.includes(s.id);
-                return (
-                  <button 
-                    key={s.id}
-                    onClick={() => scrollToSection(s.id)}
-                    className={`text-left px-4 py-2.5 text-sm transition-colors focus-ring outline-none -ml-[2px] border-l-2 ${isActive ? 'border-teal text-teal font-bold bg-teal/5' : 'border-transparent text-slate-600 hover:text-navy hover:border-slate-300'}`}
-                  >
-                    {s.title}
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
-
-          {/* Main Content Area */}
-          <div className="space-y-8">
-            {/* Quick Summary Callout */}
-            <div className="contrast-panel bg-teal/5 border border-teal/20 rounded-md p-6 shadow-sm relative overflow-hidden">
-              <div className="absolute top-0 left-0 w-1.5 h-full bg-gradient-to-b from-teal to-gold"></div>
-              <div className="flex items-center gap-3 mb-5">
-                <AlertCircle className="h-6 w-6 text-teal" aria-hidden="true" />
-                <h2 className="text-xl font-bold text-navy">Quick Summary</h2>
+      <section className="py-16 bg-slate-50">
+        <div className="container-page max-w-6xl">
+          <div className="grid gap-10 lg:grid-cols-[280px_1fr] items-start">
+            
+            {/* Mobile TOC Dropdown */}
+            <div className="lg:hidden mb-2">
+              <label htmlFor="toc-select" className="sr-only">Jump to section</label>
+              <div className="relative">
+                <select 
+                  id="toc-select"
+                  className="form-field w-full appearance-none pr-10 rounded-xl bg-white shadow-sm font-bold text-navy border-slate-200"
+                  onChange={(e) => {
+                    if(e.target.value) {
+                      scrollToSection(e.target.value);
+                      e.target.value = "";
+                    }
+                  }}
+                  defaultValue=""
+                >
+                  <option value="" disabled>Jump to section...</option>
+                  {termsSections.map(s => (
+                    <option key={s.id} value={s.id}>{s.title}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
               </div>
-              <ul className="space-y-3 text-slate-700 font-medium">
-                <li className="flex items-start gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                  <span>This information is not medical advice</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                  <span>Expressing interest in a trial does not guarantee enrollment</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                  <span>Trial details should be verified directly with the listed site/investigator</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                  <span>We follow Indian data protection laws (DPDP)</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                  <span>Accounts with false information may be suspended</span>
-                </li>
-              </ul>
             </div>
 
-            {/* Accordions */}
-            <div className="space-y-3">
-              {termsSections.map(section => {
-                const isExpanded = expandedSections.includes(section.id);
-                return (
-                  <div key={section.id} id={section.id} className="contrast-panel border border-slate-200 rounded-md bg-white shadow-sm overflow-hidden scroll-m-28 transition-colors hover:border-teal/50">
-                    <button
-                      onClick={() => toggleSection(section.id)}
-                      className="w-full flex items-center justify-between p-5 text-left focus-ring bg-white hover:bg-slate-50 transition-colors"
-                      aria-expanded={isExpanded}
-                      aria-controls={`content-${section.id}`}
+            {/* Desktop TOC Sidebar */}
+            <aside className="hidden lg:block sticky top-28 bg-white border border-slate-100 rounded-2xl p-6 shadow-xl shadow-navy/5">
+              <div className="flex items-center gap-2 mb-6 border-b border-slate-100 pb-4">
+                <FileText className="h-5 w-5 text-teal" />
+                <h3 className="font-bold text-navy uppercase tracking-widest text-xs">Contents</h3>
+              </div>
+              <nav className="flex flex-col space-y-1 border-l-2 border-slate-100 pl-1">
+                {termsSections.map(s => {
+                  const isActive = expandedSections.includes(s.id);
+                  return (
+                    <button 
+                      key={s.id}
+                      onClick={() => scrollToSection(s.id)}
+                      className={`text-left px-4 py-2.5 text-sm font-medium transition-all focus-ring rounded-lg ${isActive ? 'bg-teal/5 text-teal font-bold translate-x-1' : 'text-slate-500 hover:text-navy hover:bg-slate-50'}`}
                     >
-                      <h2 className={`text-lg font-bold transition-colors pr-4 ${isExpanded ? 'text-teal' : 'text-navy'}`}>{section.title}</h2>
-                      <div className={`p-1.5 rounded-full transition-colors ${isExpanded ? 'bg-teal/10' : ''}`}>
-                        <ChevronDown className={`h-5 w-5 shrink-0 transition-transform duration-300 ${isExpanded ? "rotate-180 text-teal" : "text-slate-400"}`} />
-                      </div>
+                      {s.title}
                     </button>
-                    <div
-                      id={`content-${section.id}`}
-                      className={`grid transition-all duration-300 ease-in-out ${isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
-                      aria-hidden={!isExpanded}
-                    >
-                      <div className="overflow-hidden">
-                        <div className="p-5 pt-0 text-slate-700 whitespace-pre-wrap leading-relaxed">
-                          <div className="border-t border-slate-100 pt-4">
-                            {section.content}
+                  );
+                })}
+              </nav>
+            </aside>
+
+            {/* Main Content Area */}
+            <div className="space-y-8">
+              {/* Quick Summary Callout */}
+              <div className="rounded-3xl border border-teal/10 bg-teal/5 p-8 shadow-sm relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-2 h-full bg-gradient-to-b from-teal to-emerald-500"></div>
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">
+                    <AlertCircle className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h2 className="text-xl font-extrabold text-navy">Quick Summary</h2>
+                </div>
+                <ul className="space-y-4 text-slate-600 font-medium">
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                    <span>This information is not medical advice</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                    <span>Expressing interest in a trial does not guarantee enrollment</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                    <span>Trial details should be verified directly with the listed site/investigator</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                    <span>We follow Indian data protection laws (DPDP)</span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                    <span>Accounts with false information may be suspended</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Accordions */}
+              <div className="space-y-4">
+                {termsSections.map(section => {
+                  const isExpanded = expandedSections.includes(section.id);
+                  return (
+                    <div key={section.id} id={section.id} className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden scroll-m-28 transition-all duration-300 hover:shadow-md hover:border-teal/30">
+                      <button
+                        onClick={() => toggleSection(section.id)}
+                        className="w-full flex items-center justify-between p-6 text-left focus-ring bg-white transition-colors"
+                        aria-expanded={isExpanded}
+                        aria-controls={`content-${section.id}`}
+                      >
+                        <h2 className={`text-lg font-bold transition-colors pr-4 ${isExpanded ? 'text-teal' : 'text-navy'}`}>{section.title}</h2>
+                        <div className={`p-2 rounded-xl transition-all ${isExpanded ? 'bg-teal/10' : 'bg-slate-50'}`}>
+                          <ChevronDown className={`h-5 w-5 shrink-0 transition-transform duration-300 ${isExpanded ? "rotate-180 text-teal" : "text-slate-400"}`} />
+                        </div>
+                      </button>
+                      <div
+                        id={`content-${section.id}`}
+                        className={`grid transition-all duration-300 ease-in-out ${isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+                        aria-hidden={!isExpanded}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="px-6 pb-6 text-slate-600 whitespace-pre-wrap leading-relaxed">
+                            <div className="border-t border-slate-100 pt-5">
+                              {section.content}
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
-          
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }

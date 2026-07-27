@@ -111,36 +111,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      showToast("Supabase env variables are missing. Backend data is unavailable.", "error");
-      return;
-    }
-
     let active = true;
 
     const loadInitialData = async () => {
       try {
-        const [remoteTrials, currentUser] = await Promise.all([fetchTrials(), getCurrentUser()]);
-        if (!active) {
-          return;
-        }
+        const [remoteTrials, currentUser] = await Promise.all([
+          fetchTrials(),
+          isSupabaseConfigured ? getCurrentUser().catch(() => null) : Promise.resolve(null),
+        ]);
 
-        if (remoteTrials.length > 0) {
+        if (!active) return;
+
+        if (remoteTrials && remoteTrials.length > 0) {
           setTrials(remoteTrials);
         }
 
         if (currentUser) {
           setUser(currentUser);
-          const remoteApplications = await fetchMyApplications();
+          const remoteApplications = await fetchMyApplications().catch(() => []);
           if (active) {
             setApplications(remoteApplications);
           }
         }
       } catch (error) {
-        console.error(error);
-        if (active) {
-          showToast("Supabase tables are not ready yet. Run supabase-schema.sql, then refresh.", "info");
-        }
+        console.error("Error loading initial app data:", error);
       }
     };
 
@@ -152,19 +146,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [showToast]);
 
   const refreshTrials = useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      showToast("Supabase env variables are missing. Backend data is unavailable.", "error");
-      return;
-    }
-
     try {
       const remoteTrials = await fetchTrials();
-      setTrials(remoteTrials);
+      if (remoteTrials && remoteTrials.length > 0) {
+        setTrials(remoteTrials);
+      }
     } catch (error) {
       console.error(error);
-      showToast("Supabase tables are not ready yet. Run supabase-schema.sql, then refresh.", "info");
     }
-  }, [showToast]);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("high-contrast", highContrast);

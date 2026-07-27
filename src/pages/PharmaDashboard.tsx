@@ -77,41 +77,77 @@ export function PharmaDashboard() {
   const pendingRequests = collaborations.filter(c => c.status === "Pending" && c.initiated_by === "CRO");
   const activeCollabs = collaborations.filter(c => c.status === "Accepted");
 
-  return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* Sidebar */}
-      <aside className="w-64 border-r border-slate-200 bg-white">
-        <div className="flex h-16 items-center border-b border-slate-200 px-6">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Pharma Portal</span>
-        </div>
-        <nav className="p-4 space-y-2">
-          <button onClick={() => setActiveTab("drugs")} className={`flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${activeTab === "drugs" ? "bg-teal/10 text-teal" : "text-slate-600 hover:bg-slate-100"}`}>
-            <FlaskConical className="h-5 w-5" /> My Drugs
-          </button>
-          <button onClick={() => setActiveTab("collaborations")} className={`flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${activeTab === "collaborations" ? "bg-teal/10 text-teal" : "text-slate-600 hover:bg-slate-100"}`}>
-            <Link2 className="h-5 w-5" /> Active Collaborations
-          </button>
-          <button onClick={() => setActiveTab("requests")} className={`flex w-full items-center justify-between rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${activeTab === "requests" ? "bg-teal/10 text-teal" : "text-slate-600 hover:bg-slate-100"}`}>
-            <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Requests</div>
-            {pendingRequests.length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{pendingRequests.length}</span>}
-          </button>
-        </nav>
-      </aside>
+  if (!user) return null;
 
-      {/* Main Content */}
-      <main className="flex-1 p-8">
-        <div className="mb-8 flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-navy">
-            {activeTab === "drugs" && "Drug Portfolio"}
-            {activeTab === "collaborations" && "Active CRO Collaborations"}
-            {activeTab === "requests" && "Inbound CRO Requests"}
-          </h1>
-          {activeTab === "drugs" && (
-            <button className="flex items-center rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90" onClick={() => setShowAddForm(!showAddForm)}>
-              <Plus className="mr-2 h-4 w-4" /> Add Drug
-            </button>
-          )}
+  return (
+    <div className="flex flex-col min-h-screen bg-slate-50">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-40 flex h-20 w-full items-center justify-between border-b border-white/10 bg-gradient-to-r from-navy to-[#0e3a5e] px-4 sm:px-6 shadow-md">
+        <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20 transition-transform group-hover:scale-105">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-6 w-6">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2 17l10 5 10-5" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
+            </svg>
+          </div>
+          <div className="hidden sm:block">
+            <span className="block text-xl font-extrabold text-white leading-none">Shaktipeeth</span>
+            <span className="block text-[10px] font-bold uppercase tracking-widest text-emerald-300">Clinical Trial Consortium</span>
+          </div>
         </div>
+
+        <div className="flex items-center gap-5">
+          <div className="text-right hidden sm:block">
+            <p className="text-sm font-bold text-white">{user.name}</p>
+            <p className="text-xs text-slate-300 font-medium">{user.email}</p>
+          </div>
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-teal to-emerald-500 text-lg font-extrabold text-white shadow-lg ring-2 ring-white/20">
+            {user.name.charAt(0)}
+          </div>
+        </div>
+      </header>
+
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-72 border-r border-slate-200 bg-white hidden lg:flex lg:flex-col shrink-0 shadow-sm relative z-10">
+          <div className="flex items-center px-6 py-8 border-b border-slate-100">
+            <div className="h-10 w-10 rounded-xl bg-teal/10 flex items-center justify-center mr-3 text-teal">
+              <FlaskConical className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-navy leading-tight">Pharma</h2>
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Portal</p>
+            </div>
+          </div>
+          <nav className="flex-1 space-y-2 px-4 py-6 overflow-y-auto">
+            <button onClick={() => setActiveTab("drugs")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "drugs" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <FlaskConical className="h-5 w-5" /> My Drugs
+            </button>
+            <button onClick={() => setActiveTab("collaborations")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "collaborations" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <Link2 className="h-5 w-5" /> Active Collaborations
+            </button>
+            <button onClick={() => setActiveTab("requests")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "requests" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Requests</div>
+              {pendingRequests.length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{pendingRequests.length}</span>}
+            </button>
+          </nav>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-10 bg-slate-50 relative">
+          <header className="mb-10 flex items-center justify-between border-b border-slate-200/60 pb-6">
+            <h1 className="text-3xl font-extrabold text-navy tracking-tight flex items-center gap-3">
+              {activeTab === "drugs" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><FlaskConical className="h-6 w-6" /></span> Drug Portfolio</>}
+              {activeTab === "collaborations" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Link2 className="h-6 w-6" /></span> Active CRO Collaborations</>}
+              {activeTab === "requests" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Inbound CRO Requests</>}
+            </h1>
+            {activeTab === "drugs" && (
+              <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowAddForm(!showAddForm)}>
+                <Plus className="mr-2 h-5 w-5" /> Add Drug
+              </button>
+            )}
+          </header>
 
         {activeTab === "drugs" && (
           <div className="space-y-6">
@@ -197,6 +233,7 @@ export function PharmaDashboard() {
           </div>
         )}
       </main>
+    </div>
     </div>
   );
 }

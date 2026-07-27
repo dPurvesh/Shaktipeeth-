@@ -3,7 +3,6 @@ import { CalendarDays, Send } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
 
 const webinarSchema = z.object({
@@ -30,7 +29,6 @@ export function NewsEvents() {
   useEffect(() => {
     import("../lib/supabaseApi").then(({ fetchNewsItems }) => {
       fetchNewsItems().then((items) => {
-        // Fallback to empty array and filter to published items only if you want, but for demo we can show them
         setNewsItems(items);
       });
     });
@@ -56,30 +54,38 @@ export function NewsEvents() {
 
   return (
     <>
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page">
-          <SectionHeader
-            eyebrow="News & events"
-            title="Updates, workshops, and learning programs"
-            description="Follow consortium announcements, upcoming trainings, patient education sessions, and stakeholder workshops."
-          />
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-navy py-20">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute top-10 right-1/3 w-72 h-72 bg-gold/10 rounded-full blur-[100px]" />
+        <div className="container-page relative z-10 max-w-2xl">
+          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">News & Events</p>
+          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Updates & Workshops</h1>
+          <p className="mt-4 text-lg text-slate-300">
+            Consortium announcements, trainings, and stakeholder workshops.
+          </p>
         </div>
       </section>
 
-      <section className="py-16">
+      {/* News Grid */}
+      <section className="py-20">
         <div className="container-page">
-          <SectionHeader eyebrow="News" title="Latest articles" />
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
+          <div className="max-w-2xl mb-12">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">News</p>
+            <h2 className="mt-3 text-4xl font-extrabold text-navy">Latest Articles</h2>
+          </div>
+          <div className="grid gap-6 md:grid-cols-3">
             {newsItems.map((item) => (
-              <article key={item.id} className="contrast-panel overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm">
-                <img src={item.image} alt="" className="h-52 w-full object-cover" loading="lazy" />
-                <div className="p-5">
-                  <div className="flex flex-wrap gap-2 text-sm font-bold">
-                    <span className="rounded-full bg-teal/10 px-3 py-1 text-teal">{item.category}</span>
-                    <span className="text-slate-500">{item.date}</span>
+              <article key={item.id} className="group overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl">
+                <div className="overflow-hidden">
+                  <img src={item.image} alt="" className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy" />
+                </div>
+                <div className="p-6">
+                  <div className="flex flex-wrap gap-2 text-sm">
+                    <span className="rounded-full bg-teal/10 px-3 py-1 font-semibold text-teal">{item.category}</span>
+                    <span className="text-slate-400 font-medium">{item.date}</span>
                   </div>
-                  <h2 className="mt-4 text-xl font-bold text-navy">{item.title}</h2>
-                  <p className="mt-3 text-slate-700">{item.summary}</p>
+                  <h2 className="mt-3 text-lg font-bold text-navy leading-snug">{item.title}</h2>
                 </div>
               </article>
             ))}
@@ -87,27 +93,31 @@ export function NewsEvents() {
         </div>
       </section>
 
-      <section className="bg-mist py-16 contrast-surface">
+      {/* Events & Registration */}
+      <section className="py-20 bg-gradient-to-b from-slate-50 to-white">
         <div className="container-page grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <SectionHeader eyebrow="Upcoming events" title="Calendar and registration" />
-            <div className="mt-6 grid gap-4">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">Upcoming events</p>
+            <h2 className="mt-3 text-3xl font-extrabold text-navy">Calendar</h2>
+            <div className="mt-8 grid gap-4">
               {events.map((event, index) => (
-                <article key={event} className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-                  <div className="flex gap-3">
-                    <CalendarDays className="mt-1 h-6 w-6 shrink-0 text-teal" aria-hidden="true" />
+                <article key={event} className="group rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md hover:border-teal/30">
+                  <div className="flex gap-4">
+                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20">
+                      <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                    </div>
                     <div>
-                      <p className="text-sm font-bold uppercase tracking-wide text-gold">{index === 0 ? "28 Jun 2026" : index === 1 ? "12 Jul 2026" : "03 Aug 2026"}</p>
-                      <h3 className="text-lg font-bold text-navy">{event}</h3>
-                      <p className="mt-1 text-slate-700">Online and hybrid participation options for registered attendees.</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-gold">{index === 0 ? "28 Jun 2026" : index === 1 ? "12 Jul 2026" : "03 Aug 2026"}</p>
+                      <h3 className="mt-1 text-base font-bold text-navy leading-snug">{event}</h3>
+                      <p className="mt-1 text-sm text-slate-500">Online & hybrid participation available.</p>
                     </div>
                   </div>
                 </article>
               ))}
             </div>
           </div>
-          <form onSubmit={handleSubmit(onSubmit)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-            <h2 className="text-2xl font-bold text-navy">Webinar / workshop registration</h2>
+          <form onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-slate-100 bg-white p-7 shadow-sm" noValidate>
+            <h2 className="text-2xl font-extrabold text-navy">Register for an Event</h2>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               <label>
                 <span className="form-label">Name</span>
@@ -140,7 +150,7 @@ export function NewsEvents() {
               <span>I consent to receive event communication from Shaktipeeth.</span>
             </label>
             {errors.consent && <p className="form-error">{errors.consent.message}</p>}
-            <button type="submit" disabled={loading} className="focus-ring mt-6 inline-flex items-center gap-2 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy disabled:cursor-wait disabled:opacity-70">
+            <button type="submit" disabled={loading} className="focus-ring mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-3.5 font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
               <Send className="h-4 w-4" aria-hidden="true" />
               {loading ? "Registering..." : "Register"}
             </button>

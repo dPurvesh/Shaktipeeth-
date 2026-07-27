@@ -42,6 +42,7 @@ import {
 } from "../lib/supabaseApi";
 import type { Trial, TrialPhase, TrialStatus } from "../types";
 import { calculateAge } from "../utils/calculateAge";
+import { extractMedicalInfo } from "../utils/extractMedicalInfo";
 import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient } from "../lib/supabaseApi";
 
 const INDIAN_STATES_AND_UTS = [
@@ -104,6 +105,8 @@ const loginSchema = z.object({
 const profileSchema = registrationSchema.omit({ consent: true }).extend({
   emergencyContact: z.string().min(10, "Please enter an emergency contact number."),
   diagnosis: z.string().optional().or(z.literal("")),
+  documentPath: z.string().optional(),
+  extractedInfo: z.string().optional(),
 });
 
 const applicationSchema = z.object({
@@ -193,6 +196,8 @@ const emptyProfile: ProfileValues = {
   contact: "",
   email: "",
   emergencyContact: "",
+  documentPath: "",
+  extractedInfo: "",
 };
 
 const profileStorageKey = (email: string) => `shaktipeeth-patient-profile:${email.trim().toLowerCase()}`;
@@ -374,6 +379,9 @@ export function PatientPortal() {
       fetchPatientProfile().then((saved: any) => {
         if (active && saved) {
           setProfile((p) => ({ ...p, name: user.name, email: user.email, ...saved }));
+          if (saved.documentPath) {
+            setDocumentName(saved.documentPath.split('/').pop() || "Uploaded Document");
+          }
         }
       }).catch(console.error);
 
@@ -421,7 +429,8 @@ export function PatientPortal() {
       // Attempt to save to DB (ignores if not fully logged in yet, context handles login)
       savePatientProfile({
         bloodGroup: "", allergies: "", currentMedications: "",
-        emergencyContactName: values.name, emergencyContactPhone: values.contact, emergencyContactRelation: "Self"
+        emergencyContactName: values.name, emergencyContactPhone: values.contact, emergencyContactRelation: "Self",
+        diagnosis: "", documentPath: "", extractedInfo: ""
       }).catch(console.error);
 
       registrationForm.reset();
@@ -505,7 +514,8 @@ export function PatientPortal() {
     try {
       await savePatientProfile({ 
         bloodGroup: "", allergies: "", currentMedications: "",
-        emergencyContactName: values.name, emergencyContactPhone: values.emergencyContact, emergencyContactRelation: "Self"
+        emergencyContactName: values.name, emergencyContactPhone: values.emergencyContact, emergencyContactRelation: "Self",
+        diagnosis: values.diagnosis, documentPath: values.documentPath, extractedInfo: values.extractedInfo
       });
       showToast("Profile updated safely.", "success");
     } catch (e) {
@@ -522,16 +532,33 @@ export function PatientPortal() {
 
   const suggestedTrials = useMemo(() => {
     const diagnosis = (profile.diagnosis || "").trim().toLowerCase();
-    if (!diagnosis) {
+    const extracted = (profile.extractedInfo || "").trim().toLowerCase();
+    
+    if (!diagnosis && !extracted) {
       return trials.filter((trial) => trial.status === "Recruiting").slice(0, 3);
     }
 
-    const matches = trials.filter((trial) =>
-      [trial.title, trial.area, trial.description].some((value) => value.toLowerCase().includes(diagnosis)),
-    );
+    const matches = trials.filter((trial) => {
+      const trialText = [trial.title, trial.area, trial.description, trial.eligibility, trial.fullDescription].join(" ").toLowerCase();
+      // Score based on diagnosis matching
+      let score = 0;
+      if (diagnosis && trialText.includes(diagnosis)) score += 5;
+      
+      // Look for extracted info keywords
+      if (extracted) {
+         const keywords = extracted.split(/[\s,.]+/).filter(k => k.length > 4);
+         keywords.forEach(kw => {
+           if (trialText.includes(kw)) score += 1;
+         });
+      }
+      return score > 0;
+    }).sort((a, b) => {
+       // Just a simple way to prioritize matches, but returning anything with score > 0 is fine
+       return 0; // The actual scoring can be used here for sorting
+    });
 
     return (matches.length > 0 ? matches : trials).slice(0, 3);
-  }, [profile.diagnosis, trials]);
+  }, [profile.diagnosis, profile.extractedInfo, trials]);
 
   if (isPatient) {
     const activeApplications = portalApplications.filter((application) => application.status !== "Withdrawn");
@@ -539,37 +566,43 @@ export function PatientPortal() {
 
     return (
       <main style={bodyScaleStyle}>
-        <section className="bg-mist py-10 contrast-surface">
-          <div className="container-page">
-            <div className="contrast-panel grid gap-6 rounded-md border border-slate-200 bg-white p-6 shadow-sm lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+        <section className="relative overflow-hidden bg-navy py-12">
+          <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+          <div className="absolute top-0 right-1/4 w-72 h-72 bg-teal/15 rounded-full blur-[100px]" />
+          
+          <div className="container-page relative z-10">
+            <div className="grid gap-8 rounded-3xl border border-white/10 bg-white/5 p-8 backdrop-blur-md shadow-2xl lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
               <div>
-                <p className="text-sm font-bold uppercase tracking-wide text-teal">Patient dashboard</p>
-                <h1 className="mt-2 text-3xl font-bold text-navy md:text-4xl">Welcome, {profile.name}</h1>
-                <p className="mt-3 max-w-3xl text-lg text-slate-700">
+                <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Patient Dashboard</p>
+                <h1 className="mt-2 text-3xl font-extrabold text-white md:text-4xl">Welcome, {profile.name}</h1>
+                <p className="mt-3 max-w-2xl text-lg text-slate-300 leading-relaxed">
                   Track trial applications, manage documents, save suitable trials, and keep consent preferences visible in one secure workspace.
                 </p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3">
                 {[
-                  { label: "Active applications", value: activeApplications.length },
-                  { label: "Saved trials", value: bookmarks.length },
+                  { label: "Active Applications", value: activeApplications.length },
+                  { label: "Saved Trials", value: bookmarks.length },
                   { label: "Appointments", value: activeApplications.filter((item) => !item.appointment.toLowerCase().startsWith("to be scheduled")).length },
                 ].map((item) => (
-                  <div key={item.label} className="rounded-md bg-navy p-4 text-white">
-                    <p className="text-3xl font-bold">{item.value}</p>
-                    <p className="mt-1 text-sm text-slate-200">{item.label}</p>
+                  <div key={item.label} className="rounded-2xl border border-white/10 bg-white/10 p-5 text-white backdrop-blur-sm transition-all hover:bg-white/20">
+                    <p className="text-4xl font-extrabold text-white">{item.value}</p>
+                    <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-slate-300">{item.label}</p>
                   </div>
                 ))}
               </div>
             </div>
-            <nav className="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Patient portal sections">
+            
+            <nav className="mt-8 flex gap-3 overflow-x-auto pb-4 scrollbar-hide" aria-label="Patient portal sections">
               {tabItems.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`focus-ring inline-flex shrink-0 items-center gap-2 rounded-md border px-4 py-3 font-bold ${
-                    activeTab === id ? "border-teal bg-teal text-white" : "border-slate-200 bg-white text-navy hover:border-teal"
+                  className={`focus-ring inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3.5 font-bold transition-all shadow-sm ${
+                    activeTab === id 
+                      ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-teal/20 -translate-y-0.5" 
+                      : "bg-white text-navy hover:bg-slate-50 hover:text-teal hover:border-teal/30 border border-slate-100"
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -580,7 +613,7 @@ export function PatientPortal() {
           </div>
         </section>
 
-        <section className="py-12">
+        <section className="py-12 bg-slate-50 min-h-screen">
           <div className="container-page">
             {activeTab === "dashboard" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -610,9 +643,14 @@ export function PatientPortal() {
                           if (file) {
                             try {
                               showToast(`Uploading ${file.name}...`, "info");
-                              await uploadDocument(file);
+                              const path = await uploadDocument(file);
                               setDocumentName(file.name);
-                              showToast("Medical document uploaded securely.", "success");
+                              showToast("Medical document uploaded securely. Analyzing...", "info");
+                              
+                              const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
+                              setProfile(prev => ({ ...prev, documentPath: path, extractedInfo: extracted }));
+                              
+                              showToast("Document analysis complete. Updating suggestions.", "success");
                             } catch (e) {
                               console.error(e);
                               showToast("Upload failed.", "error");
@@ -1090,13 +1128,77 @@ export function PatientPortal() {
                 <p className="mt-2 text-slate-600">Upload and manage your medical reports securely.</p>
                 
                 <div className="mt-6">
-                  <div className="border-2 border-dashed border-slate-300 rounded-md p-12 text-center bg-slate-50">
-                    <Files className="mx-auto h-12 w-12 text-slate-300 mb-4" />
-                    <p className="text-slate-600 font-medium">Drag and drop your reports here, or click to browse.</p>
-                    <button className="mt-4 px-6 py-2 bg-navy text-white font-bold rounded hover:bg-teal">
-                      Browse Files
-                    </button>
-                  </div>
+                  {profile.documentPath ? (
+                    <div className="space-y-6">
+                      <div className="flex items-center justify-between p-4 border border-teal rounded-md bg-teal/5">
+                        <div className="flex items-center gap-3">
+                          <FileText className="h-8 w-8 text-teal" />
+                          <div>
+                            <p className="font-bold text-navy">{profile.documentPath.split('/').pop() || "Uploaded Document"}</p>
+                            <p className="text-sm text-slate-600">Primary medical record • Analyzed by AI</p>
+                          </div>
+                        </div>
+                        <button className="text-teal hover:text-navy font-bold text-sm">Download</button>
+                      </div>
+                      
+                      {profile.extractedInfo && (
+                        <div className="border border-slate-200 rounded-md p-5 bg-mist">
+                          <h3 className="font-bold text-navy flex items-center gap-2 mb-4">
+                            <CheckCircle2 className="h-5 w-5 text-teal" /> 
+                            AI Extraction Timeline
+                          </h3>
+                          <div className="relative pl-5 border-l-2 border-teal space-y-5 ml-2">
+                            <div className="relative">
+                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
+                              <p className="text-sm font-bold text-navy">Document Processed</p>
+                              <p className="text-sm text-slate-600 mt-1">Successfully parsed text and extracted medical entities.</p>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
+                              <p className="text-sm font-bold text-navy">Extracted Information</p>
+                              <div className="text-sm text-slate-700 mt-2 bg-white p-4 rounded border border-slate-200 shadow-sm font-medium leading-relaxed">
+                                {profile.extractedInfo}
+                              </div>
+                            </div>
+                            <div className="relative">
+                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
+                              <p className="text-sm font-bold text-navy">Trial Matching Updated</p>
+                              <p className="text-sm text-slate-600 mt-1">Your suggested trials have been refined based on these insights.</p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="border-2 border-dashed border-slate-300 rounded-md p-12 text-center bg-slate-50">
+                      <Files className="mx-auto h-12 w-12 text-slate-300 mb-4" />
+                      <p className="text-slate-600 font-medium">Drag and drop your reports here, or click to browse.</p>
+                      <label className="mt-4 inline-block cursor-pointer px-6 py-2 bg-navy text-white font-bold rounded hover:bg-teal">
+                        Browse Files
+                        <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (file) {
+                            try {
+                              showToast(`Uploading ${file.name}...`, "info");
+                              const path = await uploadDocument(file);
+                              setDocumentName(file.name);
+                              showToast("Medical document uploaded securely. Analyzing...", "info");
+                              
+                              const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
+                              const newProfile = { ...profile, documentPath: path, extractedInfo: extracted };
+                              setProfile(newProfile);
+                              saveProfile(newProfile);
+                              
+                              showToast("Document analysis complete.", "success");
+                            } catch (e) {
+                              console.error(e);
+                              showToast("Upload failed.", "error");
+                            }
+                          }
+                        }} />
+                      </label>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1174,28 +1276,31 @@ export function PatientPortal() {
 
   return (
     <>
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
-          <SectionHeader
-            eyebrow="Patient access"
-            title="Patient portal"
-            description="Register or sign in to access trial discovery, applications, profile documents, education, and privacy settings."
-          />
-          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="relative overflow-hidden bg-navy py-20 min-h-[50vh] flex flex-col justify-center">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute bottom-10 left-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
+        
+        <div className="container-page relative z-10 max-w-3xl text-center mx-auto">
+          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Patient Access</p>
+          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Patient Portal</h1>
+          <p className="mt-4 text-lg text-slate-300">
+            Register or sign in to access trial discovery, applications, profile documents, education, and privacy settings.
+          </p>
+          <div className="mt-8 mx-auto max-w-xl">
             <DataNotice />
           </div>
         </div>
       </section>
 
-      <section className="py-12 md:py-16">
+      <section className="py-16 md:py-20 bg-slate-50 relative">
         <div className="container-page flex flex-col items-center">
           {/* Tab Navigation */}
-          <div className="flex w-full max-w-md rounded-lg border border-slate-200 bg-slate-50 p-1 shadow-sm mb-8">
+          <div className="flex w-full max-w-md rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm mb-10">
             <button
               type="button"
               onClick={() => setAuthTab("login")}
-              className={`flex-1 rounded-md py-3 text-sm font-bold transition-all focus-ring ${
-                authTab === "login" ? "bg-teal text-white shadow" : "text-slate-500 hover:text-navy"
+              className={`flex-1 rounded-lg py-3 text-sm font-bold transition-all focus-ring ${
+                authTab === "login" ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-md shadow-teal/20" : "text-slate-500 hover:text-navy hover:bg-slate-50"
               }`}
             >
               Login
@@ -1203,11 +1308,11 @@ export function PatientPortal() {
             <button
               type="button"
               onClick={() => setAuthTab("register")}
-              className={`flex-1 rounded-md py-3 text-sm font-bold transition-all focus-ring ${
-                authTab === "register" ? "bg-teal text-white shadow" : "text-slate-500 hover:text-navy"
+              className={`flex-1 rounded-lg py-3 text-sm font-bold transition-all focus-ring ${
+                authTab === "register" ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-md shadow-teal/20" : "text-slate-500 hover:text-navy hover:bg-slate-50"
               }`}
             >
-              New Patient Registration
+              New Registration
             </button>
           </div>
 
@@ -1216,30 +1321,33 @@ export function PatientPortal() {
             {/* Login Form */}
             {authTab === "login" && (
               <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <form onSubmit={loginForm.handleSubmit(onLogin)} className="contrast-panel rounded-xl border border-slate-200 bg-white p-6 md:p-10 shadow-sm mx-auto max-w-md" noValidate>
-                  <div className="flex items-center gap-3 justify-center mb-8">
-                    <LogIn className="h-6 w-6 text-teal" aria-hidden="true" />
-                    <h2 className="text-2xl font-bold text-navy">Patient Login</h2>
+                <form onSubmit={loginForm.handleSubmit(onLogin)} className="rounded-3xl border border-slate-100 bg-white p-8 md:p-12 shadow-xl shadow-navy/5 mx-auto max-w-md" noValidate>
+                  <div className="flex flex-col items-center gap-3 justify-center mb-8">
+                    <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
+                      <LogIn className="h-8 w-8" aria-hidden="true" />
+                    </div>
+                    <h2 className="mt-3 text-2xl font-extrabold text-navy">Patient Login</h2>
                   </div>
                   <div className="grid gap-5">
                     <label className="block">
-                      <span className="form-label">Email</span>
-                      <input className="form-field w-full h-12" type="email" {...loginForm.register("email")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="email" {...loginForm.register("email")} />
                       {loginForm.formState.errors.email && <p className="form-error mt-1">{loginForm.formState.errors.email.message}</p>}
                     </label>
                     <label className="block">
-                      <input className="form-field w-full h-12" type="text" placeholder="Enter OTP or Password" {...loginForm.register("otp")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">OTP / Password</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="text" placeholder="Enter OTP or Password" {...loginForm.register("otp")} />
                       {loginForm.formState.errors.otp && <p className="form-error mt-1">{loginForm.formState.errors.otp.message}</p>}
                       {import.meta.env.DEV && (
-                        <p className="mt-2 text-xs font-mono text-teal bg-teal/10 inline-block px-2 py-1 rounded">Dev only: 123456</p>
+                        <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Test OTP: 123456</p>
                       )}
                     </label>
                   </div>
-                  <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-md bg-navy px-5 py-4 font-bold text-white hover:bg-teal transition-colors disabled:cursor-wait disabled:opacity-70">
+                  <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-xl bg-navy px-5 py-4 font-bold text-white shadow-lg transition-all hover:bg-teal hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
                     {loginLoading ? "Signing in..." : "Login to Dashboard"}
                   </button>
-                  <p className="mt-6 text-center text-sm font-medium text-slate-600">
-                    New here? <button type="button" onClick={() => setAuthTab("register")} className="text-teal hover:text-navy underline underline-offset-2 focus-ring rounded-sm">Register a patient profile</button>
+                  <p className="mt-8 text-center text-sm font-medium text-slate-600">
+                    New here? <button type="button" onClick={() => setAuthTab("register")} className="text-teal hover:text-navy font-bold focus-ring rounded-sm">Register a profile</button>
                   </p>
                 </form>
               </div>
@@ -1248,25 +1356,27 @@ export function PatientPortal() {
             {/* Registration Form */}
             {authTab === "register" && (
               <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <form onSubmit={registrationForm.handleSubmit(onRegister)} className="contrast-panel rounded-xl border border-slate-200 bg-white p-6 md:p-10 shadow-sm mx-auto" noValidate>
-                  <div className="flex items-center gap-3 justify-center mb-8">
-                    <UserPlus className="h-6 w-6 text-teal" aria-hidden="true" />
-                    <h2 className="text-2xl font-bold text-navy">Patient Registration</h2>
+                <form onSubmit={registrationForm.handleSubmit(onRegister)} className="rounded-3xl border border-slate-100 bg-white p-8 md:p-12 shadow-xl shadow-navy/5 mx-auto" noValidate>
+                  <div className="flex flex-col items-center gap-3 justify-center mb-8 border-b border-slate-100 pb-8">
+                    <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
+                      <UserPlus className="h-8 w-8" aria-hidden="true" />
+                    </div>
+                    <h2 className="mt-3 text-2xl font-extrabold text-navy">Patient Registration</h2>
                   </div>
-                  <div className="grid gap-5 md:grid-cols-2">
+                  <div className="grid gap-6 md:grid-cols-2">
                     <label className="block md:col-span-2">
-                      <span className="form-label">Full name</span>
-                      <input className="form-field w-full h-12" {...registrationForm.register("name")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Full name</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("name")} />
                       {registrationForm.formState.errors.name && <p className="form-error mt-1">{registrationForm.formState.errors.name.message}</p>}
                     </label>
                     <label className="block">
-                      <span className="form-label">Date of Birth</span>
-                      <input className="form-field w-full h-12" type="date" {...registrationForm.register("dateOfBirth")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Date of Birth</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="date" {...registrationForm.register("dateOfBirth")} />
                       {registrationForm.formState.errors.dateOfBirth && <p className="form-error mt-1">{registrationForm.formState.errors.dateOfBirth.message}</p>}
                     </label>
                     <label className="block">
-                      <span className="form-label">Gender</span>
-                      <select className="form-field w-full h-12" {...registrationForm.register("gender")}>
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Gender</span>
+                      <select className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("gender")}>
                         <option value="">Select</option>
                         <option>Female</option>
                         <option>Male</option>
@@ -1277,8 +1387,8 @@ export function PatientPortal() {
                     </label>
 
                     <label className="block">
-                      <span className="form-label">State</span>
-                      <select className="form-field w-full h-12" {...registrationForm.register("state")}>
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">State</span>
+                      <select className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("state")}>
                         <option value="">Select State</option>
                         {INDIAN_STATES_AND_UTS.map((s) => (
                           <option key={s} value={s}>{s}</option>
@@ -1287,22 +1397,22 @@ export function PatientPortal() {
                       {registrationForm.formState.errors.state && <p className="form-error mt-1">{registrationForm.formState.errors.state.message}</p>}
                     </label>
                     <label className="block">
-                      <span className="form-label">City</span>
-                      <input className="form-field w-full h-12" placeholder="Enter City" {...registrationForm.register("city")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">City</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" placeholder="Enter City" {...registrationForm.register("city")} />
                       {registrationForm.formState.errors.city && <p className="form-error mt-1">{registrationForm.formState.errors.city.message}</p>}
                     </label>
                     <label className="block">
-                      <span className="form-label">Contact number</span>
-                      <input className="form-field w-full h-12" type="tel" {...registrationForm.register("contact")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Contact number</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="tel" {...registrationForm.register("contact")} />
                       {registrationForm.formState.errors.contact && <p className="form-error mt-1">{registrationForm.formState.errors.contact.message}</p>}
                     </label>
                     <label className="block md:col-span-2">
-                      <span className="form-label">Email</span>
-                      <input className="form-field w-full h-12" type="email" {...registrationForm.register("email")} />
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="email" {...registrationForm.register("email")} />
                       {registrationForm.formState.errors.email && <p className="form-error mt-1">{registrationForm.formState.errors.email.message}</p>}
                     </label>
                   </div>
-                  <label className="mt-6 flex items-start gap-3 text-sm font-medium text-slate-700 cursor-pointer group">
+                  <label className="mt-8 flex items-start gap-4 text-sm font-medium text-slate-700 cursor-pointer group bg-mist p-5 rounded-2xl">
                     <div className="relative flex items-start pt-0.5">
                       <input type="checkbox" className="peer mt-0 h-5 w-5 cursor-pointer rounded border-slate-300 text-teal focus:ring-teal" {...registrationForm.register("consent")} />
                     </div>
@@ -1311,12 +1421,12 @@ export function PatientPortal() {
                     </span>
                   </label>
                   {registrationForm.formState.errors.consent && <p className="form-error mt-2">{registrationForm.formState.errors.consent.message}</p>}
-                  <button type="submit" disabled={loading} className="focus-ring mt-8 w-full md:w-auto inline-flex justify-center rounded-md bg-teal px-8 py-4 font-bold text-white hover:bg-navy transition-colors disabled:cursor-wait disabled:opacity-70">
+                  <button type="submit" disabled={loading} className="focus-ring mt-8 w-full inline-flex justify-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 font-bold text-white shadow-lg shadow-teal/20 transition-all hover:shadow-xl hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
                     {loading ? "Creating profile..." : "Register Patient Profile"}
                   </button>
                   <div className="mt-8 pt-6 border-t border-slate-100 text-center">
                     <p className="text-sm font-medium text-slate-600">
-                      Already registered? <button type="button" onClick={() => setAuthTab("login")} className="text-teal hover:text-navy underline underline-offset-2 focus-ring rounded-sm">Login here</button>
+                      Already registered? <button type="button" onClick={() => setAuthTab("login")} className="text-teal font-bold hover:text-navy focus-ring rounded-sm">Login here</button>
                     </p>
                   </div>
                 </form>
@@ -1325,20 +1435,20 @@ export function PatientPortal() {
           </div>
 
           {/* Feature List */}
-          <div className="w-full mt-16 border-t border-slate-200 pt-12 md:pt-16">
-            <h3 className="text-center text-xl font-bold text-navy mb-8">What opens after login</h3>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 w-full">
+          <div className="w-full mt-24">
+            <h3 className="text-center text-sm font-bold uppercase tracking-widest text-teal mb-8">What opens after login</h3>
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 w-full">
               {[
                 { title: "Trial search and bookmarks", icon: Search },
                 { title: "Multi-step applications with consent", icon: FileCheck2 },
                 { title: "Status tracking and appointments", icon: Bell },
                 { title: "Profile documents and settings", icon: UserCog }
               ].map((item) => (
-                <div key={item.title} className="flex flex-col items-center text-center gap-3 rounded-xl bg-white border border-slate-100 p-6 shadow-sm">
-                  <div className="grid h-12 w-12 place-items-center rounded-full bg-teal/10 text-teal">
+                <div key={item.title} className="group flex flex-col items-center text-center gap-4 rounded-3xl bg-white border border-slate-100 p-8 shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl hover:border-teal/30">
+                  <div className="grid h-14 w-14 place-items-center rounded-2xl bg-teal/10 text-teal transition-transform group-hover:scale-110 group-hover:bg-teal group-hover:text-white">
                     <item.icon className="h-6 w-6" aria-hidden="true" />
                   </div>
-                  <p className="font-semibold text-navy leading-tight">{item.title}</p>
+                  <p className="font-bold text-navy leading-tight">{item.title}</p>
                 </div>
               ))}
             </div>

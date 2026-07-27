@@ -36,7 +36,6 @@ export const vision =
 
 export const navItems: NavItem[] = [
   { label: "Home", href: "/" },
-  { label: "Clinical Trials", href: "/clinical-trials" },
   { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];

@@ -71,45 +71,49 @@ export function Membership() {
 
   return (
     <>
-      <section ref={heroRef} className="bg-mist py-16 contrast-surface">
-        <div className="container-page">
-          <SectionHeader
-            eyebrow="Membership"
-            title="Join a national clinical research consortium"
-            description="Membership is open to investigators, hospitals, industry partners, CROs, patient advocacy organizations, policy leaders, and public health collaborators."
-          />
+      <section ref={heroRef} className="relative overflow-hidden bg-navy py-20">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute top-10 left-1/3 w-72 h-72 bg-teal/15 rounded-full blur-[100px]" />
+        <div className="container-page relative z-10 max-w-2xl">
+          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Membership</p>
+          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Join the Consortium</h1>
+          <p className="mt-4 text-lg text-slate-300">Open to investigators, hospitals, industry partners, CROs, and advocacy organizations.</p>
         </div>
       </section>
 
-      <section className="py-16 md:py-20">
+      <section className="py-20">
         <div className="container-page">
-          <SectionHeader eyebrow="Who can join" title="Membership categories" />
+          <div className="max-w-2xl mb-12">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">Who can join</p>
+            <h2 className="mt-3 text-4xl font-extrabold text-navy">Membership Categories</h2>
+          </div>
           <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {membershipTypes.map(({ title, description, icon: Icon }) => (
-              <article key={title} className="contrast-panel flex flex-col h-full rounded-xl border border-slate-200 bg-white p-8 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-teal/10 hover:border-teal/50 group">
-                <div className="grid h-14 w-14 place-items-center rounded-lg bg-teal/10 text-teal transition-colors group-hover:bg-teal group-hover:text-white">
+              <article key={title} className="group flex flex-col h-full rounded-2xl border border-slate-100 bg-white p-8 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-teal/30">
+                <div className="grid h-14 w-14 place-items-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20 transition-transform group-hover:scale-110">
                   <Icon className="h-7 w-7" aria-hidden="true" />
                 </div>
                 <h3 className="mt-6 text-xl font-bold text-navy">{title}</h3>
-                <p className="mt-3 text-slate-600 leading-relaxed flex-grow">{description}</p>
+                <p className="mt-3 text-sm text-slate-600 leading-relaxed flex-grow">{description}</p>
               </article>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="bg-mist py-16 md:py-24 contrast-surface">
+      <section className="py-20 bg-gradient-to-b from-slate-50 to-white">
         <div className="container-page grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <SectionHeader eyebrow="Benefits" title="Why join Shaktipeeth?" />
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">Benefits</p>
+            <h2 className="mt-3 text-3xl font-extrabold text-navy">Why Join?</h2>
             <div className="mt-8 space-y-5">
               {[
-                "Access to a coordinated clinical trial feasibility and site readiness network.",
+                "Coordinated clinical trial feasibility & site readiness network.",
                 "Shared SOPs, checklists, workshops, and operational guidance.",
-                "Patient-centered collaboration with advocacy groups and trial navigation support.",
-                "Structured policy dialogue and responsible research ecosystem development.",
+                "Patient-centered collaboration with advocacy groups.",
+                "Structured policy dialogue and research ecosystem development.",
               ].map((benefit) => (
-                <div key={benefit} className="flex gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+                <div key={benefit} className="flex gap-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5">
                   <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-teal" aria-hidden="true" />
                   <p className="font-semibold text-slate-800 leading-relaxed">{benefit}</p>
                 </div>
@@ -117,8 +121,8 @@ export function Membership() {
             </div>
           </div>
           
-          <form ref={formRef} onSubmit={handleSubmit(onSubmit)} className="contrast-panel rounded-xl border border-slate-200 bg-white p-6 md:p-8 lg:p-10 shadow-sm" noValidate>
-            <h2 className="text-2xl font-bold text-navy">Membership Application</h2>
+          <form ref={formRef} onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-slate-100 bg-white p-6 md:p-8 lg:p-10 shadow-sm" noValidate>
+            <h2 className="text-2xl font-extrabold text-navy">Apply Now</h2>
             <div className="mt-8 grid gap-6 md:grid-cols-2">
               <label className="block">
                 <span className="form-label">Name</span>
@@ -169,7 +173,7 @@ export function Membership() {
             <div className="mt-6">
               <DataNotice />
             </div>
-            <button type="submit" disabled={loading} className="focus-ring mt-8 inline-flex w-full md:w-auto justify-center items-center gap-2 rounded-md bg-teal px-8 py-4 font-bold text-white shadow-soft transition-all hover:bg-navy disabled:cursor-wait disabled:opacity-70">
+            <button type="submit" disabled={loading} className="focus-ring mt-8 inline-flex w-full md:w-auto justify-center items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
               {loading ? (
                 <>
                   <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -186,9 +190,12 @@ export function Membership() {
         </div>
       </section>
 
-      <section className="py-16 md:py-24">
+      <section className="py-20">
         <div className="container-page">
-          <SectionHeader eyebrow="Approval process" title="Three-step review" align="center" />
+          <div className="text-center max-w-2xl mx-auto mb-14">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">Approval process</p>
+            <h2 className="mt-3 text-4xl font-extrabold text-navy">Three-Step Review</h2>
+          </div>
           <div className="relative mt-16 grid gap-10 md:grid-cols-3 md:gap-6">
             {/* Connecting line for desktop */}
             <div className="absolute top-8 left-[16.66%] right-[16.66%] hidden h-1 rounded-full bg-slate-100 md:block" aria-hidden="true">
@@ -228,7 +235,7 @@ export function Membership() {
       >
         <button 
           onClick={scrollToForm} 
-          className="focus-ring flex items-center gap-2 rounded-full bg-navy px-6 py-4 font-bold text-white shadow-xl hover:bg-teal hover:-translate-y-1 transition-all"
+          className="focus-ring flex items-center gap-2 rounded-full bg-gradient-to-r from-teal to-emerald-500 px-6 py-4 font-bold text-white shadow-xl shadow-teal/25 hover:-translate-y-1 transition-all"
           aria-label="Scroll to application form"
         >
           Apply Now

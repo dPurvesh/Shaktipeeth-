@@ -1,15 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Search, Send } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Search, Send, FileSearch, FilterX } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
 import { EmptyState } from "../components/EmptyState";
-import { SectionHeader } from "../components/SectionHeader";
 import { TrialCard } from "../components/TrialCard";
 import { useApp } from "../context/AppContext";
 import { indianStates } from "../constants/indianStates";
-import type { SponsorType, TrialPhase, TrialStatus } from "../types";
+import { fetchLiveClinicalTrialsFromGov } from "../lib/clinicalTrialsGovApi";
+import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Please enter your name."),
@@ -22,7 +22,7 @@ const contactSchema = z.object({
 type ContactFormValues = z.infer<typeof contactSchema>;
 
 export function ClinicalTrials() {
-  const { trials, submitTrialInquiry } = useApp();
+  const { trials: localTrials, submitTrialInquiry } = useApp();
   const [search, setSearch] = useState("");
   const [area, setArea] = useState("All");
   const [phase, setPhase] = useState<TrialPhase | "All">("All");
@@ -30,13 +30,48 @@ export function ClinicalTrials() {
   const [status, setStatus] = useState<TrialStatus | "All">("All");
   const [sponsorType, setSponsorType] = useState<SponsorType | "All">("All");
   const [submitting, setSubmitting] = useState(false);
+  
+  const [liveGovTrials, setLiveGovTrials] = useState<Trial[]>([]);
+  const [isLiveSearching, setIsLiveSearching] = useState(false);
+
+  // Dynamic live search on ClinicalTrials.gov API when user types a disease keyword
+  useEffect(() => {
+    const term = search.trim();
+    if (term.length < 3) {
+      setLiveGovTrials([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsLiveSearching(true);
+      try {
+        const results = await fetchLiveClinicalTrialsFromGov(term, "India", 15);
+        setLiveGovTrials(results);
+      } catch (err) {
+        console.error("Live disease search error:", err);
+      } finally {
+        setIsLiveSearching(false);
+      }
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const allTrials = useMemo(() => {
+    if (liveGovTrials.length === 0) return localTrials;
+    // Merge live search results with local trials
+    return [
+      ...liveGovTrials,
+      ...localTrials.filter((lt) => !liveGovTrials.some((gt) => gt.id === lt.id)),
+    ];
+  }, [liveGovTrials, localTrials]);
 
   const states = indianStates;
-  const areas = Array.from(new Set(trials.map((trial) => trial.area)));
+  const areas = Array.from(new Set(allTrials.map((trial) => trial.area)));
 
   const filteredTrials = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return trials.filter((trial) => {
+    return allTrials.filter((trial) => {
       const matchesQuery =
         query.length === 0 ||
         [trial.title, trial.description, trial.location, trial.state, trial.area].some((value) =>
@@ -51,7 +86,7 @@ export function ClinicalTrials() {
         (sponsorType === "All" || trial.sponsorType === sponsorType)
       );
     });
-  }, [area, location, phase, search, sponsorType, status, trials]);
+  }, [area, location, phase, search, sponsorType, status, allTrials]);
 
   const {
     register,
@@ -83,40 +118,45 @@ export function ClinicalTrials() {
 
   return (
     <>
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page">
-          <SectionHeader
-            eyebrow="Clinical trials"
-            title="Search active cancer and rare disease studies"
-            description="Explore trial opportunities across Indian hospitals and research networks. Speak with your treating doctor before making medical decisions."
-          />
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-navy py-20">
+        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
+        <div className="absolute top-10 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
+        <div className="container-page relative z-10 max-w-2xl">
+          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Clinical Trials</p>
+          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Search Active Studies</h1>
+          <p className="mt-4 text-lg text-slate-300">
+            Explore trial opportunities across Indian hospitals and research networks.
+          </p>
         </div>
       </section>
 
-      <section className="py-12">
+      {/* Search & Filters */}
+      <section className="py-12 bg-slate-50 border-b border-slate-100">
         <div className="container-page">
-          <div className="contrast-panel rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="space-y-4">
+          <div className="rounded-3xl border border-slate-100 bg-white p-6 md:p-8 shadow-xl shadow-navy/5">
+            <div className="space-y-6">
               <label className="block">
-                <span className="form-label">Search</span>
-                <span className="relative block">
+                <span className="form-label text-slate-700">Search keywords</span>
+                <span className="relative block mt-2">
                   <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
                     aria-hidden="true"
                   />
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    className="form-field h-12 pl-11"
-                    placeholder="       Trial title, diagnosis, city"
+                    className="form-field h-14 pl-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white text-lg transition-colors"
+                    placeholder="Trial title, diagnosis, or city"
                     aria-label="Search clinical trials"
                   />
                 </span>
               </label>
+              
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                 <label>
-                  <span className="form-label">Therapeutic area</span>
-                  <select value={area} onChange={(event) => setArea(event.target.value)} className="form-field h-12">
+                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Therapeutic Area</span>
+                  <select value={area} onChange={(event) => setArea(event.target.value)} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
                     <option>All</option>
                     {areas.map((item) => (
                       <option key={item}>{item}</option>
@@ -124,16 +164,16 @@ export function ClinicalTrials() {
                   </select>
                 </label>
                 <label>
-                  <span className="form-label">Phase</span>
-                  <select value={phase} onChange={(event) => setPhase(event.target.value as TrialPhase | "All")} className="form-field h-12">
+                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Phase</span>
+                  <select value={phase} onChange={(event) => setPhase(event.target.value as TrialPhase | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
                     {['All', 'Phase I', 'Phase II', 'Phase III', 'Phase IV'].map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span className="form-label">Location/State</span>
-                  <select value={location} onChange={(event) => setLocation(event.target.value)} className="form-field h-12">
+                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">State</span>
+                  <select value={location} onChange={(event) => setLocation(event.target.value)} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
                     <option>All</option>
                     {states.map((item) => (
                       <option key={item}>{item}</option>
@@ -141,99 +181,115 @@ export function ClinicalTrials() {
                   </select>
                 </label>
                 <label>
-                  <span className="form-label">Status</span>
-                  <select value={status} onChange={(event) => setStatus(event.target.value as TrialStatus | "All")} className="form-field h-12">
+                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Status</span>
+                  <select value={status} onChange={(event) => setStatus(event.target.value as TrialStatus | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
                     {['All', 'Recruiting', 'Active', 'Completed'].map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <label>
-                  <span className="form-label">Sponsor</span>
-                  <select value={sponsorType} onChange={(event) => setSponsorType(event.target.value as SponsorType | "All")} className="form-field h-12">
+                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Sponsor</span>
+                  <select value={sponsorType} onChange={(event) => setSponsorType(event.target.value as SponsorType | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
                     {['All', 'Academic', 'Pharma/Biotech', 'Government', 'CRO'].map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
               </div>
-              <div className="flex justify-end">
+              
+              <div className="flex justify-end pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="focus-ring rounded-md border border-slate-300 px-5 py-3 font-bold text-navy hover:border-teal hover:text-teal"
+                  className="focus-ring flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy"
                 >
-                  Reset filters
+                  <FilterX className="h-4 w-4" />
+                  Reset Filters
                 </button>
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="mt-8 flex items-center justify-between gap-4">
-            <p className="font-bold text-slate-700">{filteredTrials.length} trial listings found</p>
+      {/* Results */}
+      <section className="py-12 bg-white">
+        <div className="container-page">
+          <div className="mb-6 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-navy flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal/10 text-teal">
+                {filteredTrials.length}
+              </span>
+              Trials Found
+            </h2>
           </div>
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
             {filteredTrials.map((trial) => (
               <TrialCard key={trial.id} trial={trial} />
             ))}
           </div>
 
           {filteredTrials.length === 0 && (
-            <div className="mt-6">
-              <EmptyState
-                title="No matching trials found"
-                message="Try adjusting the filters or share your details below so the patient navigation team can help identify relevant options."
-              />
+            <div className="mt-8 rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-50">
+                <FileSearch className="h-8 w-8 text-slate-400" />
+              </div>
+              <h3 className="mt-4 text-lg font-bold text-navy">No matching trials found</h3>
+              <p className="mt-2 text-slate-500">
+                Try adjusting the filters or share your details below so our navigation team can help.
+              </p>
             </div>
           )}
         </div>
       </section>
 
-      <section className="bg-mist py-16 contrast-surface">
-        <div className="container-page grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+      {/* Navigation Help */}
+      <section className="py-20 bg-slate-50 border-t border-slate-100">
+        <div className="container-page grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <SectionHeader
-              eyebrow="Patient navigation"
-              title="Can't find a trial?"
-              description="Share a few details and the Shaktipeeth team can guide you toward relevant clinical trial information."
-            />
-            <div className="mt-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-teal">Patient Navigation</p>
+            <h2 className="mt-3 text-3xl font-extrabold text-navy">Need Help Finding a Trial?</h2>
+            <p className="mt-4 text-slate-600 leading-relaxed">
+              Share a few details and the Shaktipeeth patient navigation team can guide you toward relevant clinical trial information.
+            </p>
+            <div className="mt-8">
               <DataNotice />
             </div>
           </div>
-          <form onSubmit={handleSubmit(onSubmit)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
-            <div className="grid gap-4 md:grid-cols-2">
+          <form onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm" noValidate>
+            <div className="grid gap-5 md:grid-cols-2">
               <label>
                 <span className="form-label">Name</span>
-                <input className="form-field" {...register("name")} />
+                <input className="form-field rounded-xl" {...register("name")} />
                 {errors.name && <p className="form-error">{errors.name.message}</p>}
               </label>
               <label>
                 <span className="form-label">Email</span>
-                <input className="form-field" type="email" {...register("email")} />
+                <input className="form-field rounded-xl" type="email" {...register("email")} />
                 {errors.email && <p className="form-error">{errors.email.message}</p>}
               </label>
               <label>
                 <span className="form-label">Diagnosis or area of interest</span>
-                <input className="form-field" {...register("diagnosis")} />
+                <input className="form-field rounded-xl" {...register("diagnosis")} />
                 {errors.diagnosis && <p className="form-error">{errors.diagnosis.message}</p>}
               </label>
               <label>
                 <span className="form-label">City</span>
-                <input className="form-field" {...register("city")} />
+                <input className="form-field rounded-xl" {...register("city")} />
                 {errors.city && <p className="form-error">{errors.city.message}</p>}
               </label>
             </div>
-            <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
+            <label className="mt-6 flex gap-3 text-sm font-medium text-slate-700">
               <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...register("consent")} />
-              <span>I consent to be contacted by Shaktipeeth for clinical trial matching and understand my information will be handled confidentially.</span>
+              <span className="leading-relaxed">I consent to be contacted by Shaktipeeth for clinical trial matching and understand my information will be handled confidentially.</span>
             </label>
             {errors.consent && <p className="form-error">{errors.consent.message}</p>}
             <button
               type="submit"
               disabled={submitting}
-              className="focus-ring mt-6 inline-flex items-center gap-2 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy disabled:cursor-wait disabled:opacity-70"
+              className="focus-ring mt-8 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-3.5 font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               {submitting ? "Submitting..." : "Contact Patient Navigation"}
