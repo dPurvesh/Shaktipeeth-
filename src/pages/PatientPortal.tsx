@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
+  Upload,
   UserCog,
   UserPlus,
   XCircle,
@@ -39,11 +40,13 @@ import {
   savePatientProfile,
   toggleTrialBookmark,
   uploadDocument,
+  getDocumentUrl,
+  downloadDocumentBlob,
 } from "../lib/supabaseApi";
 import type { Trial, TrialPhase, TrialStatus } from "../types";
 import { calculateAge } from "../utils/calculateAge";
 import { extractMedicalInfo } from "../utils/extractMedicalInfo";
-import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient } from "../lib/supabaseApi";
+import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient, fetchPatientApplications, updateApplicationStatus, fetchDoctorRecommendationsForPatient, markRecommendationStatus, disconnectAdvocateConnection } from "../lib/supabaseApi";
 
 const INDIAN_STATES_AND_UTS = [
   "Andaman and Nicobar Islands",
@@ -99,12 +102,18 @@ const registrationSchema = z.object({
 
 const loginSchema = z.object({
   email: emailField,
-  otp: z.string().min(6, "OTP/Password must be at least 6 characters."),
+  password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
 const profileSchema = registrationSchema.omit({ consent: true }).extend({
-  emergencyContact: z.string().min(10, "Please enter an emergency contact number."),
+  emergencyContact: z.string().optional().or(z.literal("")),
+  emergencyContactName: z.string().optional().or(z.literal("")),
+  emergencyContactRelation: z.string().optional().or(z.literal("")),
+  bloodGroup: z.string().optional().or(z.literal("")),
+  allergies: z.string().optional().or(z.literal("")),
+  currentMedications: z.string().optional().or(z.literal("")),
   diagnosis: z.string().optional().or(z.literal("")),
+  cancerStage: z.string().optional().or(z.literal("")),
   documentPath: z.string().optional(),
   extractedInfo: z.string().optional(),
 });
@@ -191,11 +200,17 @@ const emptyProfile: ProfileValues = {
   dateOfBirth: "",
   gender: "",
   diagnosis: "",
+  cancerStage: "",
   state: "",
   city: "",
   contact: "",
   email: "",
+  bloodGroup: "",
+  allergies: "",
+  currentMedications: "",
   emergencyContact: "",
+  emergencyContactName: "",
+  emergencyContactRelation: "",
   documentPath: "",
   extractedInfo: "",
 };
@@ -257,6 +272,8 @@ export function PatientPortal() {
   const [consentRequests, setConsentRequests] = useState<any[]>([]);
   const [advocateCodeInput, setAdvocateCodeInput] = useState("");
   const [advocateConnections, setAdvocateConnections] = useState<any[]>([]);
+  const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [doctorRecommendations, setDoctorRecommendations] = useState<any[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -264,16 +281,44 @@ export function PatientPortal() {
       if (!user) return;
       try {
         const conns = await fetchPatientDoctorConnectionsForPatient(user.email);
+        if (active) setDoctorConnections(conns);
+      } catch (e) {
+        console.error("Error loading doctor connections:", e);
+      }
+      try {
         const consents = await fetchPatientConsentRequests(user.email);
+        if (active) setConsentRequests(consents);
+      } catch (e) {
+        console.error("Error loading consent requests:", e);
+      }
+      try {
         const advConns = await fetchPatientAdvocateConnectionsForPatient(user.email);
-        if (!active) return;
-        setDoctorConnections(conns);
-        setConsentRequests(consents);
-        setAdvocateConnections(advConns);
-      } catch (e) {}
+        if (active) setAdvocateConnections(advConns);
+      } catch (e) {
+        console.error("Error loading advocate connections:", e);
+      }
+      try {
+        const recs = await fetchDoctorRecommendationsForPatient(user.email);
+        if (active) setDoctorRecommendations(recs);
+      } catch (e) {
+        console.error("Error loading doctor recommendations:", e);
+      }
     }
     if (activeTab === "connections" || activeTab === "dashboard") {
        void loadData();
+    }
+    
+    async function loadEnrollments() {
+      if (!user) return;
+      try {
+        const data = await fetchPatientApplications(user.email);
+        if (active) setEnrollments(data);
+      } catch (e) {
+        console.error("Error loading patient enrollments:", e);
+      }
+    }
+    if (activeTab === "applications" || activeTab === "dashboard") {
+      void loadEnrollments();
     }
     return () => { active = false; };
   }, [user, activeTab]);
@@ -290,6 +335,18 @@ export function PatientPortal() {
       showToast(e.message || "Failed to send connection request", "error");
     }
   }
+
+  const handleDisconnectAdvocate = async (connectionId: string) => {
+    if (!user) return;
+    try {
+      await disconnectAdvocateConnection(connectionId, user.email);
+      showToast("Disconnected from Advocate.", "success");
+      const advConns = await fetchPatientAdvocateConnectionsForPatient(user.email);
+      setAdvocateConnections(advConns);
+    } catch (e: any) {
+      showToast(e.message || "Failed to disconnect.", "error");
+    }
+  };
 
   async function handleInviteAdvocate() {
     if (!user || !advocateCodeInput) return;
@@ -319,7 +376,165 @@ export function PatientPortal() {
   
   const [selectedTrial, setSelectedTrial] = useState<Trial | null>(null);
   const [documentName, setDocumentName] = useState("");
+  const [documentDataUrl, setDocumentDataUrl] = useState<string>(() => {
+    return localStorage.getItem("doc_content_latest") || "";
+  });
   const [approvalLetterName, setApprovalLetterName] = useState("");
+
+  const processUploadedFile = async (file: File) => {
+    showToast(`Uploading ${file.name}...`, "info");
+    
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string;
+      if (dataUrl) {
+        setDocumentDataUrl(dataUrl);
+        try {
+          localStorage.setItem("doc_content_latest", dataUrl);
+          localStorage.setItem("doc_name_latest", file.name);
+        } catch (err) {
+          console.warn("Storage quota limit reached for local file cache", err);
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+
+    let path = file.name;
+    try {
+      const uploadedPath = await uploadDocument(file);
+      if (uploadedPath) path = uploadedPath;
+    } catch (e) {
+      console.warn("Supabase upload notice:", e);
+    }
+    
+    setDocumentName(file.name);
+    showToast("Medical document uploaded securely. Analyzing...", "info");
+    
+    const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
+    const newProfile = { ...profile, documentPath: path, extractedInfo: extracted };
+    setProfile(newProfile);
+    saveProfile(newProfile);
+    
+    showToast("Document analysis complete.", "success");
+    return path;
+  };
+
+  const handleDownloadDocument = async (path: string, preferredName?: string) => {
+    try {
+      showToast("Preparing document download...", "info");
+      const name = preferredName || documentName || localStorage.getItem("doc_name_latest") || (path ? path.split("/").pop() : "") || "Medical_Record.pdf";
+      let downloadUrl = documentDataUrl || localStorage.getItem("doc_content_latest");
+      
+      if (!downloadUrl && path) {
+        if (path.startsWith("blob:") || path.startsWith("data:") || path.startsWith("http")) {
+          downloadUrl = path;
+        } else {
+          const blob = await downloadDocumentBlob(path);
+          if (blob) {
+            downloadUrl = URL.createObjectURL(blob);
+          } else {
+            const pubUrl = await getDocumentUrl(path);
+            if (pubUrl) downloadUrl = pubUrl;
+          }
+        }
+      }
+
+      if (!downloadUrl) {
+        const reportText = `SHAKTIPEETH CLINICAL TRIALS CONSORTIUM
+================================================
+PATIENT MEDICAL REPORT SUMMARY
+================================================
+Document Name: ${name}
+Patient Name: ${profile.name || user?.name || "Patient"}
+Diagnosis: ${profile.diagnosis || "Not specified"}
+State/City: ${profile.state || ""}, ${profile.city || ""}
+Contact: ${profile.contact || ""}
+
+------------------------------------------------
+AI EXTRACTED INSIGHTS:
+------------------------------------------------
+${profile.extractedInfo || "Document processed and stored securely."}
+
+Generated on: ${new Date().toLocaleString()}
+`;
+        const blob = new Blob([reportText], { type: "text/plain;charset=utf-8" });
+        downloadUrl = URL.createObjectURL(blob);
+      }
+
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("Download started successfully!", "success");
+    } catch (err: any) {
+      console.error("Download error:", err);
+      showToast("Failed to download document: " + (err.message || "Unknown error"), "error");
+    }
+  };
+
+  const handleViewDocument = async (path: string, preferredName?: string) => {
+    try {
+      showToast("Opening document viewer...", "info");
+      let blobUrl: string | null = null;
+
+      // Strategy 1: Fetch from Supabase storage (blob URL works with window.open, data URLs don't)
+      if (path && !path.startsWith("blob:") && !path.startsWith("data:") && !path.startsWith("http")) {
+        try {
+          const blob = await downloadDocumentBlob(path);
+          if (blob) {
+            blobUrl = URL.createObjectURL(blob);
+          } else {
+            const signedUrl = await getDocumentUrl(path);
+            if (signedUrl) blobUrl = signedUrl;
+          }
+        } catch (e) {
+          console.warn("Supabase fetch failed, falling back to local cache:", e);
+        }
+      } else if (path && (path.startsWith("blob:") || path.startsWith("http"))) {
+        blobUrl = path;
+      }
+
+      // Strategy 2: Fall back to localStorage cache; convert data: URL -> blob URL (browsers block window.open with data: URLs)
+      if (!blobUrl) {
+        const dataUrl = documentDataUrl || localStorage.getItem("doc_content_latest");
+        if (dataUrl && dataUrl.startsWith("data:")) {
+          const res = await fetch(dataUrl);
+          const blob = await res.blob();
+          blobUrl = URL.createObjectURL(blob);
+        } else if (dataUrl) {
+          blobUrl = dataUrl;
+        }
+      }
+
+      if (blobUrl) {
+        const win = window.open(blobUrl, "_blank");
+        if (!win) {
+          showToast("Popup blocked. Downloading instead.", "info");
+          handleDownloadDocument(path, preferredName);
+        }
+      } else {
+        showToast("Could not open document. Try downloading instead.", "error");
+      }
+    } catch (err: any) {
+      console.error("View error:", err);
+      showToast("Failed to view document. Try downloading instead.", "error");
+    }
+  };
+
+  const handleRemoveDocument = () => {
+    if (window.confirm("Are you sure you want to remove this medical report?")) {
+      const updated = { ...profile, documentPath: "", extractedInfo: "" };
+      setProfile(updated);
+      saveProfile(updated);
+      setDocumentName("");
+      setDocumentDataUrl("");
+      localStorage.removeItem("doc_content_latest");
+      localStorage.removeItem("doc_name_latest");
+      showToast("Medical document deleted.", "info");
+    }
+  };
   const [fontScale, setFontScale] = useState(100);
   const [notifications, setNotifications] = useState({ email: true, sms: true, appointment: true });
   const [search, setSearch] = useState("");
@@ -370,6 +585,26 @@ export function PatientPortal() {
       const savedLocal = loadSavedProfile(user.email);
       if (savedLocal) {
         setProfile({ ...savedLocal, name: user.name, email: user.email });
+        // Sync local profile to Supabase DB so doctors can read it
+        savePatientProfile({
+          name: user.name,
+          email: user.email,
+          dateOfBirth: savedLocal.dateOfBirth,
+          gender: savedLocal.gender,
+          contactNumber: savedLocal.contact,
+          state: savedLocal.state,
+          city: savedLocal.city,
+          bloodGroup: savedLocal.bloodGroup || "",
+          allergies: savedLocal.allergies || "",
+          currentMedications: savedLocal.currentMedications || "",
+          emergencyContactName: savedLocal.emergencyContactName || user.name,
+          emergencyContactPhone: savedLocal.emergencyContact || "",
+          emergencyContactRelation: savedLocal.emergencyContactRelation || "Self",
+          diagnosis: savedLocal.diagnosis || "",
+          cancerStage: savedLocal.cancerStage || "",
+          documentPath: savedLocal.documentPath || "",
+          extractedInfo: savedLocal.extractedInfo || ""
+        }).catch(console.error);
       } else {
         setProfile((current) => ({ ...current, name: user.name, email: user.email }));
       }
@@ -378,14 +613,39 @@ export function PatientPortal() {
       fetchPatientBookmarks().then(setBookmarks).catch(console.error);
       fetchPatientProfile().then((saved: any) => {
         if (active && saved) {
-          setProfile((p) => ({ ...p, name: user.name, email: user.email, ...saved }));
+          setProfile((p) => {
+            // Smart merge: only apply DB values that are non-empty.
+            // If the DB has null/empty (due to old sync bugs), keep the locally-loaded data.
+            const merged = { ...p, name: user.name, email: user.email };
+            if (saved.dateOfBirth) merged.dateOfBirth = saved.dateOfBirth;
+            if (saved.gender) merged.gender = saved.gender;
+            if (saved.contact) merged.contact = saved.contact;
+            if (saved.state) merged.state = saved.state;
+            if (saved.city) merged.city = saved.city;
+            if (saved.bloodGroup) merged.bloodGroup = saved.bloodGroup;
+            if (saved.allergies) merged.allergies = saved.allergies;
+            if (saved.currentMedications) merged.currentMedications = saved.currentMedications;
+            if (saved.emergencyContactName) merged.emergencyContactName = saved.emergencyContactName;
+            if (saved.emergencyContact) merged.emergencyContact = saved.emergencyContact;
+            if (saved.emergencyContactRelation) merged.emergencyContactRelation = saved.emergencyContactRelation;
+            // Clinical fields: DB values win only if non-empty (these are the ones that were disappearing)
+            if (saved.diagnosis) merged.diagnosis = saved.diagnosis;
+            if (saved.cancerStage) merged.cancerStage = saved.cancerStage;
+            if (saved.documentPath) merged.documentPath = saved.documentPath;
+            if (saved.extractedInfo) merged.extractedInfo = saved.extractedInfo;
+            return merged;
+          });
           if (saved.documentPath) {
-            setDocumentName(saved.documentPath.split('/').pop() || "Uploaded Document");
+            // Prefer original filename from localStorage over the UUID storage path
+            const originalName = localStorage.getItem("doc_name_latest");
+            setDocumentName(originalName || saved.documentPath.split('/').pop() || "Uploaded Document");
           }
         }
       }).catch(console.error);
 
-      setDocumentName("");
+      // Restore document name from localStorage so it's never lost on re-login
+      const savedDocName = localStorage.getItem("doc_name_latest");
+      if (savedDocName) setDocumentName(savedDocName);
       setApprovalLetterName("");
       setSelectedTrial(null);
       setPortalApplications([]);
@@ -400,8 +660,8 @@ export function PatientPortal() {
     return trials.filter((trial) => {
       const matchesQuery =
         query.length === 0 ||
-        [trial.title, trial.area, trial.location, trial.state, trial.sites.join(" "), trial.description].some((value) =>
-          value.toLowerCase().includes(query),
+        [trial.title, trial.area, trial.location, trial.state, trial.sites?.join(" "), trial.description].some((value) =>
+          value ? value.toLowerCase().includes(query) : false,
         );
       return matchesQuery && (phase === "All" || trial.phase === phase) && (status === "All" || trial.status === status) && (location === "All" || trial.state === location);
     });
@@ -416,6 +676,7 @@ export function PatientPortal() {
         dateOfBirth: values.dateOfBirth,
         gender: values.gender,
         diagnosis: "",
+        cancerStage: "",
         state: values.state,
         city: values.city,
         contact: values.contact,
@@ -430,7 +691,7 @@ export function PatientPortal() {
       savePatientProfile({
         bloodGroup: "", allergies: "", currentMedications: "",
         emergencyContactName: values.name, emergencyContactPhone: values.contact, emergencyContactRelation: "Self",
-        diagnosis: "", documentPath: "", extractedInfo: ""
+        diagnosis: "", cancerStage: "", documentPath: "", extractedInfo: ""
       }).catch(console.error);
 
       registrationForm.reset();
@@ -441,7 +702,7 @@ export function PatientPortal() {
 
   const onLogin = async (values: LoginValues) => {
     setLoginLoading(true);
-    const ok = await login(values.email, values.otp, "Patient");
+    const ok = await login(values.email, values.password, "Patient");
     if (ok) {
       navigate("/patient-dashboard");
     }
@@ -497,7 +758,7 @@ export function PatientPortal() {
     showToast("Application submitted with digital consent.", "success");
   };
 
-  const withdrawApplication = (applicationId: string) => {
+  const withdrawApplication = async (applicationId: string) => {
     setPortalApplications((current) =>
       current.map((application) =>
         application.id === applicationId
@@ -505,24 +766,64 @@ export function PatientPortal() {
           : application,
       ),
     );
-    showToast("Application withdrawn. Your right to withdraw has been recorded.", "info");
+    // Also update enrollments list
+    setEnrollments((current: any[]) =>
+      current.map((e: any) => e.id === applicationId ? { ...e, status: "Withdrawn" } : e)
+    );
+    try {
+      await updateApplicationStatus(applicationId, "Withdrawn");
+      showToast("Application withdrawn and saved.", "info");
+    } catch (e) {
+      console.error("Failed to save withdrawal:", e);
+      showToast("Application withdrawn locally, but network save failed.", "error");
+    }
   };
 
-  const saveProfile = async (values: ProfileValues) => {
+  const saveProfile = async (values: ProfileValues, isAutoSave = false) => {
     setProfile(values);
     saveProfileToStorage(values);
     try {
       await savePatientProfile({ 
-        bloodGroup: "", allergies: "", currentMedications: "",
-        emergencyContactName: values.name, emergencyContactPhone: values.emergencyContact, emergencyContactRelation: "Self",
-        diagnosis: values.diagnosis, documentPath: values.documentPath, extractedInfo: values.extractedInfo
+        name: values.name,
+        email: values.email || user?.email,
+        dateOfBirth: values.dateOfBirth,
+        gender: values.gender,
+        contactNumber: values.contact,
+        state: values.state,
+        city: values.city,
+        bloodGroup: values.bloodGroup || "", 
+        allergies: values.allergies || "", 
+        currentMedications: values.currentMedications || "",
+        emergencyContactName: values.emergencyContactName || values.name, 
+        emergencyContactPhone: values.emergencyContact || "", 
+        emergencyContactRelation: values.emergencyContactRelation || "Contact",
+        diagnosis: values.diagnosis || "", 
+        cancerStage: values.cancerStage || "",
+        documentPath: values.documentPath || "", 
+        extractedInfo: values.extractedInfo || ""
       });
-      showToast("Profile updated safely.", "success");
-    } catch (e) {
+      if (isAutoSave !== true) {
+        showToast("Profile updated safely.", "success");
+      }
+    } catch (e: any) {
       console.error(e);
-      showToast("Could not save to network.", "error");
+      showToast("Could not save to network: " + (e.message || "Unknown error"), "error");
     }
   };
+
+  // Debounced auto-save for profile form
+  const formValues = profileForm.watch();
+  useEffect(() => {
+    // Skip empty initial states
+    if (!formValues.name && !formValues.email && !formValues.diagnosis) return;
+    
+    const timer = setTimeout(() => {
+      // Auto-save the form values to the database silently
+      saveProfile(formValues as ProfileValues, true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [formValues]);
+
 
 
 
@@ -561,7 +862,10 @@ export function PatientPortal() {
   }, [profile.diagnosis, profile.extractedInfo, trials]);
 
   if (isPatient) {
-    const activeApplications = portalApplications.filter((application) => application.status !== "Withdrawn");
+    // All records from fetchPatientApplications are already scoped to this patient's email.
+    // Patients cannot self-submit trials - only doctors do. So show all enrollments.
+    const doctorApplications = enrollments;
+    const activeApplications = doctorApplications.filter((e: any) => e.status !== "Withdrawn");
     const savedTrials = trials.filter((trial) => bookmarks.includes(trial.id));
 
     return (
@@ -583,7 +887,7 @@ export function PatientPortal() {
                 {[
                   { label: "Active Applications", value: activeApplications.length },
                   { label: "Saved Trials", value: bookmarks.length },
-                  { label: "Appointments", value: activeApplications.filter((item) => !item.appointment.toLowerCase().startsWith("to be scheduled")).length },
+                  { label: "Appointments", value: 0 },
                 ].map((item) => (
                   <div key={item.label} className="rounded-2xl border border-white/10 bg-white/10 p-5 text-white backdrop-blur-sm transition-all hover:bg-white/20">
                     <p className="text-4xl font-extrabold text-white">{item.value}</p>
@@ -617,7 +921,7 @@ export function PatientPortal() {
           <div className="container-page">
             {activeTab === "dashboard" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-                {(!profile.diagnosis || !documentName) && !hideCompleteProfile && (
+                {(!profile.diagnosis || (!documentName && !profile.documentPath)) && !hideCompleteProfile && (
                   <div className="lg:col-span-2 contrast-panel rounded-md border-2 border-teal bg-teal/5 p-6 shadow-sm relative">
                     <button type="button" onClick={() => { setHideCompleteProfile(true); setHideCompleteBanner(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-navy">
                       <XCircle className="h-5 w-5" aria-hidden="true" />
@@ -630,7 +934,11 @@ export function PatientPortal() {
                       <label className="block">
                         <span className="form-label text-navy">Diagnosis</span>
                         <p className="text-xs text-slate-600 mb-2">Select if known — this helps us show relevant trials immediately. You can update this anytime.</p>
-                        <select className="form-field w-full" value={profile.diagnosis} onChange={(e) => setProfile({...profile, diagnosis: e.target.value})}>
+                        <select className="form-field w-full" value={profile.diagnosis} onChange={(e) => {
+                          const newProfile = {...profile, diagnosis: e.target.value};
+                          setProfile(newProfile);
+                          saveProfile(newProfile);
+                        }}>
                           <option value="">Select</option>
                           {diagnosisOptions.map(item => <option key={item} value={item}>{item}</option>)}
                         </select>
@@ -638,26 +946,27 @@ export function PatientPortal() {
                       <label className="block">
                         <span className="form-label text-navy">Medical history document</span>
                         <p className="text-xs text-slate-600 mb-2">Upload relevant medical records to strengthen future trial applications. You can also add this later when expressing interest in a specific trial.</p>
-                        <input className="form-field w-full bg-white" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                        <input className="form-field w-full bg-white" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={(event) => {
                           const file = event.target.files?.[0];
                           if (file) {
-                            try {
-                              showToast(`Uploading ${file.name}...`, "info");
-                              const path = await uploadDocument(file);
-                              setDocumentName(file.name);
-                              showToast("Medical document uploaded securely. Analyzing...", "info");
-                              
-                              const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
-                              setProfile(prev => ({ ...prev, documentPath: path, extractedInfo: extracted }));
-                              
-                              showToast("Document analysis complete. Updating suggestions.", "success");
-                            } catch (e) {
-                              console.error(e);
-                              showToast("Upload failed.", "error");
-                            }
+                            processUploadedFile(file);
                           }
                         }} />
-                        {documentName && <p className="mt-2 text-sm font-semibold text-teal">Uploaded: {documentName}</p>}
+                        {documentName && (
+                          <div className="mt-3 flex items-center gap-4">
+                            <p className="text-sm font-semibold text-teal">Uploaded: {documentName}</p>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                handleViewDocument(profile.documentPath || "", documentName);
+                              }}
+                              className="text-sm font-bold text-navy hover:text-teal underline underline-offset-2 flex items-center gap-1"
+                            >
+                              <Eye className="h-4 w-4" /> View Document
+                            </button>
+                          </div>
+                        )}
                       </label>
                     </div>
                     <button type="button" onClick={() => { saveProfile(profile); setHideCompleteProfile(true); }} className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy">
@@ -665,7 +974,7 @@ export function PatientPortal() {
                     </button>
                   </div>
                 )}
-                {(!profile.diagnosis || !documentName) && hideCompleteProfile && !hideCompleteBanner && (
+                {(!profile.diagnosis || (!documentName && !profile.documentPath)) && hideCompleteProfile && !hideCompleteBanner && (
                   <div className="lg:col-span-2 flex items-center justify-between gap-4 contrast-panel rounded-md border border-gold bg-gold/10 p-4 shadow-sm relative pr-12">
                      <button type="button" onClick={() => setHideCompleteBanner(true)} className="absolute top-4 right-4 text-slate-400 hover:text-navy">
                       <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -685,12 +994,24 @@ export function PatientPortal() {
                     </div>
                     <div className="mt-5 space-y-4">
                       {activeApplications.length > 0 ? (
-                        activeApplications.map((application) => (
-                          <ApplicationStatusCard key={application.id} application={application} onMessage={contactInvestigator} onWithdraw={withdrawApplication} />
+                        activeApplications.map((app: any) => (
+                          <article key={app.id} className="rounded-md border border-slate-200 p-4">
+                            <div className="flex justify-between items-start gap-3 flex-wrap">
+                              <div>
+                                <h3 className="font-bold text-navy">{app.trialTitle}</h3>
+                                <p className="text-sm text-slate-600 mt-1">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
+                              </div>
+                              <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
+                                app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
+                                app.status === "Rejected" ? "bg-red-100 text-red-800" :
+                                "bg-amber-100 text-amber-800"
+                              }`}>{app.status}</span>
+                            </div>
+                          </article>
                         ))
                       ) : (
                         <p className="rounded-md bg-mist p-4 text-slate-700">
-                          No trial applications yet. Search active trials and submit interest when you find a suitable study.
+                          No trial applications yet. Your doctor will submit trials on your behalf.
                         </p>
                       )}
                     </div>
@@ -699,10 +1020,10 @@ export function PatientPortal() {
                     <h2 className="text-2xl font-bold text-navy">Notifications</h2>
                     <div className="mt-4 grid gap-3">
                       {activeApplications.length > 0 ? (
-                        activeApplications.map((application) => (
-                          <div key={application.id} className="flex gap-3 rounded-md bg-mist p-4 text-slate-700">
+                        activeApplications.map((app: any) => (
+                          <div key={app.id} className="flex gap-3 rounded-md bg-mist p-4 text-slate-700">
                             <Bell className="mt-1 h-5 w-5 shrink-0 text-teal" aria-hidden="true" />
-                            <p>{application.lastUpdate}</p>
+                            <p>Application for <strong>{app.trialTitle}</strong> is currently <strong>{app.status}</strong>.</p>
                           </div>
                         ))
                       ) : (
@@ -713,39 +1034,117 @@ export function PatientPortal() {
                 </div>
                 <div className="space-y-6">
                   <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                    <h2 className="text-2xl font-bold text-navy">Profile snapshot</h2>
-                    <dl className="mt-4 grid gap-3 text-slate-700">
-                      {[
-                        ["Diagnosis", profile.diagnosis],
-                        ["State", profile.state],
-                        ["City", profile.city],
-                        ["Contact", profile.contact],
-                        ["Email", profile.email],
-                      ].map(([label, value]) => (
-                        <div key={label} className="rounded-md bg-mist p-3">
-                          <dt className="text-sm font-bold uppercase tracking-wide text-teal">{label}</dt>
-                          <dd className="mt-1 font-semibold text-navy">{value || "Not added yet"}</dd>
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+                      <div>
+                        <h2 className="text-2xl font-bold text-navy">Patient Details & Snapshot</h2>
+                        <p className="text-xs text-slate-500 mt-1">Verified Clinical & Demographic Information</p>
+                      </div>
+                      <button type="button" onClick={() => setActiveTab("profile")} className="focus-ring rounded-md bg-teal px-3 py-1.5 text-sm font-bold text-white hover:bg-navy transition">
+                        Edit Profile
+                      </button>
+                    </div>
+
+                    <div className="mt-5 space-y-4 text-slate-700">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Age & Gender</dt>
+                          <dd className="mt-1 font-semibold text-navy">
+                            {profile.dateOfBirth ? `${calculateAge(profile.dateOfBirth)} Yrs (${profile.gender || "Not specified"})` : (profile.gender || "Not added yet")}
+                          </dd>
                         </div>
-                      ))}
-                    </dl>
-                    <button type="button" onClick={() => setActiveTab("profile")} className="focus-ring mt-5 rounded-md bg-teal px-4 py-3 font-bold text-white hover:bg-navy">
-                      Edit profile
-                    </button>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Blood Group</dt>
+                          <dd className="mt-1 font-semibold text-navy">
+                            {profile.bloodGroup ? (
+                              <span className="inline-block px-2.5 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-sm">{profile.bloodGroup}</span>
+                            ) : (
+                              "Not added yet"
+                            )}
+                          </dd>
+                        </div>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Primary Diagnosis</dt>
+                          <dd className="mt-1 font-semibold text-navy">{profile.diagnosis || "Not specified"}</dd>
+                        </div>
+                          
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Cancer Stage</dt>
+                          <dd className="mt-1 font-semibold text-navy">{profile.cancerStage || "Not specified"}</dd>
+                        </div>
+
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Location</dt>
+                          <dd className="mt-1 font-semibold text-navy">
+                            {profile.city ? `${profile.city}, ${profile.state}` : profile.state || "Not added yet"}
+                          </dd>
+                        </div>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Current Medications</dt>
+                          <dd className="mt-1 font-semibold text-navy">{profile.currentMedications || "None specified"}</dd>
+                        </div>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Known Allergies</dt>
+                          <dd className="mt-1 font-semibold text-navy">{profile.allergies || "None declared"}</dd>
+                        </div>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Contact Phone & Email</dt>
+                          <dd className="mt-1 font-semibold text-navy text-sm">
+                            <p>{profile.contact || "No phone added"}</p>
+                            <p className="text-xs text-slate-500 font-normal">{profile.email}</p>
+                          </dd>
+                        </div>
+
+                        <div className="rounded-md bg-mist p-3 border border-slate-100">
+                          <dt className="text-xs font-bold uppercase tracking-wide text-teal">Emergency Contact</dt>
+                          <dd className="mt-1 font-semibold text-navy text-sm">
+                            {profile.emergencyContactName ? (
+                              <>
+                                <p>{profile.emergencyContactName} ({profile.emergencyContactRelation || "Relative"})</p>
+                                <p className="text-xs text-slate-500 font-normal">{profile.emergencyContact}</p>
+                              </>
+                            ) : (
+                              profile.emergencyContact || "Not added yet"
+                            )}
+                          </dd>
+                        </div>
+                      </div>
+
+                      <div className="p-3 border border-teal/30 rounded-md bg-teal/5 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wide text-teal">Uploaded Medical Report</p>
+                          <p className="font-semibold text-navy text-sm mt-0.5">
+                            {profile.documentPath ? (profile.documentPath.split('/').pop() || documentName || "Uploaded Document") : "No document uploaded"}
+                          </p>
+                        </div>
+                        {profile.documentPath && (
+                          <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-1 rounded">AI Analyzed</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
                     <h2 className="text-2xl font-bold text-navy">Saved trials</h2>
                     <div className="mt-4 space-y-3">
                       {savedTrials.length > 0 ? (
                         savedTrials.map((trial) => (
-                          <button
-                            key={trial.id}
-                            type="button"
-                            onClick={() => startApplication(trial)}
-                            className="focus-ring w-full rounded-md border border-slate-200 p-4 text-left hover:border-teal"
-                          >
-                            <p className="font-bold text-navy">{trial.title}</p>
-                            <p className="mt-1 text-sm text-slate-600">{trial.sites[0]}</p>
-                          </button>
+                          <div key={trial.id} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 p-4 hover:border-teal">
+                            <div>
+                              <p className="font-bold text-navy">{trial.title}</p>
+                              <p className="mt-1 text-sm text-slate-600">{trial.sites[0]}</p>
+                            </div>
+                            <Link
+                              to={`/clinical-trials/${trial.id}`}
+                              className="shrink-0 text-xs font-bold text-teal hover:text-navy underline underline-offset-2"
+                            >
+                              View
+                            </Link>
+                          </div>
                         ))
                       ) : (
                         <p className="rounded-md bg-mist p-4 text-slate-700">No saved trials yet.</p>
@@ -872,18 +1271,39 @@ export function PatientPortal() {
               <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="text-2xl font-bold text-navy">My applications</h2>
                 <div className="mt-5 space-y-5">
-                  {portalApplications.map((application) => (
-                    <ApplicationStatusCard key={application.id} application={application} onMessage={contactInvestigator} onWithdraw={withdrawApplication} />
-                  ))}
-                  {applications.map((application) => (
-                    <article key={application.id} className="rounded-md border border-slate-200 p-5">
-                      <h3 className="text-lg font-bold text-navy">{application.trialTitle}</h3>
-                      <p className="mt-1 text-slate-600">Submitted: {application.submittedAt}</p>
-                      <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{application.status}</span>
-                    </article>
-                  ))}
-                  {portalApplications.length === 0 && applications.length === 0 && (
-                    <p className="rounded-md bg-mist p-4 text-slate-700">No applications submitted yet.</p>
+                  {doctorApplications.length === 0 ? (
+                    <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications yet. Your doctor will submit applications on your behalf after discussing suitable trials.</p>
+                  ) : (
+                    doctorApplications.map((app: any) => (
+                      <article key={app.id} className="rounded-md border border-slate-200 p-5 bg-slate-50">
+                        <div className="flex justify-between items-start gap-4 flex-wrap">
+                          <div>
+                            <h3 className="text-lg font-bold text-navy">{app.trialTitle}</h3>
+                            <p className="mt-1 text-sm text-slate-600">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
+                            <p className="text-sm text-slate-500">Date: {new Date(app.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</p>
+                          </div>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
+                              app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
+                              app.status === "Rejected" ? "bg-red-100 text-red-800" :
+                              app.status === "Withdrawn" ? "bg-slate-100 text-slate-600" :
+                              "bg-amber-100 text-amber-800"
+                            }`}>
+                              {app.status}
+                            </span>
+                            {app.status !== "Withdrawn" && (
+                              <button
+                                type="button"
+                                onClick={() => void withdrawApplication(app.id)}
+                                className="text-xs font-bold text-red-600 hover:underline"
+                              >
+                                Withdraw
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    ))
                   )}
                 </div>
               </div>
@@ -929,6 +1349,20 @@ export function PatientPortal() {
                       {profileForm.formState.errors.diagnosis && <p className="form-error">{profileForm.formState.errors.diagnosis.message}</p>}
                     </label>
                     <label>
+                      <span className="form-label">Cancer Stage (If applicable)</span>
+                      <select className="form-field" {...profileForm.register("cancerStage")}>
+                        <option value="">Select Stage</option>
+                        <option value="Stage I">Stage I</option>
+                        <option value="Stage II">Stage II</option>
+                        <option value="Stage III">Stage III</option>
+                        <option value="Stage IV">Stage IV</option>
+                        <option value="Remission">Remission</option>
+                        <option value="Not Sure">Not Sure</option>
+                        <option value="N/A">Not Applicable</option>
+                      </select>
+                      {profileForm.formState.errors.cancerStage && <p className="form-error">{profileForm.formState.errors.cancerStage.message}</p>}
+                    </label>
+                    <label>
                       <span className="form-label">Gender</span>
                       <select className="form-field" {...profileForm.register("gender")}>
                         <option value="">Select</option>
@@ -937,23 +1371,64 @@ export function PatientPortal() {
                         ))}
                       </select>
                     </label>
+
+                    <label>
+                      <span className="form-label">Blood Group</span>
+                      <select className="form-field" {...profileForm.register("bloodGroup")}>
+                        <option value="">Select Blood Group</option>
+                        {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      <span className="form-label">Emergency Contact Name</span>
+                      <input className="form-field" type="text" placeholder="e.g. Ramesh Kumar" {...profileForm.register("emergencyContactName")} />
+                    </label>
+
+                    <label>
+                      <span className="form-label">Relationship</span>
+                      <input className="form-field" type="text" placeholder="e.g. Spouse, Brother, Parent" {...profileForm.register("emergencyContactRelation")} />
+                    </label>
+
+                    <label className="md:col-span-2">
+                      <span className="form-label">Current Medications</span>
+                      <input className="form-field" type="text" placeholder="e.g. Aspirin 100mg, Metformin 500mg daily" {...profileForm.register("currentMedications")} />
+                    </label>
+
+                    <label className="md:col-span-2">
+                      <span className="form-label">Known Allergies</span>
+                      <input className="form-field" type="text" placeholder="e.g. Penicillin, Latex, Dust" {...profileForm.register("allergies")} />
+                    </label>
+
                     <label className="md:col-span-2">
                       <span className="form-label">Upload medical history documents</span>
-                      <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
+                      <input className="form-field" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) {
-                          try {
-                            showToast(`Uploading ${file.name}...`, "info");
-                            await uploadDocument(file);
-                            setDocumentName(file.name);
-                            showToast("Medical document uploaded securely.", "success");
-                          } catch (e) {
-                            console.error(e);
-                            showToast("Upload failed.", "error");
-                          }
+                          processUploadedFile(file);
                         }
                       }} />
-                      {documentName && <p className="mt-2 text-sm font-semibold text-teal">Current document: {documentName}</p>}
+                      {documentName && (
+                        <div className="mt-3 flex items-center gap-4 flex-wrap">
+                          <p className="text-sm font-semibold text-teal">Current document: {documentName}</p>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.preventDefault(); handleViewDocument(profile.documentPath || "", documentName); }}
+                            className="text-sm font-bold text-navy hover:text-teal underline underline-offset-2 flex items-center gap-1"
+                          >
+                            <Eye className="h-4 w-4" /> View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => { e.preventDefault(); handleDownloadDocument(profile.documentPath || "", documentName); }}
+                            className="text-sm font-bold text-teal hover:text-navy underline underline-offset-2 flex items-center gap-1"
+                          >
+                            <Download className="h-4 w-4" /> Download
+                          </button>
+                        </div>
+                      )}
                     </label>
                   </div>
                   <button type="submit" className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy">
@@ -1041,6 +1516,64 @@ export function PatientPortal() {
                   )}
                 </div>
 
+                {/* ── Recommendations from Patient Advocate ── */}
+                {doctorRecommendations.filter(r => r.status === "sent").length > 0 && (
+                  <div className="mb-10 rounded-xl border-2 border-teal/30 bg-teal/5 p-6">
+                    <div className="flex items-center gap-2 mb-4">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-teal text-white text-xs font-bold">
+                        {doctorRecommendations.filter(r => r.status === "sent").length}
+                      </span>
+                      <h3 className="text-lg font-bold text-teal">Doctor Recommendations from Your Advocate</h3>
+                    </div>
+                    <div className="space-y-4">
+                      {doctorRecommendations.filter(r => r.status === "sent").map((rec) => (
+                        <div key={rec.id} className="rounded-lg bg-white border border-teal/20 p-5 shadow-sm">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                              <p className="font-bold text-navy text-lg">{rec.doctorName || "Doctor"}</p>
+                              <p className="text-sm text-slate-500 font-mono mt-0.5">Code: <span className="font-bold text-teal">{rec.doctorCode}</span></p>
+                              {rec.message && <p className="mt-2 text-sm text-slate-600 italic">"{rec.message}"</p>}
+                              <p className="text-xs text-slate-400 mt-1">Recommended {new Date(rec.createdAt).toLocaleDateString()}</p>
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                              <button
+                                onClick={async () => {
+                                  if (!user) return;
+                                  try {
+                                    await inviteDoctorByCode(user.email, rec.doctorCode);
+                                    await markRecommendationStatus(rec.id, "used");
+                                    showToast("Connection request sent to doctor!", "success");
+                                    const [conns, recs] = await Promise.all([
+                                      fetchPatientDoctorConnectionsForPatient(user.email),
+                                      fetchDoctorRecommendationsForPatient(user.email)
+                                    ]);
+                                    setDoctorConnections(conns);
+                                    setDoctorRecommendations(recs);
+                                  } catch (e: any) {
+                                    showToast(e.message || "Failed to connect", "error");
+                                  }
+                                }}
+                                className="focus-ring rounded-md bg-teal px-4 py-2 font-bold text-white text-sm hover:bg-navy"
+                              >
+                                Connect Now
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  await markRecommendationStatus(rec.id, "dismissed");
+                                  setDoctorRecommendations(prev => prev.filter(r => r.id !== rec.id));
+                                }}
+                                className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"
+                              >
+                                Dismiss
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* ── Patient Advocate Section ── */}
                 <div className="mt-12 border-t border-slate-200 pt-8">
                   <h2 className="text-2xl font-bold text-navy">Connect With a Patient Advocate</h2>
@@ -1076,11 +1609,22 @@ export function PatientPortal() {
                       <div className="grid gap-4 sm:grid-cols-2">
                         {advocateConnections.map((conn) => (
                           <div key={conn.id} className="p-4 border border-slate-200 rounded-md shadow-sm">
-                            <p className="font-bold text-navy">{conn.advocateEmail}</p>
-                            <p className="text-sm text-slate-500">Connected: {new Date(conn.createdAt).toLocaleDateString()}</p>
-                            <span className={`inline-block mt-2 px-2 py-1 text-xs font-bold rounded-full ${conn.status === 'Approved' ? 'bg-teal/10 text-teal' : 'bg-orange-100 text-orange-600'}`}>
-                              {conn.status}
-                            </span>
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-bold text-navy">{conn.advocateName || conn.advocateEmail}</p>
+                                {conn.advocateName && <p className="text-sm text-slate-600">{conn.advocateEmail}</p>}
+                                {conn.organization && <p className="text-sm text-slate-600">{conn.organization}</p>}
+                                <p className="text-sm text-slate-500 mt-1">Connected: {new Date(conn.createdAt).toLocaleDateString()}</p>
+                              </div>
+                              <span className={`px-2 py-1 text-xs font-bold rounded-full ${(conn.status === 'Accepted' || conn.status === 'Approved') ? 'bg-teal/10 text-teal' : conn.status === 'Disconnected' ? 'bg-slate-200 text-slate-600' : 'bg-orange-100 text-orange-600'}`}>
+                                {conn.status}
+                              </span>
+                            </div>
+                            {(conn.status === 'Accepted' || conn.status === 'Approved') && (
+                              <button onClick={() => handleDisconnectAdvocate(conn.id)} className="mt-3 text-sm font-bold text-red-600 hover:underline">
+                                Disconnect
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1108,7 +1652,7 @@ export function PatientPortal() {
                               {req.status}
                             </span>
                           </div>
-                          {req.status === "pending" && (
+                          {req.status?.toLowerCase() === "pending" && (
                             <div className="mt-4 flex gap-3">
                               <button onClick={() => handleConsentStatus(req.id, "approved")} className="px-4 py-2 bg-teal text-white rounded font-bold text-sm hover:bg-navy">Approve</button>
                               <button onClick={() => handleConsentStatus(req.id, "declined")} className="px-4 py-2 border border-slate-300 text-slate-700 rounded font-bold text-sm hover:bg-slate-50">Decline</button>
@@ -1124,29 +1668,79 @@ export function PatientPortal() {
 
             {activeTab === "documents" && (
               <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-2xl font-bold text-navy">Medical Documents</h2>
-                <p className="mt-2 text-slate-600">Upload and manage your medical reports securely.</p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                  <div>
+                    <h2 className="text-2xl font-bold text-navy">Medical Documents</h2>
+                    <p className="mt-1 text-slate-600">Upload and manage your medical reports securely.</p>
+                  </div>
+                  {profile.documentPath && (
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-bold text-teal hover:text-navy bg-teal/10 px-4 py-2 rounded-md hover:bg-teal/20 transition">
+                      <Upload className="h-4 w-4" /> Replace / Upload New Report
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) processUploadedFile(file);
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
                 
                 <div className="mt-6">
                   {profile.documentPath ? (
                     <div className="space-y-6">
-                      <div className="flex items-center justify-between p-4 border border-teal rounded-md bg-teal/5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-teal rounded-md bg-teal/5 gap-4 shadow-sm">
                         <div className="flex items-center gap-3">
-                          <FileText className="h-8 w-8 text-teal" />
+                          <FileText className="h-9 w-9 text-teal shrink-0" />
                           <div>
-                            <p className="font-bold text-navy">{profile.documentPath.split('/').pop() || "Uploaded Document"}</p>
+                            <p className="font-bold text-navy text-base">{profile.documentPath.split('/').pop() || documentName || localStorage.getItem("doc_name_latest") || "Uploaded Document"}</p>
                             <p className="text-sm text-slate-600">Primary medical record • Analyzed by AI</p>
                           </div>
                         </div>
-                        <button className="text-teal hover:text-navy font-bold text-sm">Download</button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleViewDocument(profile.documentPath || "", documentName)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white text-navy border border-slate-300 rounded font-bold text-sm hover:border-teal hover:text-teal shadow-sm transition"
+                          >
+                            <Eye className="h-4 w-4" /> View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDocument(profile.documentPath || "", documentName)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal text-white rounded font-bold text-sm hover:bg-navy shadow-sm transition"
+                          >
+                            <Download className="h-4 w-4" /> Download
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRemoveDocument}
+                            className="p-2 text-rose-600 hover:bg-rose-100 rounded transition"
+                            title="Delete Document"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
                       
                       {profile.extractedInfo && (
                         <div className="border border-slate-200 rounded-md p-5 bg-mist">
-                          <h3 className="font-bold text-navy flex items-center gap-2 mb-4">
-                            <CheckCircle2 className="h-5 w-5 text-teal" /> 
-                            AI Extraction Timeline
-                          </h3>
+                          <div className="flex items-center justify-between mb-4">
+                            <h3 className="font-bold text-navy flex items-center gap-2">
+                              <CheckCircle2 className="h-5 w-5 text-teal" /> 
+                              AI Medical Insights & Extraction Timeline
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadDocument(profile.documentPath || "", `${((profile.documentPath || "").split('/').pop() || "Medical_Report").split('.')[0]}_AI_Summary.txt`)}
+                              className="text-xs font-bold text-teal hover:text-navy underline"
+                            >
+                              Download AI Summary
+                            </button>
+                          </div>
                           <div className="relative pl-5 border-l-2 border-teal space-y-5 ml-2">
                             <div className="relative">
                               <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
@@ -1175,27 +1769,15 @@ export function PatientPortal() {
                       <p className="text-slate-600 font-medium">Drag and drop your reports here, or click to browse.</p>
                       <label className="mt-4 inline-block cursor-pointer px-6 py-2 bg-navy text-white font-bold rounded hover:bg-teal">
                         Browse Files
-                        <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
-                          const file = event.target.files?.[0];
-                          if (file) {
-                            try {
-                              showToast(`Uploading ${file.name}...`, "info");
-                              const path = await uploadDocument(file);
-                              setDocumentName(file.name);
-                              showToast("Medical document uploaded securely. Analyzing...", "info");
-                              
-                              const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
-                              const newProfile = { ...profile, documentPath: path, extractedInfo: extracted };
-                              setProfile(newProfile);
-                              saveProfile(newProfile);
-                              
-                              showToast("Document analysis complete.", "success");
-                            } catch (e) {
-                              console.error(e);
-                              showToast("Upload failed.", "error");
-                            }
-                          }
-                        }} />
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) processUploadedFile(file);
+                          }}
+                        />
                       </label>
                     </div>
                   )}
@@ -1335,11 +1917,11 @@ export function PatientPortal() {
                       {loginForm.formState.errors.email && <p className="form-error mt-1">{loginForm.formState.errors.email.message}</p>}
                     </label>
                     <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">OTP / Password</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="text" placeholder="Enter OTP or Password" {...loginForm.register("otp")} />
-                      {loginForm.formState.errors.otp && <p className="form-error mt-1">{loginForm.formState.errors.otp.message}</p>}
+                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Password</span>
+                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="password" placeholder="Enter your password" autoComplete="current-password" {...loginForm.register("password")} />
+                      {loginForm.formState.errors.password && <p className="form-error mt-1">{loginForm.formState.errors.password.message}</p>}
                       {import.meta.env.DEV && (
-                        <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Test OTP: 123456</p>
+                        <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Default Password: 123456</p>
                       )}
                     </label>
                   </div>

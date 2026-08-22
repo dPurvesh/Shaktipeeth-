@@ -11,13 +11,15 @@ import { TrialOpportunities } from "../components/doctor/TrialOpportunities";
 import { ActiveTreatments } from "../components/doctor/ActiveTreatments";
 import { PatientConnections } from "../components/doctor/PatientConnections";
 import { Notifications } from "../components/doctor/Notifications";
+import { DoctorApplications } from "../components/doctor/DoctorApplications";
 
-type TabId = "overview" | "patients" | "opportunities" | "treatments" | "connections" | "notifications" | "settings";
+type TabId = "overview" | "patients" | "opportunities" | "applications" | "treatments" | "connections" | "notifications" | "settings";
 
 const sidebarLinks: { id: TabId; label: string; icon: any }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "patients", label: "My Patients", icon: Users },
   { id: "opportunities", label: "Trial Opportunities", icon: FlaskConical },
+  { id: "applications", label: "My Applications", icon: FileText },
   { id: "treatments", label: "Active Treatments", icon: Activity },
   { id: "connections", label: "Patient Connections", icon: LinkIcon },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -163,6 +165,7 @@ export function DoctorDashboard() {
           {activeTab === "overview" && <DashboardOverview />}
           {activeTab === "patients" && <MyPatients />}
           {activeTab === "opportunities" && <TrialOpportunities />}
+          {activeTab === "applications" && <DoctorApplications />}
           {activeTab === "treatments" && <ActiveTreatments />}
           {activeTab === "connections" && <PatientConnections />}
           {activeTab === "notifications" && <Notifications />}

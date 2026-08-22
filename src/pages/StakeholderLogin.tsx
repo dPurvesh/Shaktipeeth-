@@ -10,7 +10,7 @@ import type { Role } from "../types";
 
 const stakeholderLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
-  otp: z.string().length(6, "OTP must be exactly 6 digits."),
+  password: z.string().min(6, "Password must be at least 6 characters."),
   role: z.enum(["Investigator", "Patient Advocate", "Pharma Company", "CRO"]),
 });
 
@@ -39,7 +39,7 @@ export function StakeholderLogin() {
 
   const onLogin = async (values: StakeholderLoginValues) => {
     setLoginLoading(true);
-    await login(values.email, values.otp, values.role as Role);
+    await login(values.email, values.password, values.role as Role);
     setLoginLoading(false);
   };
 
@@ -80,11 +80,11 @@ export function StakeholderLogin() {
               {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
             </label>
             <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">OTP Code</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-center text-xl tracking-widest font-mono" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="------" {...loginForm.register("otp")} />
-              {loginForm.formState.errors.otp && <p className="form-error">{loginForm.formState.errors.otp.message}</p>}
+              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Password</span>
+              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" type="password" autoComplete="current-password" placeholder="Enter password" {...loginForm.register("password")} />
+              {loginForm.formState.errors.password && <p className="form-error">{loginForm.formState.errors.password.message}</p>}
               {import.meta.env.DEV && (
-                <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Test OTP: 123456</p>
+                <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Default Password: 123456</p>
               )}
             </label>
           </div>

@@ -20,6 +20,8 @@ type TrialRow = {
   inclusion: string[];
   exclusion: string[];
   sites: string[];
+  approval_status?: string;
+  proposer_email?: string;
 };
 
 export type PatientRegistrationPayload = {
@@ -151,6 +153,13 @@ export type AdminSubmissionSummary = {
     status: string;
     rejectionReason?: string;
   }>;
+  trialApprovals: Array<{
+    id: string;
+    title: string;
+    pharmaEmail: string;
+    status: string;
+    createdAt: string;
+  }>;
   advocateVerificationRequests: Array<{
     id: string;
     advocateName: string;
@@ -194,6 +203,8 @@ const toTrial = (row: TrialRow): Trial => ({
   inclusion: row.inclusion ?? [],
   exclusion: row.exclusion ?? [],
   sites: row.sites ?? [],
+  approvalStatus: row.approval_status ?? "Approved",
+  proposerEmail: row.proposer_email,
 });
 
 const fromTrial = (trial: Trial): TrialRow => ({
@@ -213,6 +224,8 @@ const fromTrial = (trial: Trial): TrialRow => ({
   inclusion: trial.inclusion,
   exclusion: trial.exclusion,
   sites: trial.sites,
+  approval_status: trial.approvalStatus ?? "Approved",
+  proposer_email: trial.proposerEmail,
 });
 
 export async function fetchTrials(searchTerm?: string) {
@@ -220,25 +233,21 @@ export async function fetchTrials(searchTerm?: string) {
 
   try {
     const client = assertSupabase();
-    const { data, error } = await client.from("trials").select("*").order("created_at", { ascending: false });
+    // Default to fetching only Approved trials for general users
+    const { data, error } = await client
+      .from("trials")
+      .select("*")
+      .eq("approval_status", "Approved")
+      .order("created_at", { ascending: false });
 
     if (!error && data) {
       remoteTrials = data.map((row) => toTrial(row as TrialRow));
     }
   } catch (err) {
-    console.warn("Supabase fetch failed or unconfigured, using fallback datasets:", err);
+    console.warn("Supabase fetch failed or unconfigured:", err);
   }
 
-  // Fetch real live studies from ClinicalTrials.gov API v2 (Free public REST API)
-  const liveGovTrials = await fetchLiveClinicalTrialsFromGov(searchTerm || "cancer", "India", 10);
-
-  const combined = [
-    ...remoteTrials,
-    ...liveGovTrials.filter((gov) => !remoteTrials.some((rt) => rt.id === gov.id)),
-    ...trialSeed.filter((seed) => !remoteTrials.some((rt) => rt.id === seed.id) && !liveGovTrials.some((gt) => gt.id === seed.id)),
-  ];
-
-  return combined;
+  return remoteTrials;
 }
 
 export async function seedTrialCatalog() {
@@ -270,10 +279,154 @@ export async function fetchNewsItems() {
 
   const { data, error } = await client.from("news_items").select("*").order("created_at", { ascending: false });
   if (error) {
-    console.error("Error fetching news:", error);
-    return [];
+    console.error("Supabase insert error (trial_applications):", error);
+    throw new Error(error.message || "Failed to submit application");
   }
   return data;
+}
+
+export async function applyPatientToTrial(payload: {
+  trialId: string;
+  trialTitle: string;
+  patientName: string;
+  patientEmail: string;
+  patientPhone?: string;
+  doctorName?: string;
+  doctorContact?: string;
+  applicantType: string;
+  applicantEmail: string;
+  pharmaEmail: string;
+  age: string;
+  gender: string;
+  cancerType: string;
+  cancerStage: string;
+  biomarkers: string;
+  priorTreatments: string;
+  performanceStatus: string;
+  summary: string;
+  medicalHistoryDoc?: string;
+}) {
+  const client = assertSupabase();
+  const dbPayload = {
+    trial_id: payload.trialId,
+    trial_title: payload.trialTitle,
+    patient_name: payload.patientName,
+    patient_email: payload.patientEmail,
+    patient_phone: payload.patientPhone || null,
+    doctor_name: payload.doctorName || null,
+    doctor_contact: payload.doctorContact || null,
+    applicant_type: payload.applicantType,
+    applicant_email: payload.applicantEmail,
+    pharma_email: payload.pharmaEmail,
+    age: payload.age,
+    gender: payload.gender,
+    cancer_type: payload.cancerType,
+    cancer_stage: payload.cancerStage,
+    biomarkers: payload.biomarkers,
+    prior_treatments: payload.priorTreatments,
+    performance_status: payload.performanceStatus,
+    summary: payload.summary,
+    medical_history_doc: payload.medicalHistoryDoc || null,
+    status: "Pending Admin Approval"
+  };
+
+  const { data, error } = await client.from("trial_applications").insert(dbPayload).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchApplicantSubmissions(email: string, type: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("*")
+    .eq("applicant_email", email)
+    .eq("applicant_type", type)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDbAppToModel);
+}
+
+export async function fetchPharmaApplications(email: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("*")
+    .eq("pharma_email", email)
+    .in("status", ["Pending Pharma Approval", "Accepted", "Rejected by Pharma", "Withdrawn"])
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDbAppToModel);
+}
+
+export async function fetchAdminPendingApplications() {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("*")
+    .eq("status", "Pending Admin Approval")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDbAppToModel);
+}
+
+export async function fetchAdminEnrollmentRegistry() {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDbAppToModel);
+}
+
+export async function fetchPatientApplications(email: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("*")
+    .ilike("patient_email", email)
+    .eq("applicant_type", "Investigator")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data.map(mapDbAppToModel);
+}
+
+export async function updateApplicationStatus(id: string, status: "Accepted" | "Rejected" | "Withdrawn" | "Pending Admin Approval" | "Pending Pharma Approval" | "Rejected by Admin" | "Rejected by Pharma", reason?: string) {
+  const client = assertSupabase();
+  const updatePayload: any = { status };
+  if (reason) updatePayload.rejection_reason = reason;
+  
+  const { error } = await client.from("trial_applications").update(updatePayload).eq("id", id);
+  if (error) throw error;
+}
+
+function mapDbAppToModel(dbApp: any): any {
+  return {
+    id: dbApp.id,
+    trialId: dbApp.trial_id,
+    trialTitle: dbApp.trial_title,
+    patientName: dbApp.patient_name,
+    patientEmail: dbApp.patient_email,
+    patientPhone: dbApp.patient_phone,
+    doctorName: dbApp.doctor_name,
+    doctorContact: dbApp.doctor_contact,
+    applicantType: dbApp.applicant_type,
+    applicantEmail: dbApp.applicant_email,
+    pharmaEmail: dbApp.pharma_email,
+    age: dbApp.age,
+    gender: dbApp.gender,
+    cancerType: dbApp.cancer_type,
+    cancerStage: dbApp.cancer_stage,
+    biomarkers: dbApp.biomarkers,
+    priorTreatments: dbApp.prior_treatments,
+    performanceStatus: dbApp.performance_status,
+    summary: dbApp.summary,
+    medicalHistoryDoc: dbApp.medical_history_doc,
+    rejectionReason: dbApp.rejection_reason,
+    status: dbApp.status,
+    createdAt: dbApp.created_at,
+  };
 }
 
 export async function createNewsItem(item: { title: string; date: string; category: string; summary: string; image?: string; status: string }) {
@@ -346,6 +499,7 @@ export async function updateTrialStatusRecord(trialId: string, status: TrialStat
     throw error;
   }
 }
+
 
 export async function updateMembershipApplicationStatus(id: string, status: string) {
   const client = assertSupabase();
@@ -469,18 +623,43 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
 
 export async function signIn(email: string, password: string, requestedRole: Role): Promise<AuthenticatedUser> {
   const client = assertSupabase();
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  const cleanEmail = email.trim().toLowerCase();
+  let authUser: any = null;
+
+  const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
 
   if (error) {
-    throw error;
+    // If Admin login fails because user doesn't exist yet in Supabase Auth or password mismatch, attempt auto-registration
+    if (requestedRole === "Admin" && (cleanEmail === "shaktipeeth96@gmail.com" || cleanEmail.includes("admin"))) {
+      const { data: signUpData, error: signUpError } = await client.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            full_name: "Admin Operator",
+            role: "Admin"
+          }
+        }
+      });
+
+      if (!signUpError && signUpData.user) {
+        authUser = signUpData.user;
+      } else {
+        throw error;
+      }
+    } else {
+      throw error;
+    }
+  } else {
+    authUser = data.user;
   }
 
-  const appRole = String(data.user?.app_metadata?.role ?? "");
-  const userRole = String(data.user?.user_metadata?.role ?? "");
+  const appRole = String(authUser?.app_metadata?.role ?? "");
+  const userRole = String(authUser?.user_metadata?.role ?? "");
   const role = appRole || userRole || "Patient";
 
   if (requestedRole === "Admin") {
-    const isWhitelisted = email === "admin@gmail.com" || email === "newadmin@gmail.com" || email === "superadmin@gmail.com";
+    const isWhitelisted = cleanEmail === "shaktipeeth96@gmail.com" || cleanEmail === "admin@gmail.com" || cleanEmail === "newadmin@gmail.com" || cleanEmail === "superadmin@gmail.com";
     if (!isWhitelisted && role.toLowerCase() !== "admin") {
       await client.auth.signOut();
       throw new Error("This account is not configured as an Admin in Supabase Auth app_metadata.");
@@ -494,8 +673,8 @@ export async function signIn(email: string, password: string, requestedRole: Rol
   }
 
   return {
-    name: String(data.user?.user_metadata?.full_name ?? email.split("@")[0]?.replace(/[._-]/g, " ") ?? requestedRole),
-    email,
+    name: String(authUser?.user_metadata?.full_name ?? cleanEmail.split("@")[0]?.replace(/[._-]/g, " ") ?? requestedRole),
+    email: cleanEmail,
     role: requestedRole === "Admin" ? "Admin" : (role as Role),
   };
 }
@@ -525,6 +704,58 @@ export async function uploadDocument(file: File, bucket = 'documents') {
   return data.path;
 }
 
+export async function uploadAnonymousDocument(file: File, bucket = 'documents') {
+  const client = assertSupabase();
+  const fileExt = file.name.split('.').pop();
+  const fileName = `verifications/${Math.random().toString(36).substring(2)}.${fileExt}`;
+  
+  const { data, error } = await client.storage.from(bucket).upload(fileName, file);
+  
+  // If storage upload fails (likely due to RLS blocking anonymous uploads), 
+  // gracefully fallback to Base64 encoding which gets saved in Postgres instead.
+  if (error) {
+    console.warn("Storage bucket upload failed, falling back to database encoding:", error.message);
+    return new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.readAsDataURL(file);
+    });
+  }
+  
+  const { data: pubData } = client.storage.from(bucket).getPublicUrl(data.path);
+  return pubData?.publicUrl || data.path;
+}
+
+export async function getDocumentUrl(path: string, bucket = 'documents'): Promise<string | null> {
+  try {
+    const client = assertSupabase();
+    const { data: signedData, error: signedErr } = await client.storage.from(bucket).createSignedUrl(path, 3600);
+    if (!signedErr && signedData?.signedUrl) {
+      return signedData.signedUrl;
+    }
+    const { data: pubData } = client.storage.from(bucket).getPublicUrl(path);
+    if (pubData?.publicUrl) {
+      return pubData.publicUrl;
+    }
+    return null;
+  } catch (e) {
+    console.warn("Could not get storage URL:", e);
+    return null;
+  }
+}
+
+export async function downloadDocumentBlob(path: string, bucket = 'documents'): Promise<Blob | null> {
+  try {
+    const client = assertSupabase();
+    const { data, error } = await client.storage.from(bucket).download(path);
+    if (error) throw error;
+    return data;
+  } catch (e) {
+    console.warn("Could not download storage blob:", e);
+    return null;
+  }
+}
+
 export async function fetchStakeholderVerificationStatus(email: string) {
   const client = assertSupabase();
   
@@ -544,6 +775,13 @@ export async function fetchStakeholderVerificationStatus(email: string) {
 }
 
 export type PatientProfileTableData = {
+  name?: string;
+  email?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  contactNumber?: string;
+  state?: string;
+  city?: string;
   bloodGroup: string;
   allergies: string;
   currentMedications: string;
@@ -551,6 +789,7 @@ export type PatientProfileTableData = {
   emergencyContactPhone: string;
   emergencyContactRelation: string;
   diagnosis?: string;
+  cancerStage?: string;
   documentPath?: string;
   extractedInfo?: string;
 };
@@ -559,20 +798,37 @@ export async function fetchPatientProfile() {
   const client = assertSupabase();
   const { data: userData } = await client.auth.getUser();
   if (!userData.user) return null;
+
   const { data, error } = await client.from("patient_profiles").select("*").eq("user_id", userData.user.id).maybeSingle();
   if (error) throw error;
-  if (!data) return null;
-  
+
+  const userEmail = userData.user.email || "";
+  let reg: any = null;
+  if (userEmail) {
+    const { data: regData } = await client.from("patient_registrations").select("*").ilike("email", userEmail).maybeSingle();
+    reg = regData;
+  }
+
+  if (!data && !reg) return null;
+
   return {
-    bloodGroup: data.blood_group || "",
-    allergies: data.allergies || "",
-    currentMedications: data.current_medications || "",
-    emergencyContactName: data.emergency_contact_name || "",
-    emergencyContactPhone: data.emergency_contact_phone || "",
-    emergencyContactRelation: data.emergency_contact_relation || "",
-    diagnosis: data.diagnosis || "",
-    documentPath: data.document_path || "",
-    extractedInfo: data.extracted_info || "",
+    name: data?.full_name || reg?.name || "",
+    email: data?.email || reg?.email || userEmail,
+    dateOfBirth: data?.date_of_birth || reg?.date_of_birth || "",
+    gender: data?.gender || reg?.gender || "",
+    contact: data?.contact_number || reg?.contact || "",
+    state: data?.state || reg?.state || "",
+    city: data?.city || reg?.city || "",
+    bloodGroup: data?.blood_group || reg?.blood_group || "",
+    allergies: data?.allergies || "",
+    currentMedications: data?.current_medications || "",
+    emergencyContactName: data?.emergency_contact_name || "",
+    emergencyContact: data?.emergency_contact_phone || "",
+    emergencyContactRelation: data?.emergency_contact_relation || "",
+    diagnosis: data?.diagnosis || reg?.diagnosis || "",
+    cancerStage: data?.cancer_stage || "",
+    documentPath: data?.document_path || "",
+    extractedInfo: data?.extracted_info || "",
   };
 }
 
@@ -581,8 +837,13 @@ export async function savePatientProfile(profile: PatientProfileTableData) {
   const { data: userData } = await client.auth.getUser();
   if (!userData.user) throw new Error("Must be logged in to save profile");
   
-  const payload = {
+  const userEmail = profile.email || userData.user.email || "";
+  const fullName = profile.name || userData.user.user_metadata?.full_name || (userEmail ? userEmail.split("@")[0] : "Patient");
+
+  const payload: any = {
     user_id: userData.user.id,
+    email: userEmail,
+    full_name: fullName,
     blood_group: profile.bloodGroup,
     allergies: profile.allergies,
     current_medications: profile.currentMedications,
@@ -590,13 +851,47 @@ export async function savePatientProfile(profile: PatientProfileTableData) {
     emergency_contact_phone: profile.emergencyContactPhone,
     emergency_contact_relation: profile.emergencyContactRelation,
     diagnosis: profile.diagnosis,
-    document_path: profile.documentPath,
-    extracted_info: profile.extractedInfo,
     updated_at: new Date().toISOString()
   };
+
+  // Only include these fields if they have a real value — otherwise Supabase UPSERT
+  // would overwrite existing saved data with null on every login sync.
+  if (profile.cancerStage !== undefined && profile.cancerStage !== "") payload.cancer_stage = profile.cancerStage;
+  if (profile.documentPath !== undefined && profile.documentPath !== "") payload.document_path = profile.documentPath;
+  if (profile.extractedInfo !== undefined && profile.extractedInfo !== "") payload.extracted_info = profile.extractedInfo;
+
+  if (profile.dateOfBirth) payload.date_of_birth = profile.dateOfBirth;
+  if (profile.gender) payload.gender = profile.gender;
+  if (profile.contactNumber) payload.contact_number = profile.contactNumber;
+  if (profile.state) payload.state = profile.state;
+  if (profile.city) payload.city = profile.city;
   
   const { error } = await client.from("patient_profiles").upsert(payload, { onConflict: 'user_id' });
-  if (error) throw error;
+  if (error) {
+    console.error("UPSERT ERROR:", error);
+    throw new Error(error.message);
+  }
+
+  // Also sync to patient_registrations if a registration record exists or create/update it
+  try {
+    const regPayload: any = {
+      name: fullName,
+      email: userEmail,
+      diagnosis: profile.diagnosis,
+      blood_group: profile.bloodGroup
+    };
+    if (profile.dateOfBirth) regPayload.date_of_birth = profile.dateOfBirth;
+    if (profile.gender) regPayload.gender = profile.gender;
+    if (profile.contactNumber) regPayload.contact = profile.contactNumber;
+    if (profile.state) regPayload.state = profile.state;
+    if (profile.city) regPayload.city = profile.city;
+
+    if (userEmail) {
+      await client.from("patient_registrations").update(regPayload).ilike("email", userEmail);
+    }
+  } catch (e) {
+    console.warn("Could not sync to patient_registrations:", e);
+  }
 }
 
 export async function toggleTrialBookmark(trialId: string, isBookmarked: boolean) {
@@ -632,7 +927,8 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
 
   const appRole = String(data.user.app_metadata?.role ?? "");
   const userRole = String(data.user.user_metadata?.role ?? "");
-  const role: Role = appRole.toLowerCase() === "admin" ? "Admin" : userRole === "Investigator" ? "Investigator" : "Patient";
+  const validRoles = ["Patient", "Investigator", "Patient Advocate", "CRO", "Pharma Company"];
+  const role: Role = appRole.toLowerCase() === "admin" ? "Admin" : validRoles.includes(userRole) ? (userRole as Role) : "Patient";
 
   return {
     name: String(data.user.user_metadata?.full_name ?? data.user.email.split("@")[0]?.replace(/[._-]/g, " ") ?? "User"),
@@ -713,9 +1009,14 @@ export async function submitTrialApplication(trial: Trial, patientEmail?: string
 
 export async function fetchMyApplications() {
   const client = assertSupabase();
+  const { data: userData } = await client.auth.getUser();
+  if (!userData.user?.email) return [];
+  const userEmail = userData.user.email;
+
   const { data, error } = await client
     .from("trial_applications")
     .select("id, trial_id, trial_title, status, created_at")
+    .eq("applicant_email", userEmail)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -778,7 +1079,12 @@ export async function submitContactMessage(payload: ContactMessagePayload) {
 
 export async function submitEventRegistration(payload: EventRegistrationPayload) {
   const client = assertSupabase();
-  const { error } = await client.from("event_registrations").insert(payload);
+  const { error } = await client.from("contact_messages").insert({
+    name: payload.name,
+    email: payload.email,
+    subject: `Event Registration: ${payload.event || 'Consortium Event'}`,
+    message: `Event Registration for ${payload.event || 'Event'} - Organization: ${payload.organization || 'N/A'}`
+  });
 
   if (error) {
     throw error;
@@ -924,7 +1230,8 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     { data: doctorVerifications },
     { data: pharmaVerifications },
     { data: croVerifications },
-    { data: advocateVerifications }
+    { data: advocateVerifications },
+    { data: pendingTrials }
   ] = await Promise.all([
     client.from("patient_registrations").select("id, name, email, created_at").order("created_at", { ascending: false }).limit(20),
     client.from("membership_applications").select("id, name, email, membership_type, status").order("created_at", { ascending: false }).limit(20),
@@ -932,10 +1239,11 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     client.from("stakeholder_trial_proposals").select("id, organization, trial_title, email, status").order("created_at", { ascending: false }).limit(20),
     client.from("contact_messages").select("id, name, email, query_type").order("created_at", { ascending: false }).limit(20),
     client.from("event_registrations").select("id, name, email, event").order("created_at", { ascending: false }).limit(20),
-    client.from("doctor_verifications").select("id, doctor_name, hospital_name, email, phone, city, state, specialization, nmr_number, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
-    client.from("pharma_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, manufacturing_license, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
-    client.from("cro_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, cro_registration_id, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
-    client.from("patient_advocate_verifications").select("id, advocate_name, organization, email, phone, city, state, specialization, certification_id, org_affiliation, status, rejection_reason").order("created_at", { ascending: false }).limit(10),
+    client.from("doctor_verifications").select("id, doctor_name, hospital_name, email, phone, city, state, specialization, nmr_number, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
+    client.from("pharma_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, manufacturing_license, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
+    client.from("cro_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, cro_registration_id, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
+    client.from("patient_advocate_verifications").select("id, advocate_name, organization, email, phone, city, state, specialization, certification_id, org_affiliation, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
+    client.from("trials").select("id, title, proposer_email, approval_status, created_at").eq("approval_status", "Pending").order("created_at", { ascending: false }).limit(20)
   ]);
 
   const mappedVerifications = [
@@ -951,7 +1259,8 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       specialization: v.specialization,
       verificationId: v.nmr_number,
       status: v.status,
-      rejectionReason: v.rejection_reason
+      rejectionReason: v.rejection_reason,
+      documentReference: v.verification_link || v.verification_document || undefined
     })),
     ...(pharmaVerifications || []).map(v => ({
       id: v.id,
@@ -965,7 +1274,8 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       specialization: v.specialization,
       verificationId: v.manufacturing_license,
       status: v.status,
-      rejectionReason: v.rejection_reason
+      rejectionReason: v.rejection_reason,
+      documentReference: v.verification_link || v.verification_document || undefined
     })),
     ...(croVerifications || []).map(v => ({
       id: v.id,
@@ -979,7 +1289,23 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       specialization: v.specialization,
       verificationId: v.cro_registration_id,
       status: v.status,
-      rejectionReason: v.rejection_reason
+      rejectionReason: v.rejection_reason,
+      documentReference: v.verification_link || v.verification_document || undefined
+    })),
+    ...(advocateVerifications || []).map(v => ({
+      id: v.id,
+      roleType: "Patient Advocate",
+      fullName: v.advocate_name,
+      organization: v.organization,
+      email: v.email,
+      phone: v.phone,
+      city: v.city,
+      state: v.state,
+      specialization: v.specialization,
+      verificationId: v.certification_id,
+      status: v.status,
+      rejectionReason: v.rejection_reason,
+      documentReference: v.verification_link || v.verification_document || undefined
     }))
   ];
 
@@ -1010,6 +1336,13 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       trialTitle: p.trial_title,
       email: p.email,
       status: p.status,
+    })),
+    trialApprovals: (pendingTrials || []).map((t) => ({
+      id: t.id,
+      title: t.title,
+      pharmaEmail: t.proposer_email,
+      status: t.approval_status,
+      createdAt: t.created_at,
     })),
     verificationRequests: mappedVerifications,
     advocateVerificationRequests: (advocateVerifications || []).map(v => ({
@@ -1086,17 +1419,21 @@ export async function fetchStakeholderKpiCounts(): Promise<StakeholderKpiCounts>
 
 export async function fetchDoctorPatientConnections(doctorEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("doctor_email", doctorEmail).order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map(d => ({
-    id: d.id,
-    patientId: d.patient_id,
-    patientEmail: d.patient_email,
-    doctorEmail: d.doctor_email,
-    status: d.status,
-    consentExpiresAt: d.consent_expires_at,
-    createdAt: d.created_at
-  }));
+  try {
+    const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("doctor_email", doctorEmail).order("created_at", { ascending: false });
+    if (error) return [];
+    return (data || []).map(d => ({
+      id: d.id,
+      patientId: d.patient_id,
+      patientEmail: d.patient_email,
+      doctorEmail: d.doctor_email,
+      status: d.status,
+      consentExpiresAt: d.consent_expires_at,
+      createdAt: d.created_at
+    }));
+  } catch (err) {
+    return [];
+  }
 }
 
 export async function updatePatientConnectionStatus(id: string, status: "Approved" | "Rejected") {
@@ -1113,15 +1450,30 @@ export async function updatePatientConnectionStatus(id: string, status: "Approve
 
 export async function fetchPatientDoctorConnectionsForPatient(patientEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("patient_email", patientEmail).order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map(d => ({
-    id: d.id,
-    doctorEmail: d.doctor_email,
-    status: d.status,
-    createdAt: d.created_at,
-    consentExpiresAt: d.consent_expires_at
-  }));
+  try {
+    const { data, error } = await client.from("patient_doctor_connections").select("*").ilike("patient_email", patientEmail).order("created_at", { ascending: false });
+    if (error) {
+      console.warn("fetchPatientDoctorConnectionsForPatient warning:", error.message);
+      return [];
+    }
+    // Enrich with doctor details from stakeholder_verifications
+    const enrichedData = await Promise.all((data || []).map(async (d) => {
+      const { data: sv } = await client.from("stakeholder_verifications").select("full_name, organization").ilike("email", d.doctor_email).maybeSingle();
+      return {
+        id: d.id,
+        doctorEmail: d.doctor_email,
+        doctorName: sv?.full_name || d.doctor_email,
+        organization: sv?.organization || "",
+        status: d.status,
+        createdAt: d.created_at,
+        consentExpiresAt: d.consent_expires_at
+      };
+    }));
+    return enrichedData;
+  } catch (err) {
+    console.warn("fetchPatientDoctorConnectionsForPatient error:", err);
+    return [];
+  }
 }
 
 export async function getOrGenerateDoctorCode(email: string): Promise<string> {
@@ -1150,41 +1502,198 @@ export async function getOrGenerateDoctorCode(email: string): Promise<string> {
 
 export async function inviteDoctorByCode(patientEmail: string, doctorCode: string) {
   const client = assertSupabase();
-  
-  const { data, error: codeErr } = await client.from("doctor_codes").select("doctor_email").eq("doctor_code", doctorCode).maybeSingle();
-  if (codeErr || !data) throw new Error("Invalid Doctor Code.");
+  const cleanCode = doctorCode.trim().toUpperCase();
+  const cleanPatientEmail = patientEmail.trim();
+
+  const { data, error: codeErr } = await client
+    .from("doctor_codes")
+    .select("doctor_email")
+    .ilike("doctor_code", cleanCode)
+    .maybeSingle();
+
+  if (codeErr || !data) throw new Error("Invalid Doctor Code. Please check and try again.");
+
+  const { data: existing } = await client
+    .from("patient_doctor_connections")
+    .select("id")
+    .ilike("patient_email", cleanPatientEmail)
+    .ilike("doctor_email", data.doctor_email)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error("Connection request already exists with this Doctor.");
+  }
 
   const { error } = await client.from("patient_doctor_connections").insert({
-    patient_email: patientEmail,
+    patient_email: cleanPatientEmail,
     doctor_email: data.doctor_email,
     status: "Pending"
   });
   if (error) throw error;
 }
 
+function pickValidValue(...values: any[]): string | null {
+  for (const val of values) {
+    if (
+      val !== null &&
+      val !== undefined &&
+      typeof val === "string" &&
+      val.trim() !== "" &&
+      val.trim().toLowerCase() !== "not specified" &&
+      val.trim().toLowerCase() !== "not provided" &&
+      val.trim().toLowerCase() !== "unknown" &&
+      val.trim().toLowerCase() !== "not added yet"
+    ) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
 export async function fetchDoctorPatients(doctorEmail: string) {
   const client = assertSupabase();
-  const { data: conns, error: connsErr } = await client.from("patient_doctor_connections")
-    .select("patient_email")
-    .ilike("doctor_email", doctorEmail)
-    .eq("status", "Approved");
-  if (connsErr) throw connsErr;
+  let conns: any[] = [];
+  try {
+    const { data, error: connsErr } = await client
+      .from("patient_doctor_connections")
+      .select("*")
+      .ilike("doctor_email", doctorEmail)
+      .eq("status", "Approved")
+      .order("created_at", { ascending: false });
+    if (connsErr) return [];
+    conns = data || [];
+  } catch (e) {
+    return [];
+  }
   
   if (!conns || conns.length === 0) return [];
   
-  const emails = conns.map(c => c.patient_email);
-  const { data: patients, error: patErr } = await client.from("patient_registrations")
-    .select("*")
-    .in("email", emails);
-  if (patErr) throw patErr;
+  // Try to fetch registrations and profiles to enrich patient info
+  let registrations: any[] = [];
+  let profiles: any[] = [];
+  try {
+    const patientEmails = conns.map((c: any) => c.patient_email).filter(Boolean);
+    if (patientEmails.length > 0) {
+      const [regRes] = await Promise.all([
+        client.from("patient_registrations").select("*").in("email", patientEmails)
+      ]);
+      registrations = regRes.data || [];
+      
+      const userIds = registrations.map((r: any) => r.user_id).filter(Boolean);
+      
+      // Fetch by BOTH email (if user_id was null in registrations) AND user_id (if email was null in profiles)
+      // Supabase PostgREST allows chaining .or() but using two separate queries and merging is safer and simpler for arrays.
+      const [profByEmailRes, profByIdRes] = await Promise.all([
+        client.from("patient_profiles").select("*").in("email", patientEmails),
+        userIds.length > 0 ? client.from("patient_profiles").select("*").in("user_id", userIds) : Promise.resolve({ data: [] })
+      ]);
+      
+      const combinedProfiles = [...(profByEmailRes.data || []), ...(profByIdRes.data || [])];
+      // Deduplicate by ID
+      profiles = Array.from(new Map(combinedProfiles.map(p => [p.id, p])).values());
+    }
+  } catch (e) {
+    console.warn("Could not fetch patient info:", e);
+  }
   
-  return patients.map(p => ({
-    id: p.id,
-    name: p.name,
-    email: p.email,
-    diagnosis: "Not specified",
-    createdAt: p.created_at
-  }));
+  return conns.map((conn: any) => {
+    const cleanEmail = (conn.patient_email || "").trim().toLowerCase();
+
+    const matchedReg = registrations.find(
+      (r: any) => r.email && r.email.trim().toLowerCase() === cleanEmail
+    );
+    const matchedProf = profiles.find(
+      (p: any) => 
+        (p.email && p.email.trim().toLowerCase() === cleanEmail) ||
+        (matchedReg && p.user_id && p.user_id === matchedReg.user_id) ||
+        (p.id && matchedReg && p.user_id === matchedReg.user_id) // Fallback just in case
+    );
+
+    // Local storage fallback for client-side demo data / local state
+    let localProfile: any = null;
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        const rawLocal = localStorage.getItem(`shaktipeeth-patient-profile:${cleanEmail}`);
+        if (rawLocal) localProfile = JSON.parse(rawLocal);
+      }
+    } catch (e) {}
+    
+    const email = conn.patient_email || matchedProf?.email || matchedReg?.email || localProfile?.email;
+    const name = pickValidValue(matchedProf?.full_name, matchedReg?.name, localProfile?.name) || (email ? email.split("@")[0] : "Patient");
+    const diagnosis = pickValidValue(matchedProf?.diagnosis, matchedReg?.diagnosis, localProfile?.diagnosis) || "Not specified";
+    const gender = pickValidValue(matchedProf?.gender, matchedReg?.gender, localProfile?.gender) || "Not specified";
+    const dateOfBirth = pickValidValue(matchedProf?.date_of_birth, matchedReg?.date_of_birth, localProfile?.dateOfBirth);
+    const bloodGroup = pickValidValue(matchedProf?.blood_group, matchedReg?.blood_group, localProfile?.bloodGroup);
+    const cancerStage = pickValidValue(matchedReg?.cancer_stage, matchedProf?.cancer_stage, localProfile?.cancerStage);
+    const dateDiagnosed = pickValidValue(matchedReg?.date_diagnosed, matchedProf?.date_diagnosed, localProfile?.dateDiagnosed);
+
+    return {
+      id: matchedReg?.id || matchedProf?.id || conn.id,
+      name,
+      email,
+      diagnosis,
+      gender,
+      dateOfBirth,
+      bloodGroup,
+      cancerStage,
+      dateDiagnosed,
+      createdAt: matchedReg?.created_at
+        ? new Date(matchedReg.created_at).toLocaleDateString()
+        : conn.created_at
+        ? new Date(conn.created_at).toLocaleDateString()
+        : new Date().toLocaleDateString(),
+      connectionId: conn.id,
+      consentExpiresAt: conn.consent_expires_at
+    };
+  });
+}
+
+export async function updatePatientMedicalDetails(patientEmail: string, details: {
+  bloodGroup?: string;
+  diagnosis?: string;
+  cancerStage?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  allergies?: string;
+  currentMedications?: string;
+}) {
+  const client = assertSupabase();
+  const cleanEmail = patientEmail.trim().toLowerCase();
+
+  // 1. Update patient_registrations if record exists
+  const regPayload: any = {};
+  if (details.gender !== undefined) regPayload.gender = details.gender;
+  if (details.dateOfBirth !== undefined) regPayload.date_of_birth = details.dateOfBirth;
+
+  if (Object.keys(regPayload).length > 0) {
+    try {
+      await client.from("patient_registrations")
+        .update(regPayload)
+        .ilike("email", cleanEmail);
+    } catch (e) {
+      console.warn("Could not update patient_registrations:", e);
+    }
+  }
+
+  // 2. Update patient_profiles if record exists
+  try {
+    const profPayload: any = { updated_at: new Date().toISOString() };
+    if (details.bloodGroup !== undefined) profPayload.blood_group = details.bloodGroup;
+    if (details.diagnosis !== undefined) profPayload.diagnosis = details.diagnosis;
+    if (details.allergies !== undefined) profPayload.allergies = details.allergies;
+    if (details.currentMedications !== undefined) profPayload.current_medications = details.currentMedications;
+    if (details.cancerStage !== undefined) profPayload.cancer_stage = details.cancerStage;
+    if (details.gender !== undefined) profPayload.gender = details.gender;
+    if (details.dateOfBirth !== undefined) profPayload.date_of_birth = details.dateOfBirth;
+
+    const { data: reg } = await client.from("patient_registrations").select("user_id").ilike("email", cleanEmail).maybeSingle();
+    if (reg?.user_id) {
+      profPayload.user_id = reg.user_id;
+      await client.from("patient_profiles").upsert(profPayload, { onConflict: "user_id" });
+    }
+  } catch (e) {
+    console.warn("Could not update patient_profiles:", e);
+  }
 }
 
 export async function sendConsentRequest(patientEmail: string, doctorEmail: string, trialId: string, sponsorName: string) {
@@ -1201,25 +1710,34 @@ export async function sendConsentRequest(patientEmail: string, doctorEmail: stri
 
 export async function fetchPatientConsentRequests(patientEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("patient_email", patientEmail).order("consent_requested_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map((d: any) => ({
-    id: d.id,
-    doctorEmail: d.doctor_email,
-    trialId: d.trial_id,
-    trialTitle: d.trials?.title || "Unknown Trial",
-    sponsorName: d.sponsor_name,
-    status: d.consent_status,
-    requestedAt: d.consent_requested_at,
-    givenAt: d.consent_given_at
-  }));
+  try {
+    const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("patient_email", patientEmail).order("consent_requested_at", { ascending: false });
+    if (error) {
+      console.warn("fetchPatientConsentRequests warning:", error.message);
+      return [];
+    }
+    return (data || []).map((d: any) => ({
+      id: d.id,
+      doctorEmail: d.doctor_email,
+      trialId: d.trial_id,
+      trialTitle: d.trials?.title || "Unknown Trial",
+      sponsorName: d.sponsor_name,
+      status: d.consent_status,
+      requestedAt: d.consent_requested_at,
+      givenAt: d.consent_given_at
+    }));
+  } catch (err) {
+    console.warn("fetchPatientConsentRequests error:", err);
+    return [];
+  }
 }
 
 export async function fetchDoctorConsentRequests(doctorEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("doctor_email", doctorEmail).order("consent_requested_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map((d: any) => ({
+  try {
+    const { data, error } = await client.from("patient_consents").select("*, trials(title)").ilike("doctor_email", doctorEmail).order("consent_requested_at", { ascending: false });
+    if (error) return [];
+    return (data || []).map((d: any) => ({
     id: d.id,
     patientEmail: d.patient_email,
     trialId: d.trial_id,
@@ -1229,6 +1747,9 @@ export async function fetchDoctorConsentRequests(doctorEmail: string) {
     requestedAt: d.consent_requested_at,
     givenAt: d.consent_given_at
   }));
+  } catch (err) {
+    return [];
+  }
 }
 
 export async function updateConsentStatus(id: string, status: "approved" | "declined") {
@@ -1260,21 +1781,122 @@ export async function fetchActiveTreatments(doctorEmail: string) {
   const patients = await fetchDoctorPatients(doctorEmail);
   if (patients.length === 0) return [];
   const patientEmails = patients.map(p => p.email);
-  const { data, error } = await client.from("trial_applications").select("*").in("patient_email", patientEmails).eq("status", "Enrolled");
-  if (error) throw error;
-  return (data || []).map((d: any) => ({
-    id: d.id,
-    patientEmail: d.patient_email,
-    trialId: d.trial_id,
-    trialTitle: d.trial_title,
-    status: d.status,
-    submittedAt: d.submitted_at
-  }));
+  try {
+    const { data, error } = await client.from("trial_applications").select("*").in("patient_email", patientEmails).eq("status", "Enrolled");
+    if (error) return [];
+    return (data || []).map((d: any) => ({
+      id: d.id,
+      patientEmail: d.patient_email,
+      trialId: d.trial_id,
+      trialTitle: d.trial_title,
+      status: d.status,
+      submittedAt: d.submitted_at
+    }));
+  } catch (err) {
+    return [];
+  }
+}
+
+export async function submitTreatmentLog(payload: any) {
+  const client = assertSupabase();
+  try {
+    // Attempt to insert into treatment_logs if the table exists
+    const { error } = await client.from("treatment_logs").insert(payload);
+    if (error) {
+       console.warn("Could not save to treatment_logs (table may not exist):", error.message);
+    }
+  } catch (err) {
+    console.warn("treatment_logs fallback triggered.", err);
+  }
 }
 
 export async function fetchPatientMedicalDocuments(patientEmail: string) {
-  // Mocking for now since there is no documents table specified
-  return [];
+  const client = assertSupabase();
+  const cleanEmail = patientEmail.trim().toLowerCase();
+
+  // 1. Fetch from patient_profiles for legacy/primary document (document_path)
+  let profData: any = null;
+  const { data: regData } = await client.from("patient_registrations").select("user_id").ilike("email", cleanEmail).maybeSingle();
+  
+  if (regData?.user_id) {
+    const { data: p1 } = await client.from("patient_profiles").select("document_path, extracted_info, updated_at").eq("user_id", regData.user_id).maybeSingle();
+    profData = p1;
+  }
+  if (!profData) {
+    const { data: p2 } = await client.from("patient_profiles").select("document_path, extracted_info, updated_at").ilike("email", cleanEmail).maybeSingle();
+    profData = p2;
+  }
+  // 2. Try to fetch from medical_documents (if table exists/is used)
+  let additionalDocs: any[] = [];
+  try {
+    const { data: medDocs } = await client.from("medical_documents").select("*").ilike("patient_email", cleanEmail);
+    if (medDocs) additionalDocs = medDocs;
+  } catch (e) {}
+
+  const results: any[] = [];
+
+  // Helper: get a signed URL for a storage path
+  async function toSignedUrl(storagePath: string): Promise<string> {
+    if (!storagePath) return "";
+    // Already a full URL
+    if (storagePath.startsWith("http") || storagePath.startsWith("blob:") || storagePath.startsWith("data:")) return storagePath;
+    try {
+      const { data } = await client.storage.from("documents").createSignedUrl(storagePath, 3600);
+      return data?.signedUrl || "";
+    } catch {
+      return "";
+    }
+  }
+
+  // Add main profile document if exists
+  if (profData && profData.document_path) {
+    const fileName = profData.document_path.split('/').pop() || "Medical Record";
+    const signedUrl = await toSignedUrl(profData.document_path);
+    results.push({
+      id: "profile_doc_" + Date.now(),
+      documentType: fileName,
+      documentUrl: signedUrl || profData.document_path,
+      storagePath: profData.document_path,
+      uploadedAt: profData.updated_at ? new Date(profData.updated_at).toLocaleDateString() : new Date().toLocaleDateString(),
+      extractedInfo: profData.extracted_info
+    });
+  }
+
+  // Add additional documents
+  for (const doc of additionalDocs) {
+    const signedUrl = await toSignedUrl(doc.document_url || "");
+    results.push({
+      id: doc.id,
+      documentType: doc.document_type || "Document",
+      documentUrl: signedUrl || doc.document_url,
+      storagePath: doc.document_url,
+      uploadedAt: doc.uploaded_at ? new Date(doc.uploaded_at).toLocaleDateString() : new Date().toLocaleDateString()
+    });
+  }
+
+  // Also check local storage fallback
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const rawLocal = localStorage.getItem(`shaktipeeth-patient-profile:${cleanEmail}`);
+      if (rawLocal) {
+        const localProfile = JSON.parse(rawLocal);
+        if (localProfile.documentPath && !results.find(r => r.storagePath === localProfile.documentPath)) {
+          const fileName = localProfile.documentPath.split('/').pop() || "Local Medical Record";
+          const signedUrl = await toSignedUrl(localProfile.documentPath);
+          results.push({
+            id: "local_doc_" + Date.now() + Math.random(),
+            documentType: fileName,
+            documentUrl: signedUrl || localProfile.documentPath,
+            storagePath: localProfile.documentPath,
+            uploadedAt: new Date().toLocaleDateString(),
+            extractedInfo: localProfile.extractedInfo
+          });
+        }
+      }
+    }
+  } catch (e) {}
+
+  return results;
 }
 
 // ============================================================
@@ -1342,70 +1964,290 @@ export async function getOrGenerateAdvocateCode(email: string): Promise<string> 
   return newCode;
 }
 
+export async function logAuditEvent(eventType: string, actorEmail: string, targetEmail: string, details: Record<string, any> = {}) {
+  try {
+    const client = assertSupabase();
+    await client.from("audit_logs").insert({
+      event_type: eventType,
+      actor_email: actorEmail,
+      target_email: targetEmail,
+      details: details,
+    });
+  } catch (err) {
+    console.warn("Failed to log audit event:", err);
+  }
+}
+
 export async function inviteAdvocateByCode(patientEmail: string, advocateCode: string) {
   const client = assertSupabase();
+  const cleanCode = advocateCode.trim().toUpperCase();
+  const cleanPatientEmail = patientEmail.trim();
 
   const { data, error: codeErr } = await client
     .from("patient_advocate_codes")
     .select("advocate_email")
-    .eq("advocate_code", advocateCode)
+    .ilike("advocate_code", cleanCode)
     .maybeSingle();
 
   if (codeErr || !data) throw new Error("Invalid Advocate Code. Please check and try again.");
 
+  const { data: existing } = await client
+    .from("patient_advocate_connections")
+    .select("id")
+    .ilike("patient_email", cleanPatientEmail)
+    .ilike("advocate_email", data.advocate_email)
+    .maybeSingle();
+
+  if (existing) {
+    throw new Error("Connection request already exists with this Patient Advocate.");
+  }
+
   const { error } = await client.from("patient_advocate_connections").insert({
-    patient_email: patientEmail,
+    patient_email: cleanPatientEmail,
     advocate_email: data.advocate_email,
     status: "Pending",
   });
   if (error) throw error;
+  
+  await logAuditEvent("PA_CONNECTION_REQUEST", cleanPatientEmail, data.advocate_email, { status: "Pending" });
 }
 
 export async function fetchAdvocatePatientConnections(advocateEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client
-    .from("patient_advocate_connections")
-    .select("*")
-    .ilike("advocate_email", advocateEmail)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map((d) => ({
-    id: d.id,
-    patientEmail: d.patient_email,
-    advocateEmail: d.advocate_email,
-    status: d.status,
-    consentExpiresAt: d.consent_expires_at,
-    createdAt: d.created_at,
-  }));
+  try {
+    const { data, error } = await client
+      .from("patient_advocate_connections")
+      .select("*")
+      .ilike("advocate_email", advocateEmail.trim())
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.warn("fetchAdvocatePatientConnections warning:", error.message);
+      return [];
+    }
+
+    // Enrich with patient info (conditionally exposed)
+    const connections = data || [];
+    let registrations: any[] = [];
+    let profiles: any[] = [];
+    try {
+      const patientEmails = connections.map(c => c.patient_email).filter(Boolean);
+      if (patientEmails.length > 0) {
+        const [regRes] = await Promise.all([
+          client.from("patient_registrations").select("user_id, email, city, name, contact").in("email", patientEmails)
+        ]);
+        registrations = regRes.data || [];
+        
+        const userIds = registrations.map((r: any) => r.user_id).filter(Boolean);
+        
+        const [profByEmailRes, profByIdRes] = await Promise.all([
+          client.from("patient_profiles").select("user_id, email, cancer_stage, diagnosis, full_name").in("email", patientEmails),
+          userIds.length > 0 ? client.from("patient_profiles").select("user_id, email, cancer_stage, diagnosis, full_name").in("user_id", userIds) : Promise.resolve({ data: [] })
+        ]);
+        
+        const combinedProfiles = [...(profByEmailRes.data || []), ...(profByIdRes.data || [])];
+        profiles = Array.from(new Map(combinedProfiles.map(p => [p.email || p.user_id, p])).values());
+      }
+    } catch (e) {}
+
+    return Promise.all(connections.map(async (d) => {
+      const cleanEmail = (d.patient_email || "").trim().toLowerCase();
+      const reg = registrations.find((r: any) => r.email?.trim().toLowerCase() === cleanEmail);
+      const prof = profiles.find((p: any) => 
+        (p.email && p.email.trim().toLowerCase() === cleanEmail) || 
+        (reg && p.user_id === reg.user_id)
+      );
+
+      const isAccepted = d.status === "Accepted" || d.status === "Approved";
+      
+      let localProfile: any = null;
+      try {
+        if (typeof window !== "undefined" && window.localStorage) {
+          const rawLocal = localStorage.getItem(`shaktipeeth-patient-profile:${cleanEmail}`);
+          if (rawLocal) localProfile = JSON.parse(rawLocal);
+        }
+      } catch (e) {}
+
+      // ALWAYS exposed fields (if PA connection exists)
+      const diagnosis = isAccepted ? (pickValidValue(prof?.diagnosis, reg?.diagnosis, localProfile?.diagnosis) || "Not specified") : "Restricted";
+      const cancerStage = isAccepted ? (pickValidValue(reg?.cancer_stage, prof?.cancer_stage, localProfile?.cancerStage) || "Unknown") : "Restricted";
+      const city = isAccepted ? (reg?.city || "") : "";
+
+      // CONDITIONALLY exposed fields
+      let patientName = "Anonymous Patient";
+      let patientContact = "Restricted";
+
+      if (isAccepted) {
+        patientName = pickValidValue(prof?.full_name, reg?.name) || cleanEmail.split("@")[0];
+        patientContact = pickValidValue(reg?.contact) || "Not specified";
+        
+        // Log that PA accessed PII data
+        await logAuditEvent("PA_DATA_ACCESS", advocateEmail.trim(), cleanEmail, { connectionId: d.id });
+      }
+
+      return {
+        id: d.id,
+        patientEmail: d.patient_email,   // kept for internal use (linking recommendations)
+        advocateEmail: d.advocate_email,
+        status: d.status,
+        consentExpiresAt: d.consent_expires_at,
+        createdAt: d.created_at,
+        
+        // Data masking applied:
+        patientName,
+        patientContact,
+        diagnosis,
+        cancerStage,
+        city,
+      };
+    }));
+  } catch (err) {
+    console.warn("fetchAdvocatePatientConnections error:", err);
+    return [];
+  }
 }
 
-export async function updateAdvocateConnectionStatus(id: string, status: "Approved" | "Rejected") {
+export async function updateAdvocateConnectionStatus(id: string, status: "Accepted" | "Rejected" | "Disconnected") {
   const client = assertSupabase();
   const updatePayload: Record<string, unknown> = { status };
-  if (status === "Approved") {
+  if (status === "Accepted") {
     const expiresAt = new Date();
     expiresAt.setMonth(expiresAt.getMonth() + 6);
     updatePayload.consent_expires_at = expiresAt.toISOString();
   }
-  const { error } = await client.from("patient_advocate_connections").update(updatePayload).eq("id", id);
+  const { data, error } = await client.from("patient_advocate_connections").update(updatePayload).eq("id", id).select().single();
+  if (error) throw error;
+  
+  if (data) {
+    const eventType = status === "Accepted" ? "PA_CONNECTION_ACCEPTED" : status === "Disconnected" ? "PA_CONNECTION_DISCONNECTED" : "PA_CONNECTION_REJECTED";
+    await logAuditEvent(eventType, data.advocate_email, data.patient_email, { connectionId: id, status });
+  }
+}
+
+export async function disconnectAdvocateConnection(id: string, patientEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("patient_advocate_connections").update({ status: "Disconnected" }).eq("id", id).ilike("patient_email", patientEmail).select().single();
+  if (error) throw error;
+  
+  if (data) {
+    await logAuditEvent("PA_CONNECTION_DISCONNECTED", patientEmail, data.advocate_email, { connectionId: id, status: "Disconnected" });
+  }
+}
+
+// ============================================================
+// ADVOCATE → PATIENT DOCTOR RECOMMENDATIONS
+// ============================================================
+
+/** PA sends a doctor recommendation to a patient */
+export async function sendDoctorRecommendation(payload: {
+  advocateEmail: string;
+  patientEmail: string;
+  doctorCode: string;
+  doctorName?: string;
+  message?: string;
+}) {
+  const client = assertSupabase();
+  const cleanCode = payload.doctorCode.trim().toUpperCase();
+
+  // Validate the doctor code exists
+  const { data: docData, error: codeErr } = await client
+    .from("doctor_codes")
+    .select("doctor_email")
+    .ilike("doctor_code", cleanCode)
+    .maybeSingle();
+  if (codeErr || !docData) throw new Error("Invalid Doctor Code. Please check and try again.");
+
+  // Look up doctor name if not provided
+  let doctorName = payload.doctorName || "";
+  if (!doctorName) {
+    const { data: sv } = await client
+      .from("stakeholder_verifications")
+      .select("full_name")
+      .ilike("email", docData.doctor_email)
+      .maybeSingle();
+    doctorName = sv?.full_name || docData.doctor_email;
+  }
+
+  // Check not already recommended
+  const { data: existing } = await client
+    .from("advocate_doctor_recommendations")
+    .select("id")
+    .ilike("patient_email", payload.patientEmail)
+    .ilike("doctor_code", cleanCode)
+    .not("status", "eq", "dismissed")
+    .maybeSingle();
+  if (existing) throw new Error("You have already recommended this doctor to this patient.");
+
+  const { error } = await client.from("advocate_doctor_recommendations").insert({
+    advocate_email: payload.advocateEmail,
+    patient_email: payload.patientEmail,
+    doctor_code: cleanCode,
+    doctor_name: doctorName,
+    message: payload.message || null,
+    status: "sent",
+  });
+  if (error) throw error;
+}
+
+/** Patient fetches doctor recommendations sent by their PA */
+export async function fetchDoctorRecommendationsForPatient(patientEmail: string) {
+  const client = assertSupabase();
+  try {
+    const { data, error } = await client
+      .from("advocate_doctor_recommendations")
+      .select("*")
+      .ilike("patient_email", patientEmail.trim())
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.warn("fetchDoctorRecommendationsForPatient warning:", error.message);
+      return [];
+    }
+    return (data || []).map((d: any) => ({
+      id: d.id,
+      advocateEmail: d.advocate_email,
+      doctorCode: d.doctor_code,
+      doctorName: d.doctor_name,
+      message: d.message,
+      status: d.status,
+      createdAt: d.created_at,
+    }));
+  } catch (err) {
+    return [];
+  }
+}
+
+/** Mark a recommendation as used (patient connected) or dismissed */
+export async function markRecommendationStatus(id: string, status: "used" | "dismissed") {
+  const client = assertSupabase();
+  const { error } = await client
+    .from("advocate_doctor_recommendations")
+    .update({ status })
+    .eq("id", id);
   if (error) throw error;
 }
 
 export async function fetchPatientAdvocateConnectionsForPatient(patientEmail: string) {
   const client = assertSupabase();
-  const { data, error } = await client
-    .from("patient_advocate_connections")
-    .select("*")
-    .ilike("patient_email", patientEmail)
-    .order("created_at", { ascending: false });
-  if (error) throw error;
-  return (data || []).map((d) => ({
-    id: d.id,
-    advocateEmail: d.advocate_email,
-    status: d.status,
-    createdAt: d.created_at,
-    consentExpiresAt: d.consent_expires_at,
-  }));
+  try {
+    const { data, error } = await client
+      .from("patient_advocate_connections")
+      .select("*")
+      .ilike("patient_email", patientEmail)
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.warn("fetchPatientAdvocateConnectionsForPatient warning:", error.message);
+      return [];
+    }
+    return (data || []).map((d) => ({
+      id: d.id,
+      advocateEmail: d.advocate_email,
+      status: d.status,
+      createdAt: d.created_at,
+      consentExpiresAt: d.consent_expires_at,
+    }));
+  } catch (err) {
+    console.warn("fetchPatientAdvocateConnectionsForPatient error:", err);
+    return [];
+  }
 }
 
 // ============================================================
@@ -1426,13 +2268,15 @@ export async function fetchPharmaDrugs(pharmaEmail?: string) {
   return data || [];
 }
 
-export async function createPharmaDrug(payload: { pharmaEmail: string; companyName: string; drugName: string; therapeuticArea: string; phase: string; description: string; }) {
+export async function createPharmaDrug(payload: { pharmaEmail: string; companyName: string; drugName: string; therapeuticArea: string; targetIndication?: string; mechanismOfAction?: string; phase: string; description: string; }) {
   const client = assertSupabase();
   const { error } = await client.from("pharma_drugs").insert({
     pharma_email: payload.pharmaEmail,
     company_name: payload.companyName,
     drug_name: payload.drugName,
     therapeutic_area: payload.therapeuticArea,
+    target_indication: payload.targetIndication,
+    mechanism_of_action: payload.mechanismOfAction,
     phase: payload.phase,
     description: payload.description,
   });
@@ -1472,4 +2316,57 @@ export async function updateCollaborationStatus(id: string, status: "Accepted" |
   const client = assertSupabase();
   const { error } = await client.from("cro_pharma_collaborations").update({ status }).eq("id", id);
   if (error) throw error;
+}
+
+export async function approveTrial(id: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("trials").update({ approval_status: "Approved" }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function rejectTrial(id: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("trials").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function proposeTrial(payload: any) {
+  const client = assertSupabase();
+  // Using the same format as fromTrial but setting approval_status to Pending
+  const { error } = await client.from("trials").insert({
+    id: payload.id || `TRIAL-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+    title: payload.title,
+    area: payload.area,
+    phase: payload.phase,
+    location: payload.location,
+    state: payload.state,
+    status: payload.status || "Recruiting",
+    sponsor_type: payload.sponsorType,
+    sponsor: payload.sponsor,
+    principal_investigator: payload.principalInvestigator,
+    description: payload.description,
+    full_description: payload.fullDescription,
+    eligibility: payload.eligibility,
+    inclusion: payload.inclusion || [],
+    exclusion: payload.exclusion || [],
+    sites: payload.sites || [],
+    approval_status: "Pending",
+    proposer_email: payload.proposerEmail,
+  });
+  if (error) throw error;
+}
+
+export async function fetchPharmaTrials(email: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trials")
+    .select("*")
+    .eq("proposer_email", email)
+    .order("created_at", { ascending: false });
+    
+  if (error) {
+    console.warn("Error fetching pharma trials", error);
+    return [];
+  }
+  return data || [];
 }

@@ -64,7 +64,7 @@ interface AppContextValue {
   dismissToast: (id: string) => void;
   highContrast: boolean;
   language: "English" | "Hindi";
-  login: (email: string, otp: string, role: Role) => Promise<boolean>;
+  login: (email: string, password: string, role: Role) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshTrials: () => Promise<void>;
   setLanguage: (language: "English" | "Hindi") => void;
@@ -162,9 +162,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [highContrast]);
 
   const login = useCallback(
-    async (email: string, otp: string, role: Role) => {
+    async (email: string, password: string, role: Role) => {
       try {
-        const authenticatedUser = await signIn(email, otp, role);
+        const authenticatedUser = await signIn(email, password, role);
         if (["Investigator", "Patient Advocate", "CRO", "Pharma Company"].includes(role)) {
           const verificationStatus = await fetchStakeholderVerificationStatus(email).catch((error) => {
             console.error(error);

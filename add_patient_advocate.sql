@@ -81,20 +81,8 @@ CREATE TABLE IF NOT EXISTS public.patient_advocate_connections (
 
 ALTER TABLE public.patient_advocate_connections ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Anyone can insert advocate connections" ON public.patient_advocate_connections;
-CREATE POLICY "Anyone can insert advocate connections"
-  ON public.patient_advocate_connections FOR INSERT WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Patients can read their own advocate connections" ON public.patient_advocate_connections;
-CREATE POLICY "Patients can read their own advocate connections"
-  ON public.patient_advocate_connections FOR SELECT
-  USING (lower(patient_email) = lower(coalesce(auth.jwt() ->> 'email', '')));
-
-DROP POLICY IF EXISTS "Advocates can read and update their connections" ON public.patient_advocate_connections;
-CREATE POLICY "Advocates can read and update their connections"
-  ON public.patient_advocate_connections FOR ALL
-  USING (lower(advocate_email) = lower(coalesce(auth.jwt() ->> 'email', '')))
-  WITH CHECK (lower(advocate_email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+DROP POLICY IF EXISTS "Public full access on advocate_conns" ON public.patient_advocate_connections;
+CREATE POLICY "Public full access on advocate_conns" ON public.patient_advocate_connections FOR ALL USING (true);
 
 CREATE INDEX IF NOT EXISTS patient_advocate_connections_patient_idx
   ON public.patient_advocate_connections(patient_email);

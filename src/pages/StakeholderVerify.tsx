@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
 import { useApp } from "../context/AppContext";
+import { uploadAnonymousDocument } from "../lib/supabaseApi";
 import { indianStates } from "../constants/indianStates";
 
 const stateMedicalCouncils: Record<string, string> = {
@@ -93,6 +94,8 @@ export function StakeholderVerify() {
   const { submitStakeholderVerification, submitAdvocateVerification } = useApp();
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [selectedFileObj, setSelectedFileObj] = useState<File | null>(null);
 
   const verificationForm = useForm<VerificationValues>({
     resolver: zodResolver(verificationSchema),
@@ -123,6 +126,15 @@ export function StakeholderVerify() {
   const onVerification = async (values: VerificationValues) => {
     setVerificationLoading(true);
     let saved = false;
+
+    if (values.verificationType === "upload" && selectedFileObj) {
+      try {
+        const uploadedUrl = await uploadAnonymousDocument(selectedFileObj);
+        values.verificationDocument = uploadedUrl;
+      } catch (err) {
+        console.warn("Upload failed", err);
+      }
+    }
     
     if (values.roleType === "Patient Advocate") {
       saved = await submitAdvocateVerification({
@@ -325,15 +337,17 @@ export function StakeholderVerify() {
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
+                            setSelectedFileName(file.name);
+                            setSelectedFileObj(file);
                             verificationForm.setValue("verificationDocument", file.name, { shouldValidate: true });
                           }
                         }}
                       />
                     </label>
                   </div>
-                  {verificationForm.watch("verificationDocument") && (
+                  {selectedFileName && (
                     <p className="mt-3 text-sm font-semibold text-teal flex items-center gap-2">
-                      <BadgeCheck className="h-4 w-4" /> Selected: {verificationForm.watch("verificationDocument")}
+                      <BadgeCheck className="h-4 w-4" /> Selected: {selectedFileName}
                     </p>
                   )}
                   {verificationForm.formState.errors.verificationDocument && <p className="form-error">{verificationForm.formState.errors.verificationDocument.message}</p>}

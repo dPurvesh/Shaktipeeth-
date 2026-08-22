@@ -19,7 +19,7 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
-import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
+import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const TABS = [
@@ -29,6 +29,7 @@ const TABS = [
   { id: "memberships", label: "Manage Memberships" },
   { id: "advocates", label: "Patient Advocates" },
   { id: "content", label: "Content Management" },
+  { id: "enrollments", label: "Trial Enrollments" },
 ];
 
 const adminLoginSchema = z.object({
@@ -95,6 +96,7 @@ const emptyAdminSummary: AdminSubmissionSummary = {
   advocateVerificationRequests: [],
   messages: [],
   events: [],
+  trialApprovals: [],
 };
 
 export function AdminDashboard() {
@@ -109,6 +111,8 @@ export function AdminDashboard() {
   const [finalApprovals, setFinalApprovals] = useState<Record<string, boolean>>({});
   const [checklistTicks, setChecklistTicks] = useState<Record<string, Record<number, boolean>>>({});
   const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
+  const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
+  const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("overview");
 
   const isChecklistComplete = (requestId: string, roleType: string) => {
@@ -147,6 +151,12 @@ export function AdminDashboard() {
         { label: "Consortium partners", value: counts.consortiumPartners },
         { label: "Pending reviews", value: counts.pendingReviews },
       ]);
+
+      const enrollments = await fetchAdminEnrollmentRegistry();
+      setEnrollmentRegistry(enrollments);
+
+      const pendingApps = await fetchAdminPendingApplications();
+      setPendingEnrollments(pendingApps);
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -429,6 +439,26 @@ export function AdminDashboard() {
                   <a href={request.documentReference} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline font-semibold break-all">
                     {request.documentReference}
                   </a>
+                ) : request.documentReference.startsWith("data:") ? (
+                  <div className="inline-flex items-center gap-2 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const win = window.open();
+                        if (win) {
+                          win.document.write(`<iframe src="${request.documentReference}" frameborder="0" style="border:0; margin:0; padding:0; width:100%; height:100%;" allowfullscreen></iframe>`);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      View
+                    </button>
+                    <a href={request.documentReference} download={`${request.fullName.replace(/\s+/g, '_')}_Verification_Document`} className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                      Download
+                    </a>
+                  </div>
                 ) : (
                   <span className="inline-block bg-teal/10 text-teal px-2 py-0.5 rounded font-bold text-xs">
                     {request.documentReference}
@@ -850,7 +880,44 @@ export function AdminDashboard() {
                   <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
                 </article>
               ))}
-              {adminSummary.stakeholderProposals.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder trial proposals found.</p>}
+              {adminSummary.trialApprovals.map((proposal) => (
+                <article key={proposal.id} className="rounded-md border border-slate-200 bg-mist p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="font-bold text-navy">{proposal.title}</p>
+                    <p className="text-sm text-slate-600">
+                      Pharma Company - {proposal.pharmaEmail}
+                    </p>
+                    <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={async () => {
+                      try {
+                        await rejectTrial(proposal.id);
+                        showToast("Trial proposal rejected.", "success");
+                        refreshAdminSummary();
+                        await refreshTrials();
+                      } catch (e) {
+                        showToast("Failed to reject trial.", "error");
+                      }
+                    }} className="rounded bg-red-50 border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">
+                      Reject
+                    </button>
+                    <button type="button" onClick={async () => {
+                      try {
+                        await approveTrial(proposal.id);
+                        showToast("Trial approved and added to global registry.", "success");
+                        refreshAdminSummary();
+                        await refreshTrials();
+                      } catch (e) {
+                        showToast("Failed to approve trial.", "error");
+                      }
+                    }} className="rounded bg-teal px-3 py-1.5 text-xs font-bold text-white hover:bg-navy">
+                      Approve Trial
+                    </button>
+                  </div>
+                </article>
+              ))}
+              {adminSummary.stakeholderProposals.length === 0 && adminSummary.trialApprovals.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No stakeholder trial proposals found.</p>}
             </div>
             
                 </div>
@@ -1048,6 +1115,167 @@ export function AdminDashboard() {
                       ))}
                     </div>
                   )}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "enrollments" && (
+          <div className="animate-in fade-in duration-300 pt-8">
+            <section className="py-8">
+              <div className="container-page">
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-extrabold text-navy">Pending Patient Applications</h2>
+                    <p className="text-slate-500">Review patient applications submitted by doctors before forwarding them to Pharma sponsors.</p>
+                  </div>
+                </div>
+
+                <div className="mb-12 grid gap-6">
+                  {pendingEnrollments.length === 0 ? (
+                    <div className="contrast-panel rounded-md border border-slate-200 bg-white p-8 text-center shadow-sm">
+                      <p className="text-slate-500">No pending patient applications to review.</p>
+                    </div>
+                  ) : (
+                    pendingEnrollments.map((app) => (
+                      <div key={app.id} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                        <div className="flex flex-col lg:flex-row gap-6 justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-teal">Trial:</span>
+                              <span className="text-sm font-bold text-navy">{app.trialTitle}</span>
+                            </div>
+                            
+                            <h3 className="text-xl font-bold text-navy mb-4">{app.patientName}</h3>
+                            
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-md border border-slate-100 mb-4 text-sm">
+                              <div><span className="block text-slate-500 font-bold mb-1">Age</span>{app.age}</div>
+                              <div><span className="block text-slate-500 font-bold mb-1">Gender</span>{app.gender}</div>
+                              <div><span className="block text-slate-500 font-bold mb-1">Cancer Type</span>{app.cancerType}</div>
+                              <div><span className="block text-slate-500 font-bold mb-1">Stage</span>{app.cancerStage}</div>
+                              <div className="col-span-2"><span className="block text-slate-500 font-bold mb-1">Biomarkers</span>{app.biomarkers || "None"}</div>
+                              <div className="col-span-2"><span className="block text-slate-500 font-bold mb-1">ECOG Status</span>{app.performanceStatus}</div>
+                              <div className="col-span-4"><span className="block text-slate-500 font-bold mb-1">Prior Treatments</span>{app.priorTreatments || "None"}</div>
+                              <div className="col-span-4"><span className="block text-slate-500 font-bold mb-1">Patient Phone</span>{app.patientPhone || "Not provided"}</div>
+                            </div>
+                            
+                            {app.medicalHistoryDoc && (
+                              <div className="mb-4">
+                                <a href={app.medicalHistoryDoc} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-teal hover:text-emerald-600 underline">
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                                  View Medical History Document
+                                </a>
+                              </div>
+                            )}
+                            
+                            <div>
+                              <span className="block text-slate-500 font-bold mb-1 text-sm">Doctor's Clinical Summary</span>
+                              <p className="text-sm text-slate-700 bg-white p-3 rounded border border-slate-200">{app.summary}</p>
+                            </div>
+                            
+                            <div className="mt-4 text-sm text-slate-500">
+                              <span className="font-bold">Applicant:</span> {app.applicantType} ({app.applicantEmail}) 
+                              {app.doctorName && ` | Doctor: ${app.doctorName}`}
+                            </div>
+                          </div>
+                          
+                          <div className="shrink-0 flex flex-col gap-3 min-w-[150px] text-right">
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await updateApplicationStatus(app.id, "Accepted");
+                                  showToast("Application approved for trial.", "success");
+                                  refreshAdminSummary();
+                                } catch (e) {
+                                  showToast("Error updating application.", "error");
+                                }
+                              }}
+                              className="focus-ring rounded bg-teal px-4 py-2 font-bold text-white hover:bg-emerald-600 w-full"
+                            >
+                              Approve Application
+                            </button>
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await updateApplicationStatus(app.id, "Rejected by Admin");
+                                  showToast("Application rejected.", "success");
+                                  refreshAdminSummary();
+                                } catch (e) {
+                                  showToast("Error updating application.", "error");
+                                }
+                              }}
+                              className="focus-ring rounded border border-red-200 px-4 py-2 font-bold text-red-600 hover:bg-red-50 w-full"
+                            >
+                              Reject Application
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-extrabold text-navy">Master Enrollment Registry</h2>
+                    <p className="text-slate-500">A read-only audit log of all patient applications submitted across the platform.</p>
+                  </div>
+                </div>
+
+                <div className="contrast-panel overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm text-slate-600">
+                      <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="px-6 py-4 font-bold text-navy">Patient</th>
+                          <th className="px-6 py-4 font-bold text-navy">Applicant</th>
+                          <th className="px-6 py-4 font-bold text-navy">Trial & Pharma</th>
+                          <th className="px-6 py-4 font-bold text-navy">Date</th>
+                          <th className="px-6 py-4 font-bold text-navy text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {enrollmentRegistry.map((app: any) => (
+                          <tr key={app.id} className="hover:bg-slate-50/50 transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="font-bold text-navy">{app.patientName}</div>
+                              <div className="text-xs text-slate-400">{app.patientEmail}</div>
+                              <div className="mt-1 text-xs text-teal">{app.cancerType} ({app.cancerStage})</div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="font-bold text-slate-700">{app.applicantType}</div>
+                              <div className="text-xs text-slate-500">{app.applicantEmail}</div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="font-bold text-navy max-w-[200px] truncate" title={app.trialTitle}>{app.trialTitle}</div>
+                              <div className="text-xs text-slate-500 max-w-[200px] truncate">{app.pharmaEmail}</div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {new Date(app.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
+                                app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
+                                app.status.startsWith("Rejected") ? "bg-red-100 text-red-800" :
+                                app.status === "Withdrawn" ? "bg-slate-100 text-slate-600" :
+                                "bg-amber-100 text-amber-800"
+                              }`}>
+                                {app.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                        {enrollmentRegistry.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
+                              No patient applications recorded in the registry yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </section>

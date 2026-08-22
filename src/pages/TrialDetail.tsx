@@ -1,8 +1,8 @@
-import { ArrowLeft, ClipboardList, Hospital, UserRoundCheck } from "lucide-react";
+import { ArrowLeft, Bookmark, ClipboardList, Hospital, UserRoundCheck } from "lucide-react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { DataNotice } from "../components/DataNotice";
 import { StatusBadge } from "../components/StatusBadge";
-import { uploadDocument } from "../lib/supabaseApi";
+import { uploadDocument, toggleTrialBookmark } from "../lib/supabaseApi";
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
 
@@ -157,17 +157,24 @@ export function TrialDetail() {
               
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (!user) {
                     navigate("/patient-portal");
+                  } else if (user.role === "Patient") {
+                    try {
+                      await toggleTrialBookmark(trial.id, true);
+                      showToast("Trial saved. Please contact your connected doctor to submit a formal application.", "success");
+                    } catch (e) {
+                      showToast("Failed to save trial.", "error");
+                    }
                   } else {
                     applyToTrial(trial);
                   }
                 }}
                 className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-4 text-base font-bold text-white shadow-lg shadow-teal/20 transition-all hover:shadow-xl hover:-translate-y-0.5"
               >
-                <UserRoundCheck className="h-5 w-5" aria-hidden="true" />
-                Express Interest / Apply
+                <Bookmark className="h-5 w-5" aria-hidden="true" />
+                {user?.role === "Patient" ? "Show Interest & Save Trial" : "Submit Application"}
               </button>
             </div>
             

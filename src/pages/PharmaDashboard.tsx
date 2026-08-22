@@ -2,9 +2,9 @@ import { FlaskConical, Link2, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus } from "../lib/supabaseApi";
+import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus } from "../lib/supabaseApi";
 
-type TabId = "drugs" | "collaborations" | "requests";
+type TabId = "drugs" | "collaborations" | "requests" | "proposals" | "enrollments";
 
 export function PharmaDashboard() {
   const { user, showToast } = useApp();
@@ -15,7 +15,13 @@ export function PharmaDashboard() {
   const [collaborations, setCollaborations] = useState<any[]>([]);
   
   const [showAddForm, setShowAddForm] = useState(false);
-  const [drugForm, setDrugForm] = useState({ drugName: "", therapeuticArea: "", phase: "Pre-clinical", description: "" });
+  const [drugForm, setDrugForm] = useState({ drugName: "", therapeuticArea: "", targetIndication: "", mechanismOfAction: "", phase: "Pre-clinical", description: "" });
+
+  const [proposedTrials, setProposedTrials] = useState<any[]>([]);
+  const [showProposeForm, setShowProposeForm] = useState(false);
+  const [trialForm, setTrialForm] = useState({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "" });
+
+  const [enrollments, setEnrollments] = useState<any[]>([]);
 
   useEffect(() => {
     if (!user || user.role !== "Pharma Company") {
@@ -37,6 +43,8 @@ export function PharmaDashboard() {
     if (!user) return;
     fetchPharmaDrugs(user.email).then(setDrugs).catch(console.error);
     fetchCroPharmaCollaborations(user.email, "Pharma Company").then(setCollaborations).catch(console.error);
+    fetchPharmaTrials(user.email).then(setProposedTrials).catch(console.error);
+    fetchPharmaApplications(user.email).then(setEnrollments).catch(console.error);
   }, [user]);
 
   const handleAddDrug = async (e: React.FormEvent) => {
@@ -48,17 +56,33 @@ export function PharmaDashboard() {
         companyName: user.name,
         drugName: drugForm.drugName,
         therapeuticArea: drugForm.therapeuticArea,
+        targetIndication: drugForm.targetIndication,
+        mechanismOfAction: drugForm.mechanismOfAction,
         phase: drugForm.phase,
         description: drugForm.description,
       });
       showToast("Drug added successfully!", "success");
       setShowAddForm(false);
-      setDrugForm({ drugName: "", therapeuticArea: "", phase: "Pre-clinical", description: "" });
+      setDrugForm({ drugName: "", therapeuticArea: "", targetIndication: "", mechanismOfAction: "", phase: "Pre-clinical", description: "" });
       const updated = await fetchPharmaDrugs(user.email);
       setDrugs(updated);
     } catch (error) {
       showToast("Failed to add drug.", "error");
     }
+  };
+
+  const handleProposeFromDrug = (d: any) => {
+    setTrialForm({
+      title: d.drug_name,
+      area: d.therapeutic_area,
+      phase: d.phase,
+      location: "",
+      state: "",
+      description: d.description,
+      eligibility: ""
+    });
+    setActiveTab("proposals");
+    setShowProposeForm(true);
   };
 
   const handleStatus = async (id: string, status: "Accepted" | "Rejected") => {
@@ -69,8 +93,36 @@ export function PharmaDashboard() {
         const updated = await fetchCroPharmaCollaborations(user.email, "Pharma Company");
         setCollaborations(updated);
       }
-    } catch {
+    } catch (error) {
       showToast("Failed to update status", "error");
+    }
+  };
+
+  const handleProposeTrial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    try {
+      await proposeTrial({
+        title: trialForm.title,
+        area: trialForm.area,
+        phase: trialForm.phase,
+        location: trialForm.location,
+        state: trialForm.state,
+        sponsorType: "Pharma/Biotech",
+        sponsor: user.name,
+        principalInvestigator: "Pending Assignment",
+        description: trialForm.description,
+        fullDescription: trialForm.description,
+        eligibility: trialForm.eligibility,
+        proposerEmail: user.email
+      });
+      showToast("Trial proposed successfully! Awaiting Admin verification.", "success");
+      setShowProposeForm(false);
+      setTrialForm({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "" });
+      const updated = await fetchPharmaTrials(user.email);
+      setProposedTrials(updated);
+    } catch (error) {
+      showToast("Failed to propose trial.", "error");
     }
   };
 
@@ -131,20 +183,33 @@ export function PharmaDashboard() {
               <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Requests</div>
               {pendingRequests.length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{pendingRequests.length}</span>}
             </button>
+            <button onClick={() => setActiveTab("proposals")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "proposals" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <Plus className="h-5 w-5" /> Trial Proposals
+            </button>
+            <button onClick={() => setActiveTab("enrollments")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "enrollments" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Patient Enrollments</div>
+              {enrollments.filter(e => e.status === "Pending").length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{enrollments.filter(e => e.status === "Pending").length}</span>}
+            </button>
           </nav>
         </aside>
 
-        {/* Main Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-10 bg-slate-50 relative">
           <header className="mb-10 flex items-center justify-between border-b border-slate-200/60 pb-6">
             <h1 className="text-3xl font-extrabold text-navy tracking-tight flex items-center gap-3">
               {activeTab === "drugs" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><FlaskConical className="h-6 w-6" /></span> Drug Portfolio</>}
               {activeTab === "collaborations" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Link2 className="h-6 w-6" /></span> Active CRO Collaborations</>}
               {activeTab === "requests" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Inbound CRO Requests</>}
+              {activeTab === "proposals" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Plus className="h-6 w-6" /></span> Trial Proposals</>}
+              {activeTab === "enrollments" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Patient Enrollments</>}
             </h1>
             {activeTab === "drugs" && (
               <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowAddForm(!showAddForm)}>
                 <Plus className="mr-2 h-5 w-5" /> Add Drug
+              </button>
+            )}
+            {activeTab === "proposals" && (
+              <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowProposeForm(!showProposeForm)}>
+                <Plus className="mr-2 h-5 w-5" /> Propose Trial
               </button>
             )}
           </header>
@@ -158,14 +223,24 @@ export function PharmaDashboard() {
                   <label className="block"><span className="form-label">Drug Name</span>
                     <input required className="form-field" value={drugForm.drugName} onChange={e => setDrugForm({...drugForm, drugName: e.target.value})} />
                   </label>
-                  <label className="block"><span className="form-label">Therapeutic Area</span>
-                    <input required className="form-field" placeholder="e.g. Oncology" value={drugForm.therapeuticArea} onChange={e => setDrugForm({...drugForm, therapeuticArea: e.target.value})} />
-                  </label>
-                  <label className="block"><span className="form-label">Trial Phase</span>
-                    <select className="form-field" value={drugForm.phase} onChange={e => setDrugForm({...drugForm, phase: e.target.value})}>
-                      <option>Pre-clinical</option><option>Phase I</option><option>Phase II</option><option>Phase III</option>
-                    </select>
-                  </label>
+                  <div className="grid grid-cols-2 gap-4 block">
+                    <label className="block"><span className="form-label">Therapeutic Area</span>
+                      <input required className="form-field" placeholder="e.g. Oncology" value={drugForm.therapeuticArea} onChange={e => setDrugForm({...drugForm, therapeuticArea: e.target.value})} />
+                    </label>
+                    <label className="block"><span className="form-label">Target Indication (Optional)</span>
+                      <input className="form-field" placeholder="e.g. NSCLC" value={drugForm.targetIndication} onChange={e => setDrugForm({...drugForm, targetIndication: e.target.value})} />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 block">
+                    <label className="block"><span className="form-label">Trial Phase</span>
+                      <select className="form-field" value={drugForm.phase} onChange={e => setDrugForm({...drugForm, phase: e.target.value})}>
+                        <option>Pre-clinical</option><option>Phase I</option><option>Phase II</option><option>Phase III</option>
+                      </select>
+                    </label>
+                    <label className="block"><span className="form-label">Mechanism of Action (Optional)</span>
+                      <input className="form-field" placeholder="e.g. EGFR inhibitor" value={drugForm.mechanismOfAction} onChange={e => setDrugForm({...drugForm, mechanismOfAction: e.target.value})} />
+                    </label>
+                  </div>
                   <label className="block md:col-span-2"><span className="form-label">Description</span>
                     <textarea required className="form-field" rows={3} value={drugForm.description} onChange={e => setDrugForm({...drugForm, description: e.target.value})} />
                   </label>
@@ -183,11 +258,34 @@ export function PharmaDashboard() {
                   <div className="flex items-start justify-between">
                     <div>
                       <h4 className="font-bold text-navy">{d.drug_name}</h4>
-                      <p className="text-sm text-slate-500">{d.therapeutic_area}</p>
+                      <p className="text-sm text-slate-500">
+                        {d.therapeutic_area}
+                        {d.target_indication && ` • ${d.target_indication}`}
+                      </p>
+                      {d.mechanism_of_action && (
+                        <p className="text-xs text-slate-400 mt-0.5">MoA: {d.mechanism_of_action}</p>
+                      )}
                     </div>
                     <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{d.phase}</span>
                   </div>
                   <p className="mt-3 text-sm text-slate-600 line-clamp-3">{d.description}</p>
+                  <div className="mt-4 flex justify-end">
+                    {(() => {
+                      const existingTrial = proposedTrials.find(t => t.title === d.drug_name);
+                      if (existingTrial) {
+                        return (
+                          <span className={`px-3 py-1.5 rounded-md text-xs font-bold ${existingTrial.approval_status === "Approved" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                            Trial {existingTrial.approval_status}
+                          </span>
+                        );
+                      }
+                      return (
+                        <button onClick={() => handleProposeFromDrug(d)} className="text-xs font-bold text-teal hover:text-navy px-3 py-1.5 bg-teal/10 hover:bg-teal/20 rounded-md transition-colors">
+                          Propose as Trial
+                        </button>
+                      );
+                    })()}
+                  </div>
                 </div>
               ))}
               {drugs.length === 0 && !showAddForm && <div className="col-span-full py-12 text-center text-slate-500">No drugs added yet.</div>}
@@ -232,8 +330,144 @@ export function PharmaDashboard() {
             {activeCollabs.length === 0 && <div className="col-span-full py-12 text-center text-slate-500">No active collaborations yet.</div>}
           </div>
         )}
+
+        {activeTab === "proposals" && (
+          <div className="space-y-6">
+            {showProposeForm && (
+              <form onSubmit={handleProposeTrial} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h3 className="mb-4 text-lg font-bold text-navy">Propose New Clinical Trial</h3>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="block"><span className="form-label">Trial Title</span>
+                    <input required className="form-field" value={trialForm.title} onChange={e => setTrialForm({...trialForm, title: e.target.value})} />
+                  </label>
+                  <label className="block"><span className="form-label">Therapeutic Area</span>
+                    <input required className="form-field" placeholder="e.g. Oncology" value={trialForm.area} onChange={e => setTrialForm({...trialForm, area: e.target.value})} />
+                  </label>
+                  <label className="block"><span className="form-label">Trial Phase</span>
+                    <select className="form-field" value={trialForm.phase} onChange={e => setTrialForm({...trialForm, phase: e.target.value})}>
+                      <option>Phase I</option><option>Phase II</option><option>Phase III</option><option>Phase IV</option>
+                    </select>
+                  </label>
+                  <label className="block"><span className="form-label">Location (City)</span>
+                    <input required className="form-field" value={trialForm.location} onChange={e => setTrialForm({...trialForm, location: e.target.value})} />
+                  </label>
+                  <label className="block"><span className="form-label">State</span>
+                    <input required className="form-field" value={trialForm.state} onChange={e => setTrialForm({...trialForm, state: e.target.value})} />
+                  </label>
+                  <label className="block md:col-span-2"><span className="form-label">Description</span>
+                    <textarea required className="form-field" rows={3} value={trialForm.description} onChange={e => setTrialForm({...trialForm, description: e.target.value})} />
+                  </label>
+                  <label className="block md:col-span-2"><span className="form-label">Eligibility Criteria</span>
+                    <textarea required className="form-field" rows={2} value={trialForm.eligibility} onChange={e => setTrialForm({...trialForm, eligibility: e.target.value})} />
+                  </label>
+                </div>
+                <div className="mt-4 flex justify-end gap-3">
+                  <button type="button" className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => setShowProposeForm(false)}>Cancel</button>
+                  <button type="submit" className="rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90">Submit for Verification</button>
+                </div>
+              </form>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {proposedTrials.map(t => (
+                <div key={t.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h4 className="font-bold text-navy">{t.title}</h4>
+                      <p className="text-sm text-slate-500">{t.area}</p>
+                    </div>
+                    <span className={`rounded-full px-2 py-1 text-xs font-semibold ${t.approval_status === "Approved" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                      {t.approval_status}
+                    </span>
+                  </div>
+                  <p className="mt-3 text-sm text-slate-600 line-clamp-3">{t.description}</p>
+                  <div className="mt-4 text-xs font-bold text-slate-400">
+                    Phase: {t.phase} | Location: {t.location}
+                  </div>
+                </div>
+              ))}
+              {proposedTrials.length === 0 && !showProposeForm && <div className="col-span-full py-12 text-center text-slate-500">No trials proposed yet.</div>}
+            </div>
+          </div>
+        )}
+      {activeTab === "enrollments" && (
+        <div className="animate-in fade-in duration-300 pt-8">
+          <section className="py-8">
+            <div className="container-page">
+              <div className="mb-6">
+                <h2 className="text-2xl font-extrabold text-navy">Patient Enrollments</h2>
+                <p className="text-slate-500">Review patient applications submitted by doctors for your approved clinical trials.</p>
+              </div>
+
+              <div className="grid gap-6">
+                  {enrollments.filter(app => app.status === "Accepted").length === 0 ? (
+                    <div className="contrast-panel rounded-md border border-slate-200 bg-white p-8 text-center shadow-sm">
+                      <p className="text-slate-500">No active patient enrollments for your trials yet.</p>
+                    </div>
+                  ) : (
+                    enrollments.filter(app => app.status === "Accepted").map((app) => (
+                      <div key={app.id} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                      <div className="flex flex-col lg:flex-row gap-6 justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-teal">Trial:</span>
+                            <span className="text-sm font-bold text-navy">{app.trialTitle}</span>
+                          </div>
+                          
+                          <h3 className="text-xl font-bold text-navy mb-4">
+                            {app.patientName}
+                          </h3>
+                          
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-md border border-slate-100 mb-4 text-sm">
+                            <div><span className="block text-slate-500 font-bold mb-1">Age</span>{app.age}</div>
+                            <div><span className="block text-slate-500 font-bold mb-1">Gender</span>{app.gender}</div>
+                            <div><span className="block text-slate-500 font-bold mb-1">Cancer Type</span>{app.cancerType}</div>
+                            <div><span className="block text-slate-500 font-bold mb-1">Stage</span>{app.cancerStage}</div>
+                            <div className="col-span-2"><span className="block text-slate-500 font-bold mb-1">Biomarkers</span>{app.biomarkers || "None"}</div>
+                            <div className="col-span-2"><span className="block text-slate-500 font-bold mb-1">ECOG Status</span>{app.performanceStatus}</div>
+                            <div className="col-span-4"><span className="block text-slate-500 font-bold mb-1">Prior Treatments</span>{app.priorTreatments || "None"}</div>
+                          </div>
+                          
+                          <div>
+                            <span className="block text-slate-500 font-bold mb-1 text-sm">Doctor's Clinical Summary</span>
+                            <p className="text-sm text-slate-700 bg-white p-3 rounded border border-slate-200">{app.summary}</p>
+                          </div>
+                          
+                          <div className="mt-4 text-sm text-slate-500">
+                            <span className="font-bold">Applicant:</span> {app.applicantType} ({app.applicantEmail}) 
+                            {app.doctorName && ` | Doctor: ${app.doctorName}`}
+                          </div>
+                        </div>
+                        
+                        <div className="shrink-0 flex flex-col gap-3 min-w-[150px] text-right">
+                          <div className="mb-2">
+                            <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${
+                              app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
+                              app.status.startsWith("Rejected") ? "bg-red-100 text-red-800" :
+                              app.status === "Withdrawn" ? "bg-slate-100 text-slate-600" :
+                              "bg-amber-100 text-amber-800"
+                            }`}>
+                              {app.status}
+                            </span>
+                          </div>
+                          
+                          {app.rejectionReason && (
+                            <div className="text-left mt-2 text-xs text-red-600 bg-red-50 p-2 rounded">
+                              <span className="font-bold">Reason:</span> {app.rejectionReason}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
       </main>
     </div>
-    </div>
-  );
+  </div>
+);
 }

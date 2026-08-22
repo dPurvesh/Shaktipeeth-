@@ -1,13 +1,14 @@
 import { Activity, FileText, FlaskConical, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchDoctorPatients, fetchDoctorPatientConnections, fetchDoctorConsentRequests, fetchActiveTreatments } from "../../lib/supabaseApi";
+import { fetchDoctorPatients, fetchDoctorPatientConnections, fetchDoctorConsentRequests, fetchActiveTreatments, fetchTrials } from "../../lib/supabaseApi";
 import { useApp } from "../../context/AppContext";
+import { supabase } from "../../lib/supabase";
 
 export function DashboardOverview() {
   const { user } = useApp();
   const [stats, setStats] = useState({
     totalPatients: 0,
-    activeTrials: 0, // Mocked for now or calculated later
+    activeTrials: 0,
     patientsEnrolled: 0,
     pendingRequests: 0,
     pendingConsents: 0,
@@ -19,28 +20,46 @@ export function DashboardOverview() {
     async function loadStats() {
       if (!user) return;
       try {
-        const patients = await fetchDoctorPatients(user.email);
-        const connections = await fetchDoctorPatientConnections(user.email);
-        const consents = await fetchDoctorConsentRequests(user.email);
-        const treatments = await fetchActiveTreatments(user.email);
+        const [patients, connections, consents, treatments, allTrials] = await Promise.all([
+          fetchDoctorPatients(user.email),
+          fetchDoctorPatientConnections(user.email),
+          fetchDoctorConsentRequests(user.email),
+          fetchActiveTreatments(user.email),
+          fetchTrials(),
+        ]);
+
+        // Fetch actual treatment log count for this doctor this month
+        let treatmentLogsCount = 0;
+        if (supabase) {
+          const startOfMonth = new Date();
+          startOfMonth.setDate(1);
+          startOfMonth.setHours(0, 0, 0, 0);
+          const { count } = await supabase
+            .from("treatment_logs")
+            .select("id", { count: "exact", head: true })
+            .ilike("doctor_email", user.email)
+            .gte("created_at", startOfMonth.toISOString());
+          treatmentLogsCount = count ?? 0;
+        }
+
         if (!active) return;
 
         setStats({
           totalPatients: patients.length,
-          activeTrials: 0, // TODO: Fetch trials this doctor is PI of or involved in
+          // Bug #2 fix: only count trials that are actually "Recruiting", not all trials as fallback
+          activeTrials: allTrials.filter((t: any) => t.status === "Recruiting").length,
           patientsEnrolled: treatments.length,
           pendingRequests: connections.filter((c: any) => c.status === "Pending").length,
           pendingConsents: consents.filter((c: any) => c.status === "pending").length,
-          treatmentLogs: 0, // TODO: Count treatment logs
+          // Bug #1 fix: use real DB count, not treatments.length * 2
+          treatmentLogs: treatmentLogsCount,
         });
       } catch (err) {
         console.error(err);
       }
     }
     void loadStats();
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [user]);
 
   const cards = [
@@ -49,7 +68,7 @@ export function DashboardOverview() {
     { label: "Patients Enrolled", value: stats.patientsEnrolled, icon: Activity, color: "text-teal", bg: "bg-teal/10" },
     { label: "Pending Connection Requests", value: stats.pendingRequests, icon: Users, color: "text-orange-600", bg: "bg-orange-100" },
     { label: "Pending Consent Requests", value: stats.pendingConsents, icon: FileText, color: "text-yellow-600", bg: "bg-yellow-100" },
-    { label: "Treatment Logs (Month)", value: stats.treatmentLogs, icon: FileText, color: "text-green-600", bg: "bg-green-100" },
+    { label: "Treatment Logs (This Month)", value: stats.treatmentLogs, icon: FileText, color: "text-green-600", bg: "bg-green-100" },
   ];
 
   return (

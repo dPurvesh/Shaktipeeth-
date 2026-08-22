@@ -22,6 +22,33 @@ export interface Trial {
   inclusion: string[];
   exclusion: string[];
   sites: string[];
+  approvalStatus?: string;
+  proposerEmail?: string;
+}
+
+export interface TrialApplication {
+  id: string;
+  trialId: string;
+  trialTitle: string;
+  patientName: string;
+  patientEmail: string;
+  patientPhone: string;
+  doctorName: string;
+  doctorContact: string;
+  applicantType: string;
+  applicantEmail: string;
+  pharmaEmail: string;
+  age: string;
+  gender: string;
+  cancerType: string;
+  cancerStage: string;
+  biomarkers: string;
+  priorTreatments: string;
+  performanceStatus: string;
+  summary: string;
+  rejectionReason?: string;
+  status: "Pending Admin Approval" | "Pending Pharma Approval" | "Accepted" | "Rejected by Admin" | "Rejected by Pharma" | "Withdrawn" | "Submitted";
+  createdAt: string;
 }
 
 export interface NewsItem {

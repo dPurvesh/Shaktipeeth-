@@ -159,6 +159,13 @@ export function CroDashboard() {
                     <div>
                       <h4 className="font-bold text-navy">{d.drug_name}</h4>
                       <p className="text-xs font-semibold uppercase text-teal">{d.company_name}</p>
+                      <p className="text-sm text-slate-500 mt-1">
+                        {d.therapeutic_area}
+                        {d.target_indication && ` • ${d.target_indication}`}
+                      </p>
+                      {d.mechanism_of_action && (
+                        <p className="text-xs text-slate-400 mt-0.5">MoA: {d.mechanism_of_action}</p>
+                      )}
                     </div>
                     <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{d.phase}</span>
                   </div>
