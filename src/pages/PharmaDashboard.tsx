@@ -1,10 +1,10 @@
-import { FlaskConical, Link2, Plus, Users } from "lucide-react";
+import { FlaskConical, Link2, Plus, Users, UserRoundCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus } from "../lib/supabaseApi";
+import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus, fetchCroRecruitmentRequests, decideCroRecruitmentRequest } from "../lib/supabaseApi";
 
-type TabId = "drugs" | "collaborations" | "requests" | "proposals" | "enrollments";
+type TabId = "drugs" | "collaborations" | "requests" | "proposals" | "enrollments" | "cro-recruitment";
 
 export function PharmaDashboard() {
   const { user, showToast } = useApp();
@@ -19,9 +19,10 @@ export function PharmaDashboard() {
 
   const [proposedTrials, setProposedTrials] = useState<any[]>([]);
   const [showProposeForm, setShowProposeForm] = useState(false);
-  const [trialForm, setTrialForm] = useState({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "" });
+  const [trialForm, setTrialForm] = useState({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "", needsCroRecruitment: false, targetInvestigatorSpecialty: "", targetInvestigatorCount: "" });
 
   const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [croRecruitmentRequests, setCroRecruitmentRequests] = useState<any[]>([]);
 
   useEffect(() => {
     if (!user || user.role !== "Pharma Company") {
@@ -45,6 +46,7 @@ export function PharmaDashboard() {
     fetchCroPharmaCollaborations(user.email, "Pharma Company").then(setCollaborations).catch(console.error);
     fetchPharmaTrials(user.email).then(setProposedTrials).catch(console.error);
     fetchPharmaApplications(user.email).then(setEnrollments).catch(console.error);
+    fetchCroRecruitmentRequests(user.email).then(setCroRecruitmentRequests).catch(console.error);
   }, [user]);
 
   const handleAddDrug = async (e: React.FormEvent) => {
@@ -98,6 +100,27 @@ export function PharmaDashboard() {
     }
   };
 
+  const handleCroRequestDecision = async (request: any, status: "Accepted" | "Rejected") => {
+    try {
+      await decideCroRecruitmentRequest(request, status);
+      showToast(`CRO recruitment request ${status.toLowerCase()}.`, "success");
+      if (user) setCroRecruitmentRequests(await fetchCroRecruitmentRequests(user.email));
+    } catch (error) {
+      showToast("Could not update the CRO recruitment request.", "error");
+    }
+  };
+
+  const handleEnrollmentDecision = async (id: string, status: "Accepted" | "Rejected by Pharma") => {
+    if (!user) return;
+    try {
+      await updateApplicationStatus(id, status, undefined, { email: user.email, role: "pharma" });
+      showToast(status === "Accepted" ? "Patient application approved. The doctor has been notified." : "Patient application declined.", "success");
+      setEnrollments(await fetchPharmaApplications(user.email));
+    } catch (error) {
+      showToast("Could not update the patient application.", "error");
+    }
+  };
+
   const handleProposeTrial = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -115,10 +138,13 @@ export function PharmaDashboard() {
         fullDescription: trialForm.description,
         eligibility: trialForm.eligibility,
         proposerEmail: user.email
+        , needsCroRecruitment: trialForm.needsCroRecruitment
+        , targetInvestigatorSpecialty: trialForm.targetInvestigatorSpecialty
+        , targetInvestigatorCount: Number(trialForm.targetInvestigatorCount) || null
       });
       showToast("Trial proposed successfully! Awaiting Admin verification.", "success");
       setShowProposeForm(false);
-      setTrialForm({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "" });
+      setTrialForm({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "", needsCroRecruitment: false, targetInvestigatorSpecialty: "", targetInvestigatorCount: "" });
       const updated = await fetchPharmaTrials(user.email);
       setProposedTrials(updated);
     } catch (error) {
@@ -186,6 +212,10 @@ export function PharmaDashboard() {
             <button onClick={() => setActiveTab("proposals")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "proposals" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
               <Plus className="h-5 w-5" /> Trial Proposals
             </button>
+            <button onClick={() => setActiveTab("cro-recruitment")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "cro-recruitment" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
+              <div className="flex items-center gap-3"><UserRoundCheck className="h-5 w-5" /> CRO Recruitment</div>
+              {croRecruitmentRequests.filter(r => r.status === "Requested").length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{croRecruitmentRequests.filter(r => r.status === "Requested").length}</span>}
+            </button>
             <button onClick={() => setActiveTab("enrollments")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "enrollments" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
               <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Patient Enrollments</div>
               {enrollments.filter(e => e.status === "Pending").length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{enrollments.filter(e => e.status === "Pending").length}</span>}
@@ -201,6 +231,7 @@ export function PharmaDashboard() {
               {activeTab === "requests" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Inbound CRO Requests</>}
               {activeTab === "proposals" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Plus className="h-6 w-6" /></span> Trial Proposals</>}
               {activeTab === "enrollments" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Patient Enrollments</>}
+              {activeTab === "cro-recruitment" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><UserRoundCheck className="h-6 w-6" /></span> CRO Recruitment Requests</>}
             </h1>
             {activeTab === "drugs" && (
               <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowAddForm(!showAddForm)}>
@@ -360,6 +391,14 @@ export function PharmaDashboard() {
                   <label className="block md:col-span-2"><span className="form-label">Eligibility Criteria</span>
                     <textarea required className="form-field" rows={2} value={trialForm.eligibility} onChange={e => setTrialForm({...trialForm, eligibility: e.target.value})} />
                   </label>
+                  <label className="flex items-center gap-3 rounded-lg border border-teal/20 bg-teal/5 p-4 md:col-span-2">
+                    <input type="checkbox" checked={trialForm.needsCroRecruitment} onChange={e => setTrialForm({...trialForm, needsCroRecruitment: e.target.checked})} />
+                    <span className="font-bold text-navy">Needs CRO support for investigator recruitment</span>
+                  </label>
+                  {trialForm.needsCroRecruitment && <>
+                    <label className="block"><span className="form-label">Target investigator specialty</span><input required className="form-field" placeholder="e.g. Medical Oncology" value={trialForm.targetInvestigatorSpecialty} onChange={e => setTrialForm({...trialForm, targetInvestigatorSpecialty: e.target.value})} /></label>
+                    <label className="block"><span className="form-label">Target investigator count</span><input required type="number" min="1" className="form-field" value={trialForm.targetInvestigatorCount} onChange={e => setTrialForm({...trialForm, targetInvestigatorCount: e.target.value})} /></label>
+                  </>}
                 </div>
                 <div className="mt-4 flex justify-end gap-3">
                   <button type="button" className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => setShowProposeForm(false)}>Cancel</button>
@@ -390,14 +429,55 @@ export function PharmaDashboard() {
             </div>
           </div>
         )}
+      {activeTab === "cro-recruitment" && (
+        <div className="space-y-4">
+          {croRecruitmentRequests.map((request) => (
+            <article key={request.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div><p className="text-xs font-bold uppercase tracking-widest text-teal">{request.trials?.title || request.trial_id}</p><h3 className="mt-1 text-lg font-bold text-navy">{request.cro_verifications?.company_name || "Verified CRO"}</h3><p className="text-sm text-slate-600">{request.cro_verifications?.email}</p><p className="mt-2 text-sm text-slate-600">Target: {request.trials?.target_investigator_count || "Not specified"} investigators · {request.trials?.target_investigator_specialty || "Open specialty"}</p><p className="mt-2 text-sm italic text-slate-500">{request.message}</p></div>
+                <div className="flex items-center gap-2"><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{request.status}</span>{request.status === "Requested" && <><button type="button" onClick={() => void handleCroRequestDecision(request, "Rejected")} className="rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700">Reject</button><button type="button" onClick={() => void handleCroRequestDecision(request, "Accepted")} className="rounded-md bg-teal px-3 py-2 text-sm font-bold text-white">Accept CRO</button></>}</div>
+              </div>
+            </article>
+          ))}
+          {croRecruitmentRequests.length === 0 && <p className="rounded-xl bg-white p-8 text-slate-500">No CRO recruitment requests yet.</p>}
+        </div>
+      )}
       {activeTab === "enrollments" && (
         <div className="animate-in fade-in duration-300 pt-8">
           <section className="py-8">
             <div className="container-page">
               <div className="mb-6">
                 <h2 className="text-2xl font-extrabold text-navy">Patient Enrollments</h2>
-                <p className="text-slate-500">Review patient applications submitted by doctors for your approved clinical trials.</p>
+                <p className="text-slate-500">Review Admin-verified patient applications for your clinical trials. Only the minimum eligibility data is shared here.</p>
               </div>
+
+              {enrollments.filter(app => app.status === "Pending Pharma Acceptance").length > 0 && (
+                <section className="mb-8">
+                  <h3 className="mb-4 text-lg font-bold text-navy">Awaiting your decision</h3>
+                  <div className="grid gap-4">
+                    {enrollments.filter(app => app.status === "Pending Pharma Acceptance").map((app) => (
+                      <article key={app.id} className="contrast-panel rounded-md border border-amber-200 bg-amber-50/40 p-5 shadow-sm">
+                        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-wider text-teal">Admin verified · {app.trialTitle}</p>
+                            <h4 className="mt-1 text-xl font-bold text-navy">{app.patientName}</h4>
+                            <p className="text-sm text-slate-600">{app.patientEmail}</p>
+                            <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Cancer type</span>{app.cancerType || "Not provided"}</div>
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Stage</span>{app.cancerStage || "Not provided"}</div>
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Treating doctor</span>{app.doctorName || app.applicantEmail}</div>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 gap-3">
+                            <button onClick={() => void handleEnrollmentDecision(app.id, "Rejected by Pharma")} className="rounded-md border border-red-200 px-4 py-2 font-bold text-red-700 hover:bg-red-50">Decline</button>
+                            <button onClick={() => void handleEnrollmentDecision(app.id, "Accepted")} className="rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90">Approve</button>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               <div className="grid gap-6">
                   {enrollments.filter(app => app.status === "Accepted").length === 0 ? (

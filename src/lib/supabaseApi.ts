@@ -159,6 +159,9 @@ export type AdminSubmissionSummary = {
     pharmaEmail: string;
     status: string;
     createdAt: string;
+    needsCroRecruitment?: boolean;
+    targetInvestigatorSpecialty?: string | null;
+    targetInvestigatorCount?: number | null;
   }>;
   advocateVerificationRequests: Array<{
     id: string;
@@ -205,6 +208,9 @@ const toTrial = (row: TrialRow): Trial => ({
   sites: row.sites ?? [],
   approvalStatus: row.approval_status ?? "Approved",
   proposerEmail: row.proposer_email,
+  needsCroRecruitment: (row as any).needs_cro_recruitment ?? false,
+  targetInvestigatorSpecialty: (row as any).target_investigator_specialty ?? undefined,
+  targetInvestigatorCount: (row as any).target_investigator_count ?? null,
 });
 
 const fromTrial = (trial: Trial): TrialRow => ({
@@ -226,6 +232,9 @@ const fromTrial = (trial: Trial): TrialRow => ({
   sites: trial.sites,
   approval_status: trial.approvalStatus ?? "Approved",
   proposer_email: trial.proposerEmail,
+  needs_cro_recruitment: trial.needsCroRecruitment ?? false,
+  target_investigator_specialty: trial.targetInvestigatorSpecialty ?? null,
+  target_investigator_count: trial.targetInvestigatorCount ?? null,
 });
 
 export async function fetchTrials(searchTerm?: string) {
@@ -335,13 +344,12 @@ export async function applyPatientToTrial(payload: {
   return data;
 }
 
-export async function fetchApplicantSubmissions(email: string, type: string) {
+export async function fetchApplicantSubmissions(email: string, _type?: string) {
   const client = assertSupabase();
   const { data, error } = await client
     .from("trial_applications")
     .select("*")
     .eq("applicant_email", email)
-    .eq("applicant_type", type)
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data.map(mapDbAppToModel);
@@ -351,9 +359,12 @@ export async function fetchPharmaApplications(email: string) {
   const client = assertSupabase();
   const { data, error } = await client
     .from("trial_applications")
-    .select("*")
+    // Pharma reviewers receive only the minimum patient data needed to assess
+    // eligibility. Medical documents, contact numbers, and treatment history
+    // remain available to the Admin review team only.
+    .select("id, trial_id, trial_title, patient_name, patient_email, doctor_name, applicant_email, cancer_type, cancer_stage, status, rejection_reason, created_at")
     .eq("pharma_email", email)
-    .in("status", ["Pending Pharma Approval", "Accepted", "Rejected by Pharma", "Withdrawn"])
+    .in("status", ["Pending Pharma Acceptance", "Accepted", "Rejected by Pharma", "Withdrawn"])
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data.map(mapDbAppToModel);
@@ -367,7 +378,30 @@ export async function fetchAdminPendingApplications() {
     .eq("status", "Pending Admin Approval")
     .order("created_at", { ascending: false });
   if (error) throw error;
-  return data.map(mapDbAppToModel);
+  return Promise.all((data || []).map(async (row: any) => {
+    const app = mapDbAppToModel(row);
+    const doctorEmail = row.doctor_contact || row.applicant_email;
+    const [connectionResult, doctorResult, profileResult] = await Promise.all([
+      doctorEmail
+        ? client.from("patient_doctor_connections").select("status").ilike("patient_email", row.patient_email).ilike("doctor_email", doctorEmail).maybeSingle()
+        : Promise.resolve({ data: null }),
+      doctorEmail
+        ? client.from("doctor_verifications").select("status, doctor_name, hospital_name, nmr_number").ilike("email", doctorEmail).maybeSingle()
+        : Promise.resolve({ data: null }),
+      client.from("patient_profiles").select("document_path").ilike("email", row.patient_email).maybeSingle(),
+    ]);
+
+    const profileDocumentPath = profileResult.data?.document_path;
+    const profileDocumentUrl = profileDocumentPath ? await getDocumentUrl(profileDocumentPath) : "";
+    return {
+      ...app,
+      doctorConnectionStatus: connectionResult.data?.status || "Not found",
+      doctorVerificationStatus: doctorResult.data?.status || "Not found",
+      doctorHospital: doctorResult.data?.hospital_name || "Not provided",
+      doctorRegistration: doctorResult.data?.nmr_number || "Not provided",
+      patientProfileDocument: profileDocumentUrl || profileDocumentPath || "",
+    };
+  }));
 }
 
 export async function fetchAdminEnrollmentRegistry() {
@@ -386,16 +420,28 @@ export async function fetchPatientApplications(email: string) {
     .from("trial_applications")
     .select("*")
     .ilike("patient_email", email)
-    .eq("applicant_type", "Investigator")
     .order("created_at", { ascending: false });
   if (error) throw error;
   return data.map(mapDbAppToModel);
 }
 
-export async function updateApplicationStatus(id: string, status: "Accepted" | "Rejected" | "Withdrawn" | "Pending Admin Approval" | "Pending Pharma Approval" | "Rejected by Admin" | "Rejected by Pharma", reason?: string) {
+export async function updateApplicationStatus(
+  id: string,
+  status: "Accepted" | "Rejected" | "Withdrawn" | "Pending Admin Approval" | "Pending Pharma Acceptance" | "Rejected by Admin" | "Rejected by Pharma",
+  reason?: string,
+  reviewer?: { email: string; role: "admin" | "pharma" },
+) {
   const client = assertSupabase();
   const updatePayload: any = { status };
   if (reason) updatePayload.rejection_reason = reason;
+  if (reviewer?.role === "admin") {
+    updatePayload.admin_reviewed_at = new Date().toISOString();
+    updatePayload.admin_reviewed_by = reviewer.email;
+  }
+  if (reviewer?.role === "pharma") {
+    updatePayload.pharma_reviewed_at = new Date().toISOString();
+    updatePayload.pharma_reviewed_by = reviewer.email;
+  }
   
   const { error } = await client.from("trial_applications").update(updatePayload).eq("id", id);
   if (error) throw error;
@@ -1243,7 +1289,7 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     client.from("pharma_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, manufacturing_license, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
     client.from("cro_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, cro_registration_id, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
     client.from("patient_advocate_verifications").select("id, advocate_name, organization, email, phone, city, state, specialization, certification_id, org_affiliation, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
-    client.from("trials").select("id, title, proposer_email, approval_status, created_at").eq("approval_status", "Pending").order("created_at", { ascending: false }).limit(20)
+    client.from("trials").select("id, title, proposer_email, approval_status, created_at, needs_cro_recruitment, target_investigator_specialty, target_investigator_count").eq("approval_status", "Pending").order("created_at", { ascending: false }).limit(20)
   ]);
 
   const mappedVerifications = [
@@ -1343,6 +1389,9 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       pharmaEmail: t.proposer_email,
       status: t.approval_status,
       createdAt: t.created_at,
+      needsCroRecruitment: t.needs_cro_recruitment,
+      targetInvestigatorSpecialty: t.target_investigator_specialty,
+      targetInvestigatorCount: t.target_investigator_count,
     })),
     verificationRequests: mappedVerifications,
     advocateVerificationRequests: (advocateVerifications || []).map(v => ({
@@ -1782,7 +1831,7 @@ export async function fetchActiveTreatments(doctorEmail: string) {
   if (patients.length === 0) return [];
   const patientEmails = patients.map(p => p.email);
   try {
-    const { data, error } = await client.from("trial_applications").select("*").in("patient_email", patientEmails).eq("status", "Enrolled");
+    const { data, error } = await client.from("trial_applications").select("*").in("patient_email", patientEmails).in("status", ["Accepted", "Enrolled"]);
     if (error) return [];
     return (data || []).map((d: any) => ({
       id: d.id,
@@ -1795,6 +1844,28 @@ export async function fetchActiveTreatments(doctorEmail: string) {
   } catch (err) {
     return [];
   }
+}
+
+export async function fetchPatientActiveTreatments(patientEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("id, trial_id, trial_title, doctor_name, doctor_contact, cancer_type, cancer_stage, status, created_at, pharma_reviewed_at")
+    .ilike("patient_email", patientEmail)
+    .in("status", ["Accepted", "Enrolled"])
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []).map((item: any) => ({
+    id: item.id,
+    trialId: item.trial_id,
+    trialTitle: item.trial_title,
+    doctorName: item.doctor_name,
+    doctorContact: item.doctor_contact,
+    cancerType: item.cancer_type,
+    cancerStage: item.cancer_stage,
+    status: item.status,
+    startedAt: item.pharma_reviewed_at || item.created_at,
+  }));
 }
 
 export async function submitTreatmentLog(payload: any) {
@@ -2352,6 +2423,9 @@ export async function proposeTrial(payload: any) {
     sites: payload.sites || [],
     approval_status: "Pending",
     proposer_email: payload.proposerEmail,
+    needs_cro_recruitment: Boolean(payload.needsCroRecruitment),
+    target_investigator_specialty: payload.targetInvestigatorSpecialty || null,
+    target_investigator_count: payload.targetInvestigatorCount || null,
   });
   if (error) throw error;
 }
@@ -2369,4 +2443,124 @@ export async function fetchPharmaTrials(email: string) {
     return [];
   }
   return data || [];
+}
+
+// CRO investigator recruitment. These functions only query trial, CRO, and
+// verified-doctor data; they never query patient tables or patient records.
+export async function fetchCroRecruitmentOpportunities() {
+  const client = assertSupabase();
+  const { data, error } = await client.from("trials").select("*")
+    .eq("approval_status", "Approved").eq("needs_cro_recruitment", true)
+    .in("status", ["Recruiting", "Active"]);
+  if (error) throw error;
+  return data || [];
+}
+
+async function fetchCroVerificationId(croEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("cro_verifications").select("id, status").ilike("email", croEmail).eq("status", "Approved").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("CRO verification must be approved before requesting recruitment.");
+  return data.id as string;
+}
+
+export async function requestCroRecruitment(trialId: string, croEmail: string, pharmaEmail: string, message: string) {
+  const client = assertSupabase();
+  const croId = await fetchCroVerificationId(croEmail);
+  const { error } = await client.from("trial_cro_requests").upsert({ trial_id: trialId, cro_id: croId, pharma_email: pharmaEmail, message, status: "Requested" }, { onConflict: "trial_id,cro_id" });
+  if (error) throw error;
+}
+
+export async function fetchCroRecruitmentRequests(pharmaEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client.from("trial_cro_requests").select("*, trials(title, target_investigator_specialty, target_investigator_count), cro_verifications(company_name, contact_name, email, city, state)").ilike("pharma_email", pharmaEmail).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function decideCroRecruitmentRequest(request: any, status: "Accepted" | "Rejected") {
+  const client = assertSupabase();
+  const { error } = await client.from("trial_cro_requests").update({ status, updated_at: new Date().toISOString() }).eq("id", request.id);
+  if (error) throw error;
+  if (status === "Accepted") {
+    const { error: assignmentError } = await client.from("trial_cro_assignments").upsert({ trial_id: request.trial_id, cro_id: request.cro_id, pharma_email: request.pharma_email, status: "Active" }, { onConflict: "trial_id,cro_id" });
+    if (assignmentError) throw assignmentError;
+  }
+}
+
+export async function forceCloseCroAssignment(assignmentId: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("trial_cro_assignments").update({ status: "Closed", closed_at: new Date().toISOString() }).eq("id", assignmentId);
+  if (error) throw error;
+}
+
+export async function fetchAdminCroAssignments() {
+  const client = assertSupabase();
+  const { data, error } = await client.from("trial_cro_assignments").select("id, trial_id, pharma_email, status, trials(title), cro_verifications(company_name, email)").order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchCroCampaigns(croEmail: string) {
+  const client = assertSupabase();
+  const croId = await fetchCroVerificationId(croEmail);
+  const { data, error } = await client.from("trial_cro_assignments").select("*, trials(*)").eq("cro_id", croId).eq("status", "Active");
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchVerifiedDoctorDirectory() {
+  const client = assertSupabase();
+  const { data, error } = await client.from("doctor_verifications").select("id, doctor_name, email, hospital_name, city, state, specialization").eq("status", "Approved");
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchCroDoctorInvitations(croEmail: string) {
+  const client = assertSupabase();
+  const croId = await fetchCroVerificationId(croEmail);
+  const { data, error } = await client.from("cro_doctor_invitations").select("*, trials(title), doctor_verifications(doctor_name, email, hospital_name, city, state, specialization)").eq("cro_id", croId).order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function inviteDoctorToTrial(trialId: string, croEmail: string, doctorId: string, message: string) {
+  const client = assertSupabase();
+  const croId = await fetchCroVerificationId(croEmail);
+  const { data: assignment, error: assignmentError } = await client.from("trial_cro_assignments").select("id").eq("trial_id", trialId).eq("cro_id", croId).eq("status", "Active").maybeSingle();
+  if (assignmentError) throw assignmentError;
+  if (!assignment) throw new Error("CRO must have an active recruitment assignment for this trial.");
+  const { error } = await client.from("cro_doctor_invitations").upsert({ trial_id: trialId, cro_id: croId, doctor_id: doctorId, message, status: "Invited" }, { onConflict: "trial_id,cro_id,doctor_id" });
+  if (error) throw error;
+}
+
+export async function fetchDoctorCroInvitations(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data: doctor, error: doctorError } = await client.from("doctor_verifications").select("id").ilike("email", doctorEmail).maybeSingle();
+  if (doctorError) throw doctorError;
+  if (!doctor) return [];
+  const { data, error } = await client.from("cro_doctor_invitations").select("*, trials(title, area, phase, location, state), cro_verifications(company_name, email)").eq("doctor_id", doctor.id).eq("status", "Invited").order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function respondToCroDoctorInvitation(invitation: any, accepted: boolean) {
+  const client = assertSupabase();
+  const status = accepted ? "Accepted" : "Declined";
+  const { error } = await client.from("cro_doctor_invitations").update({ status, responded_at: new Date().toISOString() }).eq("id", invitation.id);
+  if (error) throw error;
+  if (accepted) {
+    const { error: investigatorError } = await client.from("trial_investigators").upsert({ trial_id: invitation.trial_id, doctor_id: invitation.doctor_id, cro_id: invitation.cro_id }, { onConflict: "trial_id,doctor_id" });
+    if (investigatorError) throw investigatorError;
+  }
+}
+
+export async function fetchInvestigatorTrials(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data: doctor, error: doctorError } = await client.from("doctor_verifications").select("id").ilike("email", doctorEmail).maybeSingle();
+  if (doctorError) throw doctorError;
+  if (!doctor) return [];
+  const { data, error } = await client.from("trial_investigators").select("trials(*)").eq("doctor_id", doctor.id);
+  if (error) throw error;
+  return (data || []).map((row: any) => row.trials).filter(Boolean);
 }

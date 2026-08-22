@@ -1,6 +1,6 @@
 import { Bell, Info, CheckCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchDoctorPatientConnections, fetchDoctorConsentRequests } from "../../lib/supabaseApi";
+import { fetchApplicantSubmissions, fetchDoctorPatientConnections, fetchDoctorConsentRequests, fetchDoctorCroInvitations, respondToCroDoctorInvitation } from "../../lib/supabaseApi";
 import { useApp } from "../../context/AppContext";
 
 export function Notifications() {
@@ -14,7 +14,11 @@ export function Notifications() {
       if (!user) return;
       try {
         const conns = await fetchDoctorPatientConnections(user.email);
-        const consents = await fetchDoctorConsentRequests(user.email);
+        const [consents, applications, croInvitations] = await Promise.all([
+          fetchDoctorConsentRequests(user.email),
+          fetchApplicantSubmissions(user.email),
+          fetchDoctorCroInvitations(user.email),
+        ]);
 
         if (!active) return;
         const items: any[] = [];
@@ -40,6 +44,20 @@ export function Notifications() {
           }
         }
 
+        for (const application of applications) {
+          if (application.status === "Pending Pharma Acceptance") {
+            items.push({ id: `app_admin_${application.id}`, title: "Clinical suitability approved", message: `${application.patientName}'s application for ${application.trialTitle} passed final Admin clinical review and is awaiting Pharma's formal acceptance.`, time: new Date(application.createdAt).toLocaleDateString(), read: false });
+          } else if (application.status === "Accepted") {
+            items.push({ id: `app_approved_${application.id}`, title: "Trial application approved", message: `${application.patientName}'s application for ${application.trialTitle} has been approved by the Pharma sponsor.`, time: new Date(application.createdAt).toLocaleDateString(), read: false });
+          } else if (application.status.startsWith("Rejected")) {
+            items.push({ id: `app_rejected_${application.id}`, title: "Trial application not approved", message: `${application.patientName}'s application for ${application.trialTitle} was not approved.`, time: new Date(application.createdAt).toLocaleDateString(), read: false });
+          }
+        }
+
+        for (const invitation of croInvitations) {
+          items.push({ id: `cro_${invitation.id}`, title: "Principal Investigator invitation", message: `${invitation.cro_verifications?.company_name || "A CRO"} invited you to join ${invitation.trials?.title || "a trial"} as Principal Investigator.`, time: new Date(invitation.created_at).toLocaleDateString(), read: false, croInvitation: invitation });
+        }
+
         setNotifications(items);
       } catch (err) {}
     }
@@ -59,6 +77,15 @@ export function Notifications() {
 
   const isRead = (n: any) => n.read || readIds.has(n.id);
   const unreadCount = notifications.filter(n => !isRead(n)).length;
+
+  async function respondToInvitation(notification: any, accepted: boolean) {
+    try {
+      await respondToCroDoctorInvitation(notification.croInvitation, accepted);
+      setNotifications((current) => current.filter((item) => item.id !== notification.id));
+    } catch (error) {
+      console.error(error);
+    }
+  }
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -109,6 +136,12 @@ export function Notifications() {
                   <h3 className={`text-base font-bold ${read ? 'text-slate-700' : 'text-navy'}`}>{notif.title}</h3>
                   <p className="mt-1 text-sm text-slate-600">{notif.message}</p>
                   <p className="mt-2 text-xs font-medium text-slate-400">{notif.time}</p>
+                  {notif.croInvitation && (
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" onClick={() => void respondToInvitation(notif, false)} className="rounded border border-red-200 px-3 py-1 text-xs font-bold text-red-700">Decline</button>
+                      <button type="button" onClick={() => void respondToInvitation(notif, true)} className="rounded bg-teal px-3 py-1 text-xs font-bold text-white">Accept as PI</button>
+                    </div>
+                  )}
                 </div>
                 {/* Bug #11 fix: per-notification mark as read button */}
                 {!read && (
