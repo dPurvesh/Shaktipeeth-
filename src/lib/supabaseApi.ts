@@ -927,8 +927,12 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
 
   const appRole = String(data.user.app_metadata?.role ?? "");
   const userRole = String(data.user.user_metadata?.role ?? "");
-  const validRoles = ["Patient", "Investigator", "Patient Advocate", "CRO", "Pharma Company"];
-  const role: Role = appRole.toLowerCase() === "admin" ? "Admin" : validRoles.includes(userRole) ? (userRole as Role) : "Patient";
+  const validRoles = ["Patient", "Investigator", "Patient Advocate", "CRO", "Pharma Company", "Admin"];
+  const role: Role = appRole.toLowerCase() === "admin" || userRole.toLowerCase() === "admin" 
+    ? "Admin" 
+    : validRoles.includes(userRole) 
+      ? (userRole as Role) 
+      : "Patient";
 
   return {
     name: String(data.user.user_metadata?.full_name ?? data.user.email.split("@")[0]?.replace(/[._-]/g, " ") ?? "User"),
@@ -1226,7 +1230,6 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     { data: applications },
     { data: proposals },
     { data: messages },
-    { data: events },
     { data: doctorVerifications },
     { data: pharmaVerifications },
     { data: croVerifications },
@@ -1238,7 +1241,6 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
     client.from("trial_applications").select("id, trial_title, patient_email, status").order("created_at", { ascending: false }).limit(20),
     client.from("stakeholder_trial_proposals").select("id, organization, trial_title, email, status").order("created_at", { ascending: false }).limit(20),
     client.from("contact_messages").select("id, name, email, query_type").order("created_at", { ascending: false }).limit(20),
-    client.from("event_registrations").select("id, name, email, event").order("created_at", { ascending: false }).limit(20),
     client.from("doctor_verifications").select("id, doctor_name, hospital_name, email, phone, city, state, specialization, nmr_number, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
     client.from("pharma_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, manufacturing_license, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
     client.from("cro_verifications").select("id, contact_name, company_name, email, phone, city, state, specialization, cro_registration_id, status, rejection_reason, verification_link, verification_document").order("created_at", { ascending: false }).limit(10),
@@ -1365,12 +1367,7 @@ export async function fetchAdminSubmissionSummary(): Promise<AdminSubmissionSumm
       email: row.email as string,
       queryType: row.query_type as string,
     })),
-    events: (events || []).map((row) => ({
-      id: row.id as string,
-      name: row.name as string,
-      email: row.email as string,
-      event: row.event as string,
-    })),
+    events: [],
   };
 }
 
@@ -2300,7 +2297,7 @@ export async function fetchCroPharmaCollaborations(userEmail: string, role: "CRO
   return data || [];
 }
 
-export async function requestCollaboration(payload: { croEmail: string; pharmaEmail: string; drugId: string; initiatedBy: "CRO" | "Pharma Company"; message: string; }) {
+export async function requestCollaboration(payload: { croEmail: string; pharmaEmail: string; drugId: string; initiatedBy: "CRO" | "Pharma Company"; message: string; numberOfDoctors: number; totalBudget: string; }) {
   const client = assertSupabase();
   const { error } = await client.from("cro_pharma_collaborations").insert({
     cro_email: payload.croEmail,
@@ -2308,7 +2305,37 @@ export async function requestCollaboration(payload: { croEmail: string; pharmaEm
     drug_id: payload.drugId,
     initiated_by: payload.initiatedBy,
     message: payload.message,
+    number_of_doctors: payload.numberOfDoctors,
+    proposed_budget: payload.totalBudget,
   });
+  if (error) throw error;
+}
+
+export async function proposeDrugForResearch(drugId: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("pharma_drugs").update({ status: "Pending Approval" }).eq("id", drugId);
+  if (error) throw error;
+}
+
+export async function fetchAdminPendingResearchDrugs() {
+  const client = assertSupabase();
+  const { data, error } = await client.from("pharma_drugs").select("*").eq("status", "Pending Approval").order("created_at", { ascending: false });
+  if (error) {
+    console.error("fetchAdminPendingResearchDrugs error:", error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function approveDrugForResearch(drugId: string, status: "Approved for Research" | "Rejected") {
+  const client = assertSupabase();
+  const { error } = await client.from("pharma_drugs").update({ status }).eq("id", drugId);
+  if (error) throw error;
+}
+
+export async function assignDoctorsToResearch(collaborationId: string, assignedDoctors: string) {
+  const client = assertSupabase();
+  const { error } = await client.from("cro_pharma_collaborations").update({ assigned_doctors: assignedDoctors }).eq("id", collaborationId);
   if (error) throw error;
 }
 

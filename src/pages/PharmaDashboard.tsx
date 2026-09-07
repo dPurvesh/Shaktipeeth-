@@ -2,7 +2,7 @@ import { FlaskConical, Link2, Plus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus } from "../lib/supabaseApi";
+import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus, proposeDrugForResearch } from "../lib/supabaseApi";
 
 type TabId = "drugs" | "collaborations" | "requests" | "proposals" | "enrollments";
 
@@ -83,6 +83,19 @@ export function PharmaDashboard() {
     });
     setActiveTab("proposals");
     setShowProposeForm(true);
+  };
+
+  const handleProposeForResearch = async (drugId: string) => {
+    try {
+      await proposeDrugForResearch(drugId);
+      showToast("Drug proposed for research. Awaiting Admin approval.", "success");
+      if (user) {
+        const updated = await fetchPharmaDrugs(user.email);
+        setDrugs(updated);
+      }
+    } catch (error) {
+      showToast("Failed to propose drug for research.", "error");
+    }
   };
 
   const handleStatus = async (id: string, status: "Accepted" | "Rejected") => {
@@ -177,7 +190,7 @@ export function PharmaDashboard() {
               <FlaskConical className="h-5 w-5" /> My Drugs
             </button>
             <button onClick={() => setActiveTab("collaborations")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "collaborations" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <Link2 className="h-5 w-5" /> Active Collaborations
+              <Link2 className="h-5 w-5" /> Active Research
             </button>
             <button onClick={() => setActiveTab("requests")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "requests" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
               <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Requests</div>
@@ -197,7 +210,7 @@ export function PharmaDashboard() {
           <header className="mb-10 flex items-center justify-between border-b border-slate-200/60 pb-6">
             <h1 className="text-3xl font-extrabold text-navy tracking-tight flex items-center gap-3">
               {activeTab === "drugs" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><FlaskConical className="h-6 w-6" /></span> Drug Portfolio</>}
-              {activeTab === "collaborations" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Link2 className="h-6 w-6" /></span> Active CRO Collaborations</>}
+              {activeTab === "collaborations" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Link2 className="h-6 w-6" /></span> Active Research</>}
               {activeTab === "requests" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Inbound CRO Requests</>}
               {activeTab === "proposals" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Plus className="h-6 w-6" /></span> Trial Proposals</>}
               {activeTab === "enrollments" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Patient Enrollments</>}
@@ -272,17 +285,29 @@ export function PharmaDashboard() {
                   <div className="mt-4 flex justify-end">
                     {(() => {
                       const existingTrial = proposedTrials.find(t => t.title === d.drug_name);
-                      if (existingTrial) {
-                        return (
-                          <span className={`px-3 py-1.5 rounded-md text-xs font-bold ${existingTrial.approval_status === "Approved" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                            Trial {existingTrial.approval_status}
-                          </span>
-                        );
-                      }
+                      
                       return (
-                        <button onClick={() => handleProposeFromDrug(d)} className="text-xs font-bold text-teal hover:text-navy px-3 py-1.5 bg-teal/10 hover:bg-teal/20 rounded-md transition-colors">
-                          Propose as Trial
-                        </button>
+                        <div className="flex flex-col gap-2 w-full">
+                          {existingTrial ? (
+                            <span className={`block text-center w-full px-3 py-1.5 rounded-md text-xs font-bold ${existingTrial.approval_status === "Approved" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                              Trial {existingTrial.approval_status}
+                            </span>
+                          ) : (
+                            <button onClick={() => handleProposeFromDrug(d)} className="block w-full text-center text-xs font-bold text-teal hover:text-navy px-3 py-1.5 bg-teal/10 hover:bg-teal/20 rounded-md transition-colors">
+                              Propose as Public Trial
+                            </button>
+                          )}
+                          
+                          {d.status === "Internal" ? (
+                            <button onClick={() => handleProposeForResearch(d.id)} className="block w-full text-center text-xs font-bold text-white bg-navy hover:bg-navy/90 px-3 py-1.5 rounded-md transition-colors">
+                              Propose for Research (CROs)
+                            </button>
+                          ) : (
+                            <span className={`block text-center w-full px-3 py-1.5 rounded-md text-xs font-bold ${d.status === "Approved for Research" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                              Research {d.status}
+                            </span>
+                          )}
+                        </div>
                       );
                     })()}
                   </div>
@@ -301,6 +326,10 @@ export function PharmaDashboard() {
                   <h4 className="font-bold text-navy">CRO Request for {r.drug_name}</h4>
                   <p className="text-sm text-slate-600">From: {r.cro_email}</p>
                   <p className="mt-2 text-sm italic text-slate-500">"{r.message}"</p>
+                  <div className="mt-3 flex gap-3 text-xs font-bold text-slate-600">
+                    <span className="bg-slate-100 px-2 py-1 rounded">Doctors: {r.number_of_doctors || 1}</span>
+                    <span className="bg-slate-100 px-2 py-1 rounded">Budget: {r.proposed_budget || "Not specified"}</span>
+                  </div>
                 </div>
                 <div className="flex gap-2">
                   <button className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => handleStatus(r.id, "Rejected")}>Reject</button>
@@ -316,18 +345,28 @@ export function PharmaDashboard() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {activeCollabs.map(r => (
               <div key={r.id} className="rounded-xl border border-teal/20 bg-teal/5 p-5">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-teal/10 text-teal">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal/10 text-teal">
                     <Link2 className="h-5 w-5" />
                   </div>
-                  <div>
+                  <div className="flex-1">
                     <h4 className="font-bold text-navy">{r.drug_name}</h4>
-                    <p className="text-sm text-slate-600">Partner: {r.cro_email}</p>
+                    <p className="text-sm text-slate-600">CRO Partner: {r.cro_email}</p>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-500">
+                      <p>Budget: <span className="font-bold text-navy">{r.proposed_budget}</span></p>
+                      <p>Doctors: <span className="font-bold text-navy">{r.number_of_doctors}</span></p>
+                    </div>
                   </div>
                 </div>
+                {r.assigned_doctors && (
+                  <div className="mt-4 pt-3 border-t border-teal/10">
+                    <p className="text-xs uppercase tracking-wider font-bold text-slate-400 mb-1">Assigned Doctors</p>
+                    <p className="text-sm font-semibold text-navy bg-white p-2 rounded border border-slate-100">{r.assigned_doctors}</p>
+                  </div>
+                )}
               </div>
             ))}
-            {activeCollabs.length === 0 && <div className="col-span-full py-12 text-center text-slate-500">No active collaborations yet.</div>}
+            {activeCollabs.length === 0 && <div className="col-span-full py-12 text-center text-slate-500">No active research collaborations yet.</div>}
           </div>
         )}
 

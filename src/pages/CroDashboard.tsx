@@ -2,7 +2,7 @@ import { FlaskConical, Link2, Send, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, fetchCroPharmaCollaborations, requestCollaboration } from "../lib/supabaseApi";
+import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, fetchCroPharmaCollaborations, requestCollaboration, assignDoctorsToResearch } from "../lib/supabaseApi";
 
 type TabId = "opportunities" | "collaborations" | "pending";
 
@@ -16,6 +16,11 @@ export function CroDashboard() {
   
   const [requestingDrug, setRequestingDrug] = useState<any>(null);
   const [message, setMessage] = useState("");
+  const [numberOfDoctors, setNumberOfDoctors] = useState<number>(1);
+  const [totalBudget, setTotalBudget] = useState("");
+
+  const [assigningCollab, setAssigningCollab] = useState<any>(null);
+  const [assignedDoctorsInput, setAssignedDoctorsInput] = useState("");
 
   useEffect(() => {
     if (!user || user.role !== "CRO") {
@@ -49,10 +54,14 @@ export function CroDashboard() {
         drugId: requestingDrug.id,
         initiatedBy: "CRO",
         message: message,
+        numberOfDoctors: numberOfDoctors,
+        totalBudget: totalBudget,
       });
       showToast("Collaboration request sent!", "success");
       setRequestingDrug(null);
       setMessage("");
+      setNumberOfDoctors(1);
+      setTotalBudget("");
       const updated = await fetchCroPharmaCollaborations(user.email, "CRO");
       setCollaborations(updated);
     } catch (error) {
@@ -60,11 +69,26 @@ export function CroDashboard() {
     }
   };
 
+  const handleAssignDoctors = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !assigningCollab) return;
+    try {
+      await assignDoctorsToResearch(assigningCollab.id, assignedDoctorsInput);
+      showToast("Doctors assigned successfully!", "success");
+      setAssigningCollab(null);
+      setAssignedDoctorsInput("");
+      const updated = await fetchCroPharmaCollaborations(user.email, "CRO");
+      setCollaborations(updated);
+    } catch (error) {
+      showToast("Failed to assign doctors.", "error");
+    }
+  };
+
   const pendingRequests = collaborations.filter(c => c.status === "Pending");
   const activeCollabs = collaborations.filter(c => c.status === "Accepted");
   
-  // Filter out drugs we already have a pending or accepted request for
-  const availableDrugs = drugs.filter(d => !collaborations.some(c => c.drug_id === d.id));
+  // Filter out drugs we already have a pending or accepted request for, and ensure they are approved for research
+  const availableDrugs = drugs.filter(d => d.status === "Approved for Research" && !collaborations.some(c => c.drug_id === d.id));
 
   if (!user) return null;
 
@@ -142,8 +166,18 @@ export function CroDashboard() {
                   <p className="mt-1 text-sm text-slate-600">You are requesting to collaborate with {requestingDrug.company_name} on {requestingDrug.drug_name}.</p>
                   <label className="mt-4 block">
                     <span className="form-label">Message to Pharma</span>
-                    <textarea required rows={4} className="form-field" placeholder="Briefly describe your CRO's capabilities for this trial..." value={message} onChange={e => setMessage(e.target.value)} />
+                    <textarea required rows={3} className="form-field" placeholder="Briefly describe your CRO's capabilities for this trial..." value={message} onChange={e => setMessage(e.target.value)} />
                   </label>
+                  <div className="grid grid-cols-2 gap-4 mt-4">
+                    <label className="block">
+                      <span className="form-label">Number of Doctors</span>
+                      <input type="number" min="1" required className="form-field" value={numberOfDoctors} onChange={e => setNumberOfDoctors(parseInt(e.target.value) || 1)} />
+                    </label>
+                    <label className="block">
+                      <span className="form-label">Total Budget Estimate</span>
+                      <input required className="form-field" placeholder="e.g. $50,000" value={totalBudget} onChange={e => setTotalBudget(e.target.value)} />
+                    </label>
+                  </div>
                   <div className="mt-6 flex justify-end gap-3">
                     <button type="button" className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => setRequestingDrug(null)}>Cancel</button>
                     <button type="submit" className="rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90">Send Request</button>
@@ -196,6 +230,23 @@ export function CroDashboard() {
 
         {activeTab === "collaborations" && (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {assigningCollab && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                <form onSubmit={handleAssignDoctors} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+                  <h3 className="text-xl font-bold text-navy">Assign Doctors</h3>
+                  <p className="mt-1 text-sm text-slate-600">Enter the names of the doctors working on {assigningCollab.drug_name}.</p>
+                  <label className="mt-4 block">
+                    <span className="form-label">Doctor Names</span>
+                    <textarea required rows={3} className="form-field" placeholder="e.g. Dr. Smith, Dr. Patel" value={assignedDoctorsInput} onChange={e => setAssignedDoctorsInput(e.target.value)} />
+                  </label>
+                  <div className="mt-6 flex justify-end gap-3">
+                    <button type="button" className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => setAssigningCollab(null)}>Cancel</button>
+                    <button type="submit" className="rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90">Save Doctors</button>
+                  </div>
+                </form>
+              </div>
+            )}
+
             {activeCollabs.map(r => (
               <div key={r.id} className="rounded-xl border border-teal/20 bg-teal/5 p-5">
                 <div className="flex items-center gap-3">
@@ -207,6 +258,18 @@ export function CroDashboard() {
                     <p className="text-sm text-slate-600">Pharma: {r.pharma_company_name}</p>
                   </div>
                 </div>
+                {r.assigned_doctors && (
+                  <p className="mt-3 text-sm text-slate-700 font-medium bg-white p-2 rounded border border-slate-200">
+                    <span className="text-xs text-slate-500 block mb-1 uppercase tracking-wider">Assigned Doctors</span>
+                    {r.assigned_doctors}
+                  </p>
+                )}
+                <button className="mt-4 w-full rounded-md border border-teal text-teal px-4 py-2 text-sm font-bold hover:bg-teal hover:text-white transition-colors" onClick={() => {
+                  setAssigningCollab(r);
+                  setAssignedDoctorsInput(r.assigned_doctors || "");
+                }}>
+                  {r.assigned_doctors ? "Edit Assigned Doctors" : "Assign Doctors"}
+                </button>
               </div>
             ))}
             {activeCollabs.length === 0 && <div className="col-span-full py-12 text-center text-slate-500">No active collaborations yet.</div>}

@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BarChart3, CheckCircle2, Edit3, FilePlus2, Lock, Newspaper, Save, Trash2, UsersRound, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Edit3, FilePlus2, Lock, Newspaper, Save, Trash2, UsersRound, X, FlaskConical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
@@ -19,12 +19,13 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
-import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, type AdminSubmissionSummary } from "../lib/supabaseApi";
+import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, fetchAdminPendingResearchDrugs, approveDrugForResearch, type AdminSubmissionSummary } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const TABS = [
   { id: "overview", label: "Consortium Operations Overview" },
   { id: "trials", label: "Manage and Add Trials" },
+  { id: "research_drugs", label: "Drugs for Research" },
   { id: "users", label: "Manage and Approve Users" },
   { id: "memberships", label: "Manage Memberships" },
   { id: "advocates", label: "Patient Advocates" },
@@ -113,6 +114,7 @@ export function AdminDashboard() {
   const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
   const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
   const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
+  const [pendingResearchDrugs, setPendingResearchDrugs] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("overview");
 
   const isChecklistComplete = (requestId: string, roleType: string) => {
@@ -157,6 +159,9 @@ export function AdminDashboard() {
 
       const pendingApps = await fetchAdminPendingApplications();
       setPendingEnrollments(pendingApps);
+
+      const researchDrugs = await fetchAdminPendingResearchDrugs();
+      setPendingResearchDrugs(researchDrugs);
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -404,6 +409,19 @@ export function AdminDashboard() {
       }),
     );
   };
+
+  const handleApproveResearchDrug = async (id: string, status: "Approved for Research" | "Rejected") => {
+    try {
+      await approveDrugForResearch(id, status);
+      showToast(`Drug ${status === "Approved for Research" ? "approved" : "rejected"} for research collaboration.`, "success");
+      const researchDrugs = await fetchAdminPendingResearchDrugs();
+      setPendingResearchDrugs(researchDrugs);
+    } catch (error) {
+      console.error(error);
+      showToast("Failed to update research drug status.", "error");
+    }
+  };
+
   const pendingVerifications = adminSummary.verificationRequests.filter((r) => r.status !== "Approved" && r.status !== "Rejected");
   const approvedVerifications = adminSummary.verificationRequests.filter((r) => r.status === "Approved");
   const rejectedVerifications = adminSummary.verificationRequests.filter((r) => r.status === "Rejected");
@@ -923,6 +941,57 @@ export function AdminDashboard() {
                 </div>
               </div>
             </section>
+          </div>
+        )}
+
+        {activeTab === "research_drugs" && (
+          <div className="mx-auto max-w-7xl">
+            <SectionHeader
+              title="Drugs for Research"
+              description="Review drugs proposed by Pharma companies for CRO collaboration."
+            />
+            <div className="mt-8 space-y-6">
+              {pendingResearchDrugs.map((drug) => (
+                <div key={drug.id} className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex-1">
+                      <p className="text-sm font-bold uppercase tracking-wide text-teal">{drug.company_name}</p>
+                      <h4 className="font-bold text-navy text-lg">{drug.drug_name}</h4>
+                      <p className="text-sm text-slate-500">
+                        {drug.therapeutic_area}
+                        {drug.target_indication && ` • ${drug.target_indication}`}
+                      </p>
+                      <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 text-sm text-slate-600">
+                        <p><strong>Phase:</strong> {drug.phase}</p>
+                        <p><strong>MoA:</strong> {drug.mechanism_of_action || "N/A"}</p>
+                        <p className="col-span-2"><strong>Description:</strong> {drug.description}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex flex-row gap-3 lg:mt-0 lg:flex-col items-center justify-center">
+                      <button
+                        className="flex w-full min-w-[120px] items-center justify-center gap-2 rounded-lg bg-teal px-4 py-2 text-sm font-bold text-white shadow hover:bg-teal/90"
+                        onClick={() => handleApproveResearchDrug(drug.id, "Approved for Research")}
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> Approve
+                      </button>
+                      <button
+                        className="flex w-full min-w-[120px] items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-100"
+                        onClick={() => handleApproveResearchDrug(drug.id, "Rejected")}
+                      >
+                        <X className="h-4 w-4" /> Reject
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {pendingResearchDrugs.length === 0 && (
+                <div className="rounded-xl border border-dashed border-slate-300 p-12 text-center">
+                  <FlaskConical className="mx-auto h-12 w-12 text-slate-300" />
+                  <h3 className="mt-4 text-lg font-bold text-navy">No Pending Proposals</h3>
+                  <p className="mt-2 text-slate-500">All research drugs have been reviewed.</p>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
