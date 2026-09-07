@@ -2,6 +2,7 @@ import { Activity, Clock, Droplets, Edit, FileText, FlaskConical, Stethoscope, U
 import { useEffect, useState } from "react";
 import { fetchDoctorPatients, fetchPatientMedicalDocuments, fetchTrials, sendConsentRequest, updatePatientMedicalDetails } from "../../lib/supabaseApi";
 import { calculateAge } from "../../utils/calculateAge";
+import { getDocumentPreviewUrl } from "../../utils/documentPreview";
 import { useApp } from "../../context/AppContext";
 
 export function MyPatients() {
@@ -40,7 +41,7 @@ export function MyPatients() {
     if (!user || !selectedPatient) return;
     try {
       await sendConsentRequest(selectedPatient.email, user.email, trial.id, trial.sponsor);
-      showToast("Consent request sent to patient", "success");
+      showToast("Patient consent request sent. Submit the full enrollment from Trial Opportunities after consent is confirmed.", "success");
       setShowTrialModal(false);
     } catch (err) {
       showToast("Failed to send consent request", "error");
@@ -175,7 +176,7 @@ export function MyPatients() {
                     <Edit className="h-4 w-4 text-teal" /> Edit Details
                   </button>
                   <button onClick={() => setShowTrialModal(true)} className="focus-ring rounded bg-teal px-4 py-2 text-sm font-bold text-white hover:bg-navy shadow-sm">
-                    Apply for Trial
+                    Request Consent
                   </button>
                 </div>
               </div>
@@ -258,7 +259,7 @@ export function MyPatients() {
                             type="button"
                             onClick={() => {
                               if (doc.documentUrl && (doc.documentUrl.startsWith("http") || doc.documentUrl.startsWith("blob:"))) {
-                                window.open(doc.documentUrl, "_blank");
+                                window.open(getDocumentPreviewUrl(doc.documentUrl, doc.documentType), "_blank", "noopener,noreferrer");
                               } else {
                                 alert("Document URL not available. Please ask the patient to re-upload.");
                               }
@@ -382,7 +383,7 @@ export function MyPatients() {
       {showTrialModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4">
           <div className="w-full max-w-2xl rounded-md bg-white p-6 shadow-xl">
-            <h3 className="text-xl font-bold text-navy mb-4">Select Trial for {selectedPatient?.name}</h3>
+            <h3 className="text-xl font-bold text-navy mb-4">Request consent for {selectedPatient?.name}</h3>
             <div className="max-h-[60vh] overflow-auto space-y-3 pr-2">
               {trials.filter((t: any) => t.approvalStatus === "Approved" && (t.status === "Recruiting" || t.status === "Active")).map((trial: any) => (
                 <div key={trial.id} className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 p-4 border border-slate-200 rounded-md">
@@ -391,7 +392,7 @@ export function MyPatients() {
                     <p className="text-sm text-slate-600">{trial.sponsor} • {trial.area}</p>
                   </div>
                   <button onClick={() => void handleSendConsent(trial)} className="bg-teal text-white px-4 py-2 rounded text-sm font-bold whitespace-nowrap hover:bg-navy">
-                    Submit Application
+                    Request Patient Consent
                   </button>
                 </div>
               ))}

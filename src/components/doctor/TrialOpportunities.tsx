@@ -1,6 +1,6 @@
 import { FlaskConical, Search, ArrowRight, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchTrials, submitPIApplication, fetchDoctorPatients, applyPatientToTrial, uploadAnonymousDocument } from "../../lib/supabaseApi";
+import { fetchTrials, submitPIApplication, fetchDoctorPatients, applyPatientToTrial, uploadAnonymousDocument, fetchInvestigatorTrials } from "../../lib/supabaseApi";
 import { useApp } from "../../context/AppContext";
 
 export function TrialOpportunities() {
@@ -40,14 +40,16 @@ export function TrialOpportunities() {
       if (contextTrials.length === 0) {
         try {
           const data = await fetchTrials();
-          setTrials(data);
+          const investigatorTrials = user?.email ? await fetchInvestigatorTrials(user.email).catch(() => []) : [];
+          setTrials([...data, ...investigatorTrials.filter((candidate: any) => !data.some((trial) => trial.id === candidate.id))]);
         } catch (err) {}
       } else {
-        setTrials(contextTrials);
+        const investigatorTrials = user?.email ? await fetchInvestigatorTrials(user.email).catch(() => []) : [];
+        setTrials([...contextTrials, ...investigatorTrials.filter((candidate: any) => !contextTrials.some((trial) => trial.id === candidate.id))]);
       }
     }
     void loadTrials();
-  }, [contextTrials]);
+  }, [contextTrials, user?.email]);
 
   useEffect(() => {
     if (user?.email) {

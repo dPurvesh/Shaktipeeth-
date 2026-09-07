@@ -19,7 +19,11 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
+<<<<<<< HEAD
 import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, fetchAdminPendingResearchDrugs, approveDrugForResearch, type AdminSubmissionSummary } from "../lib/supabaseApi";
+=======
+import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, fetchAdminCroAssignments, forceCloseCroAssignment, type AdminSubmissionSummary } from "../lib/supabaseApi";
+>>>>>>> origin/main
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const TABS = [
@@ -114,7 +118,11 @@ export function AdminDashboard() {
   const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
   const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
   const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
+<<<<<<< HEAD
   const [pendingResearchDrugs, setPendingResearchDrugs] = useState<any[]>([]);
+=======
+  const [croAssignments, setCroAssignments] = useState<any[]>([]);
+>>>>>>> origin/main
   const [activeTab, setActiveTab] = useState("overview");
 
   const isChecklistComplete = (requestId: string, roleType: string) => {
@@ -159,9 +167,13 @@ export function AdminDashboard() {
 
       const pendingApps = await fetchAdminPendingApplications();
       setPendingEnrollments(pendingApps);
+<<<<<<< HEAD
 
       const researchDrugs = await fetchAdminPendingResearchDrugs();
       setPendingResearchDrugs(researchDrugs);
+=======
+      setCroAssignments(await fetchAdminCroAssignments());
+>>>>>>> origin/main
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -906,6 +918,11 @@ export function AdminDashboard() {
                       Pharma Company - {proposal.pharmaEmail}
                     </p>
                     <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
+                    {proposal.needsCroRecruitment && (
+                      <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+                        CRO recruitment requested: {proposal.targetInvestigatorSpecialty || "Open specialty"} · target {proposal.targetInvestigatorCount || "not specified"}
+                      </p>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <button type="button" onClick={async () => {
@@ -1026,6 +1043,17 @@ export function AdminDashboard() {
                 </div>
               ))}
               {approvedVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No approved stakeholders found.</p>}
+
+              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">CRO Trial Assignments</h3>
+              <div className="mt-4 grid gap-3">
+                {croAssignments.map((assignment) => (
+                  <article key={assignment.id} className="flex flex-col gap-3 rounded-md border border-slate-200 bg-mist p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div><p className="font-bold text-navy">{assignment.trials?.title || assignment.trial_id}</p><p className="text-sm text-slate-600">{assignment.cro_verifications?.company_name || assignment.cro_verifications?.email || "CRO"} · {assignment.status}</p></div>
+                    {assignment.status === "Active" && <button type="button" onClick={async () => { try { await forceCloseCroAssignment(assignment.id); setCroAssignments((items) => items.map((item) => item.id === assignment.id ? { ...item, status: "Closed" } : item)); showToast("CRO assignment force-closed.", "success"); } catch { showToast("Could not close CRO assignment.", "error"); } }} className="rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700">Force close</button>}
+                  </article>
+                ))}
+                {croAssignments.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No CRO assignments found.</p>}
+              </div>
 
               <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">Rejected Applications</h3>
               {rejectedVerifications.map(renderVerificationCard)}
@@ -1196,8 +1224,8 @@ export function AdminDashboard() {
               <div className="container-page">
                 <div className="mb-6 flex items-center justify-between">
                   <div>
-                    <h2 className="text-2xl font-extrabold text-navy">Pending Patient Applications</h2>
-                    <p className="text-slate-500">Review patient applications submitted by doctors before forwarding them to Pharma sponsors.</p>
+                    <h2 className="text-2xl font-extrabold text-navy">Clinical suitability review</h2>
+                    <p className="text-slate-500">Make the final clinical decision by reviewing the patient's medical data, the connected doctor's verification, and the trial fit. Approved cases then go to Pharma for formal acceptance.</p>
                   </div>
                 </div>
 
@@ -1237,6 +1265,13 @@ export function AdminDashboard() {
                                 </a>
                               </div>
                             )}
+                            {app.patientProfileDocument && app.patientProfileDocument !== app.medicalHistoryDoc && (
+                              <div className="mb-4">
+                                <a href={app.patientProfileDocument} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-bold text-teal hover:text-emerald-600 underline">
+                                  View patient profile document
+                                </a>
+                              </div>
+                            )}
                             
                             <div>
                               <span className="block text-slate-500 font-bold mb-1 text-sm">Doctor's Clinical Summary</span>
@@ -1247,27 +1282,38 @@ export function AdminDashboard() {
                               <span className="font-bold">Applicant:</span> {app.applicantType} ({app.applicantEmail}) 
                               {app.doctorName && ` | Doctor: ${app.doctorName}`}
                             </div>
+                            <div className="mt-4 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 text-sm md:grid-cols-2">
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Patient–doctor connection</span><span className="font-bold text-navy">{app.doctorConnectionStatus}</span></div>
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Doctor verification</span><span className="font-bold text-navy">{app.doctorVerificationStatus}</span></div>
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Hospital</span>{app.doctorHospital}</div>
+                              <div><span className="block text-xs font-bold uppercase text-slate-500">Medical registration</span>{app.doctorRegistration}</div>
+                            </div>
                           </div>
                           
                           <div className="shrink-0 flex flex-col gap-3 min-w-[150px] text-right">
                             <button
+                              disabled={!["Approved", "Accepted"].includes(app.doctorConnectionStatus) || app.doctorVerificationStatus !== "Approved"}
+                              title={!["Approved", "Accepted"].includes(app.doctorConnectionStatus) || app.doctorVerificationStatus !== "Approved" ? "A verified doctor and an approved patient connection are required before forwarding to Pharma." : undefined}
                               onClick={async () => {
                                 try {
-                                  await updateApplicationStatus(app.id, "Accepted");
-                                  showToast("Application approved for trial.", "success");
+                                  await updateApplicationStatus(app.id, "Pending Pharma Acceptance", undefined, { email: user?.email || "Admin", role: "admin" });
+                                  showToast("Clinical suitability approved. Application sent to the assigned Pharma company for formal acceptance.", "success");
                                   refreshAdminSummary();
                                 } catch (e) {
                                   showToast("Error updating application.", "error");
                                 }
                               }}
-                              className="focus-ring rounded bg-teal px-4 py-2 font-bold text-white hover:bg-emerald-600 w-full"
+                              className="focus-ring rounded bg-teal px-4 py-2 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 w-full"
                             >
-                              Approve Application
+                              Final Clinical Approval
                             </button>
+                            {(!["Approved", "Accepted"].includes(app.doctorConnectionStatus) || app.doctorVerificationStatus !== "Approved") && (
+                              <p className="text-xs text-amber-700">Forwarding is locked until the doctor is verified and the patient connection is approved.</p>
+                            )}
                             <button
                               onClick={async () => {
                                 try {
-                                  await updateApplicationStatus(app.id, "Rejected by Admin");
+                                  await updateApplicationStatus(app.id, "Rejected by Admin", undefined, { email: user?.email || "Admin", role: "admin" });
                                   showToast("Application rejected.", "success");
                                   refreshAdminSummary();
                                 } catch (e) {

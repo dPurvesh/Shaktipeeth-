@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Bell,
+  Activity,
   BookOpen,
   Bookmark,
   CheckCircle2,
@@ -46,7 +47,8 @@ import {
 import type { Trial, TrialPhase, TrialStatus } from "../types";
 import { calculateAge } from "../utils/calculateAge";
 import { extractMedicalInfo } from "../utils/extractMedicalInfo";
-import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient, fetchPatientApplications, updateApplicationStatus, fetchDoctorRecommendationsForPatient, markRecommendationStatus, disconnectAdvocateConnection } from "../lib/supabaseApi";
+import { getDocumentPreviewUrl } from "../utils/documentPreview";
+import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient, fetchPatientApplications, fetchPatientActiveTreatments, updateApplicationStatus, fetchDoctorRecommendationsForPatient, markRecommendationStatus, disconnectAdvocateConnection } from "../lib/supabaseApi";
 
 const INDIAN_STATES_AND_UTS = [
   "Andaman and Nicobar Islands",
@@ -131,7 +133,7 @@ type ProfileValues = z.infer<typeof profileSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 
-type PortalTab = "dashboard" | "trials" | "applications" | "profile" | "education" | "connections" | "documents" | "settings";
+type PortalTab = "dashboard" | "trials" | "applications" | "active-treatments" | "profile" | "education" | "connections" | "documents" | "settings";
 
 interface PortalApplication {
   id: string;
@@ -174,6 +176,7 @@ const tabItems: Array<{ id: PortalTab; label: string; icon: any }> = [
   { id: "dashboard", label: "Dashboard", icon: SlidersHorizontal },
   { id: "trials", label: "Find Trials", icon: Search },
   { id: "applications", label: "Applications", icon: FileCheck2 },
+  { id: "active-treatments", label: "Active Treatment", icon: Activity },
   { id: "profile", label: "Profile", icon: UserCog },
   { id: "connections", label: "My Doctors", icon: LinkIcon },
   { id: "documents", label: "Documents", icon: Files },
@@ -273,6 +276,7 @@ export function PatientPortal() {
   const [advocateCodeInput, setAdvocateCodeInput] = useState("");
   const [advocateConnections, setAdvocateConnections] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [activeTreatments, setActiveTreatments] = useState<any[]>([]);
   const [doctorRecommendations, setDoctorRecommendations] = useState<any[]>([]);
 
   useEffect(() => {
@@ -319,6 +323,19 @@ export function PatientPortal() {
     }
     if (activeTab === "applications" || activeTab === "dashboard") {
       void loadEnrollments();
+    }
+
+    async function loadActiveTreatments() {
+      if (!user) return;
+      try {
+        const data = await fetchPatientActiveTreatments(user.email);
+        if (active) setActiveTreatments(data);
+      } catch (e) {
+        console.error("Error loading active treatments:", e);
+      }
+    }
+    if (activeTab === "active-treatments" || activeTab === "dashboard") {
+      void loadActiveTreatments();
     }
     return () => { active = false; };
   }, [user, activeTab]);
@@ -475,51 +492,52 @@ Generated on: ${new Date().toLocaleString()}
   };
 
   const handleViewDocument = async (path: string, preferredName?: string) => {
+    // Open synchronously so the browser does not block the viewer after the
+    // asynchronous storage URL lookup below.
+    const viewer = window.open("", "_blank");
+    if (!viewer) {
+      showToast("Please allow popups to view the document.", "error");
+      return;
+    }
+
     try {
       showToast("Opening document viewer...", "info");
-      let blobUrl: string | null = null;
+      let documentUrl: string | null = null;
 
-      // Strategy 1: Fetch from Supabase storage (blob URL works with window.open, data URLs don't)
+      // Use a signed URL directly. This lets the Office web viewer render DOCX,
+      // XLSX, and PPTX files instead of making the browser download them.
       if (path && !path.startsWith("blob:") && !path.startsWith("data:") && !path.startsWith("http")) {
         try {
-          const blob = await downloadDocumentBlob(path);
-          if (blob) {
-            blobUrl = URL.createObjectURL(blob);
-          } else {
-            const signedUrl = await getDocumentUrl(path);
-            if (signedUrl) blobUrl = signedUrl;
-          }
+          documentUrl = await getDocumentUrl(path);
         } catch (e) {
           console.warn("Supabase fetch failed, falling back to local cache:", e);
         }
       } else if (path && (path.startsWith("blob:") || path.startsWith("http"))) {
-        blobUrl = path;
+        documentUrl = path;
       }
 
       // Strategy 2: Fall back to localStorage cache; convert data: URL -> blob URL (browsers block window.open with data: URLs)
-      if (!blobUrl) {
+      if (!documentUrl) {
         const dataUrl = documentDataUrl || localStorage.getItem("doc_content_latest");
         if (dataUrl && dataUrl.startsWith("data:")) {
           const res = await fetch(dataUrl);
           const blob = await res.blob();
-          blobUrl = URL.createObjectURL(blob);
+          documentUrl = URL.createObjectURL(blob);
         } else if (dataUrl) {
-          blobUrl = dataUrl;
+          documentUrl = dataUrl;
         }
       }
 
-      if (blobUrl) {
-        const win = window.open(blobUrl, "_blank");
-        if (!win) {
-          showToast("Popup blocked. Downloading instead.", "info");
-          handleDownloadDocument(path, preferredName);
-        }
+      if (documentUrl) {
+        viewer.location.replace(getDocumentPreviewUrl(documentUrl, preferredName || path));
       } else {
-        showToast("Could not open document. Try downloading instead.", "error");
+        viewer.close();
+        showToast("Could not open the document viewer.", "error");
       }
     } catch (err: any) {
+      viewer.close();
       console.error("View error:", err);
-      showToast("Failed to view document. Try downloading instead.", "error");
+      showToast("Failed to open the document viewer.", "error");
     }
   };
 
@@ -887,7 +905,7 @@ Generated on: ${new Date().toLocaleString()}
                 {[
                   { label: "Active Applications", value: activeApplications.length },
                   { label: "Saved Trials", value: bookmarks.length },
-                  { label: "Appointments", value: 0 },
+                  { label: "Active treatments", value: activeTreatments.length },
                 ].map((item) => (
                   <div key={item.label} className="rounded-2xl border border-white/10 bg-white/10 p-5 text-white backdrop-blur-sm transition-all hover:bg-white/20">
                     <p className="text-4xl font-extrabold text-white">{item.value}</p>
@@ -1309,9 +1327,51 @@ Generated on: ${new Date().toLocaleString()}
               </div>
             )}
 
+            {activeTab === "active-treatments" && (
+              <div className="space-y-5">
+                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-md bg-teal/10 p-3 text-teal"><Activity className="h-6 w-6" /></div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-navy">Active treatment</h2>
+                      <p className="mt-1 text-slate-600">Trials appear here after the Admin's clinical decision and the Pharma company's formal acceptance.</p>
+                    </div>
+                  </div>
+                </div>
+
+                {activeTreatments.length === 0 ? (
+                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-10 text-center shadow-sm">
+                    <Activity className="mx-auto h-12 w-12 text-slate-300" />
+                    <h3 className="mt-4 text-lg font-bold text-navy">No active treatments yet</h3>
+                    <p className="mt-2 text-slate-600">Applications being reviewed remain visible under Applications. Accepted trials will appear here.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    {activeTreatments.map((treatment) => (
+                      <article key={treatment.id} className="contrast-panel rounded-md border border-teal/30 bg-white p-6 shadow-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-bold uppercase tracking-widest text-teal">Trial accepted</p>
+                            <h3 className="mt-2 text-xl font-bold text-navy">{treatment.trialTitle}</h3>
+                          </div>
+                          <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-800">Active</span>
+                        </div>
+                        <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
+                          <div><dt className="text-xs font-bold uppercase text-slate-500">Treating doctor</dt><dd className="mt-1 font-semibold text-navy">{treatment.doctorName || "Not provided"}</dd></div>
+                          <div><dt className="text-xs font-bold uppercase text-slate-500">Diagnosis</dt><dd className="mt-1 font-semibold text-navy">{treatment.cancerType || "Not provided"}</dd></div>
+                          <div><dt className="text-xs font-bold uppercase text-slate-500">Stage</dt><dd className="mt-1 font-semibold text-navy">{treatment.cancerStage || "Not provided"}</dd></div>
+                          <div><dt className="text-xs font-bold uppercase text-slate-500">Accepted on</dt><dd className="mt-1 font-semibold text-navy">{treatment.startedAt ? new Date(treatment.startedAt).toLocaleDateString("en-IN") : "Not available"}</dd></div>
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeTab === "profile" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-                <form onSubmit={profileForm.handleSubmit(saveProfile)} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
+                <form onSubmit={profileForm.handleSubmit((values) => saveProfile(values))} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
                   <h2 className="text-2xl font-bold text-navy">Edit profile</h2>
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     {[

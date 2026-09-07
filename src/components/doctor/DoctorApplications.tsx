@@ -76,7 +76,7 @@ export function DoctorApplications() {
 
                   <div className="flex flex-col items-end gap-3 lg:w-48 lg:shrink-0 mt-4 lg:mt-0">
                     {/* Bug #3 fix: show Withdraw for both "Pending" and "Submitted" statuses */}
-                    {(["Pending", "Submitted", "Pending Admin Approval", "Pending Pharma Approval"].includes(app.status)) && (
+                    {(["Pending", "Submitted", "Pending Admin Approval", "Pending Pharma Acceptance"].includes(app.status)) && (
                       <button
                         onClick={() => handleWithdraw(app.id)}
                         className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-slate-50"

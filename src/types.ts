@@ -24,6 +24,9 @@ export interface Trial {
   sites: string[];
   approvalStatus?: string;
   proposerEmail?: string;
+  needsCroRecruitment?: boolean;
+  targetInvestigatorSpecialty?: string;
+  targetInvestigatorCount?: number | null;
 }
 
 export interface TrialApplication {
@@ -47,7 +50,7 @@ export interface TrialApplication {
   performanceStatus: string;
   summary: string;
   rejectionReason?: string;
-  status: "Pending Admin Approval" | "Pending Pharma Approval" | "Accepted" | "Rejected by Admin" | "Rejected by Pharma" | "Withdrawn" | "Submitted";
+  status: "Pending Admin Approval" | "Pending Pharma Acceptance" | "Accepted" | "Rejected by Admin" | "Rejected by Pharma" | "Withdrawn" | "Submitted";
   createdAt: string;
 }
 
