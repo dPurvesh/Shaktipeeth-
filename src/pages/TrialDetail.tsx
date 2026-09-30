@@ -1,4 +1,4 @@
-import { ArrowLeft, Bookmark, ClipboardList, Hospital, UserRoundCheck } from "lucide-react";
+import { ArrowLeft, Bookmark, ClipboardList, Hospital, FileText, CheckCircle2, AlertCircle } from "lucide-react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { DataNotice } from "../components/DataNotice";
 import { StatusBadge } from "../components/StatusBadge";
@@ -17,11 +17,16 @@ export function TrialDetail() {
     return (
       <section className="py-20 min-h-[60vh] flex items-center justify-center">
         <div className="container-page text-center">
-          <h1 className="text-3xl font-extrabold text-navy">Trial Not Found</h1>
-          <p className="mt-3 text-slate-500 max-w-md mx-auto">The trial listing may have been removed or updated. Please check the active trials list.</p>
-          <Link to="/clinical-trials" className="focus-ring mt-8 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-6 py-3 font-bold text-navy transition-all hover:bg-slate-200 hover:-translate-y-0.5">
+          <h1 className="text-2xl font-bold text-[#242522]">Trial Protocol Not Found</h1>
+          <p className="mt-2 text-sm text-[#6F7068] max-w-md mx-auto">
+            The requested trial listing may have concluded or been updated in the consortium registry.
+          </p>
+          <Link
+            to="/clinical-trials"
+            className="focus-ring mt-6 inline-flex items-center gap-2 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] px-5 py-2.5 text-xs font-semibold text-[#242522] transition-colors hover:bg-[#EEEAE0]"
+          >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Trials
+            <span>Return to Trials Catalog</span>
           </Link>
         </div>
       </section>
@@ -29,56 +34,82 @@ export function TrialDetail() {
   }
 
   return (
-    <>
-      <section className="relative overflow-hidden bg-navy py-16">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute top-0 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-        
-        <div className="container-page relative z-10">
-          <Link to="/clinical-trials" className="focus-ring inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-white/20">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to trials
+    <div className="space-y-10 sm:space-y-12 pb-20">
+      {/* ── Page Header / Breadcrumb ── */}
+      <section className="pt-8 sm:pt-12 border-b border-[#E2DDD3] pb-10">
+        <div className="container-page max-w-5xl">
+          <Link
+            to="/clinical-trials"
+            className="focus-ring inline-flex items-center gap-1.5 text-xs font-semibold text-[#6F7068] transition-colors hover:text-[#242522] mb-6"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to clinical trials directory</span>
           </Link>
-          <div className="mt-8 flex flex-wrap gap-3">
+
+          <div className="flex flex-wrap items-center gap-2.5 mb-4">
             <StatusBadge status={trial.status} />
-            <span className="rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold text-white border border-white/20 backdrop-blur-sm">{trial.phase}</span>
-            <span className="rounded-full bg-teal/20 px-4 py-1.5 text-sm font-semibold text-teal-100 border border-teal/30 backdrop-blur-sm">{trial.area}</span>
+            <span className="rounded-full border border-[#DED8CB] bg-[#FCFAF6] px-3 py-0.5 text-xs font-semibold text-[#242522]">
+              {trial.phase}
+            </span>
+            <span className="rounded-full border border-[#C8D6CC] bg-[#EAEFEA] px-3 py-0.5 text-xs font-semibold text-[#3B4F42]">
+              {trial.area}
+            </span>
           </div>
-          <h1 className="mt-6 max-w-5xl text-3xl font-extrabold leading-tight text-white sm:text-5xl">{trial.title}</h1>
-          <p className="mt-6 max-w-4xl text-lg text-slate-300 leading-relaxed">{trial.fullDescription}</p>
+
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#242522] leading-tight">
+            {trial.title}
+          </h1>
+
+          <p className="mt-4 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-4xl">
+            {trial.fullDescription || trial.description}
+          </p>
         </div>
       </section>
 
-      <section className="py-16 bg-slate-50">
-        <div className="container-page grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
+      {/* ── Main Content Grid ── */}
+      <section className="container-page">
+        <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
           <div className="space-y-8">
-            <article className="rounded-3xl border border-slate-100 bg-white p-8 md:p-10 shadow-xl shadow-navy/5">
-              <div className="flex items-center gap-4 border-b border-slate-100 pb-6 mb-6">
-                <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">
-                  <ClipboardList className="h-6 w-6" aria-hidden="true" />
+            {/* Eligibility Criteria */}
+            <article className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle">
+              <div className="flex items-center gap-3 border-b border-[#EEEAE0] pb-4 mb-6">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                  <ClipboardList className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <h2 className="text-2xl font-extrabold text-navy">Eligibility Criteria</h2>
+                <h2 className="text-lg font-bold text-[#242522]">Eligibility Criteria</h2>
               </div>
-              <p className="text-slate-600 leading-relaxed">{trial.eligibility}</p>
+
+              <p className="text-xs sm:text-sm text-[#55564F] leading-relaxed mb-6">
+                {trial.eligibility}
+              </p>
               
-              <div className="mt-8 grid gap-8 md:grid-cols-2">
-                <div className="rounded-2xl bg-teal/5 p-6 border border-teal/10">
-                  <h3 className="font-extrabold text-teal">Inclusion Criteria</h3>
-                  <ul className="mt-4 space-y-3 text-sm text-slate-700">
+              <div className="grid gap-6 md:grid-cols-2">
+                {/* Inclusion */}
+                <div className="rounded-xl border border-[#C8D6CC] bg-[#EAEFEA]/50 p-5">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#3B4F42] mb-3">
+                    <CheckCircle2 className="h-4 w-4 text-[#52685A]" />
+                    <span>Inclusion Criteria</span>
+                  </div>
+                  <ul className="space-y-2 text-xs text-[#343632]">
                     {trial.inclusion.map((item) => (
-                      <li key={item} className="flex items-start gap-3">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+                      <li key={item} className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#52685A]" aria-hidden="true" />
                         <span className="leading-relaxed">{item}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className="rounded-2xl bg-red-50 p-6 border border-red-100">
-                  <h3 className="font-extrabold text-red-600">Exclusion Criteria</h3>
-                  <ul className="mt-4 space-y-3 text-sm text-slate-700">
+
+                {/* Exclusion */}
+                <div className="rounded-xl border border-[#F2D6D3] bg-[#FBF0EF]/60 p-5">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#873A34] mb-3">
+                    <AlertCircle className="h-4 w-4 text-[#A64B44]" />
+                    <span>Exclusion Criteria</span>
+                  </div>
+                  <ul className="space-y-2 text-xs text-[#343632]">
                     {trial.exclusion.map((item) => (
-                      <li key={item} className="flex items-start gap-3">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" aria-hidden="true" />
+                      <li key={item} className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#A64B44]" aria-hidden="true" />
                         <span className="leading-relaxed">{item}</span>
                       </li>
                     ))}
@@ -87,71 +118,87 @@ export function TrialDetail() {
               </div>
             </article>
 
-            <article className="rounded-3xl border border-slate-100 bg-white p-8 md:p-10 shadow-xl shadow-navy/5">
-              <div className="flex items-center gap-4 border-b border-slate-100 pb-6 mb-6">
-                <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">
-                  <Hospital className="h-6 w-6" aria-hidden="true" />
+            {/* Sites & Partner Hospitals */}
+            <article className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle">
+              <div className="flex items-center gap-3 border-b border-[#EEEAE0] pb-4 mb-6">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                  <Hospital className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <h2 className="text-2xl font-extrabold text-navy">Sites and Hospitals</h2>
+                <h2 className="text-lg font-bold text-[#242522]">Participating Sites & Hospitals</h2>
               </div>
-              <div className="grid gap-3">
+              <div className="grid gap-2.5">
                 {trial.sites.map((site) => (
-                  <div key={site} className="rounded-xl border border-slate-100 bg-slate-50 p-4 font-semibold text-navy flex items-center gap-3">
-                    <div className="h-2 w-2 rounded-full bg-gold" />
-                    {site}
+                  <div
+                    key={site}
+                    className="flex items-center gap-3 rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-3.5 text-xs font-semibold text-[#242522]"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#52685A]" />
+                    <span>{site}</span>
                   </div>
                 ))}
               </div>
             </article>
           </div>
 
+          {/* Sidebar */}
           <aside className="space-y-6">
-            <div className="rounded-3xl border border-slate-100 bg-white p-8 shadow-xl shadow-navy/5">
-              <h2 className="text-2xl font-extrabold text-navy border-b border-slate-100 pb-6 mb-6">Trial Information</h2>
-              <dl className="space-y-5">
+            <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-7 shadow-subtle">
+              <h2 className="text-base font-bold text-[#242522] border-b border-[#EEEAE0] pb-3 mb-5">
+                Protocol Overview
+              </h2>
+              <dl className="space-y-4">
                 {[
                   ["Phase", trial.phase],
                   ["Sponsor", trial.sponsor],
-                  ["Sponsor Type", trial.sponsorType],
+                  ["Sponsor Category", trial.sponsorType],
                   ["Principal Investigator", trial.principalInvestigator],
-                  ["Location", `${trial.location}, ${trial.state}`],
+                  ["Primary Location", `${trial.location}, ${trial.state}`],
                 ].map(([label, value]) => (
                   <div key={label}>
-                    <dt className="text-xs font-bold uppercase tracking-widest text-slate-400">{label}</dt>
-                    <dd className="mt-1 text-sm font-semibold text-navy">{value}</dd>
+                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-[#6F7068]">{label}</dt>
+                    <dd className="mt-0.5 text-xs font-semibold text-[#242522]">{value}</dd>
                   </div>
                 ))}
               </dl>
               
               {user?.role === "Patient" && !documentName && (
-                <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                  <h3 className="font-bold text-navy text-sm mb-1">Upload Documentation</h3>
-                  <p className="text-xs text-slate-500 mb-4 leading-relaxed">Optional: Upload reports relevant to your diagnosis for investigator review.</p>
-                  <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-slate-300 border-dashed rounded-xl cursor-pointer bg-white hover:bg-slate-50 hover:border-teal transition-all">
-                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                      <p className="text-xs text-slate-500 font-semibold">Click to upload file</p>
-                    </div>
-                    <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onChange={async (event) => {
-                            const file = event.target.files?.[0];
-                            if (file) {
-                              try {
-                                showToast(`Uploading ${file.name}...`, "info");
-                                await uploadDocument(file);
-                                setDocumentName(file.name);
-                                showToast("Medical document uploaded securely.", "success");
-                              } catch (e) {
-                                console.error(e);
-                                showToast("Upload failed.", "error");
-                              }
-                            }
-                          }} />
+                <div className="mt-6 rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-4">
+                  <h3 className="text-xs font-bold text-[#242522]">Attach Medical Reports</h3>
+                  <p className="mt-1 text-[11px] text-[#6F7068] leading-relaxed mb-3">
+                    Upload relevant histopathology, imaging, or genomic reports for investigator screening.
+                  </p>
+                  <label className="flex flex-col items-center justify-center w-full h-20 border border-dashed border-[#CFC7B7] rounded-lg cursor-pointer bg-[#FCFAF6] hover:bg-[#EEEAE0] transition-colors">
+                    <span className="text-xs text-[#52685A] font-semibold flex items-center gap-1.5">
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Select PDF or Image</span>
+                    </span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                      onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        if (file) {
+                          try {
+                            showToast(`Uploading ${file.name}...`, "info");
+                            await uploadDocument(file);
+                            setDocumentName(file.name);
+                            showToast("Document attached securely.", "success");
+                          } catch (e) {
+                            console.error(e);
+                            showToast("Upload failed.", "error");
+                          }
+                        }
+                      }}
+                    />
                   </label>
                 </div>
               )}
+
               {documentName && (
-                <div className="mt-8 rounded-xl bg-teal/10 p-4 border border-teal/20 text-sm font-semibold text-teal flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4" />
-                  Attached: {documentName}
+                <div className="mt-5 rounded-lg border border-[#C8D6CC] bg-[#EAEFEA] p-3 text-xs font-semibold text-[#3B4F42] flex items-center gap-2">
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  <span className="truncate">Attached: {documentName}</span>
                 </div>
               )}
               
@@ -163,7 +210,7 @@ export function TrialDetail() {
                   } else if (user.role === "Patient") {
                     try {
                       await toggleTrialBookmark(trial.id, true);
-                      showToast("Trial saved. Please contact your connected doctor to submit a formal application.", "success");
+                      showToast("Trial protocol bookmarked to your portal.", "success");
                     } catch (e) {
                       showToast("Failed to save trial.", "error");
                     }
@@ -171,28 +218,27 @@ export function TrialDetail() {
                     applyToTrial(trial);
                   }
                 }}
-                className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-4 text-base font-bold text-white shadow-lg shadow-teal/20 transition-all hover:shadow-xl hover:-translate-y-0.5"
+                className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#242522] px-5 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632]"
               >
-                <Bookmark className="h-5 w-5" aria-hidden="true" />
-                {user?.role === "Patient" ? "Show Interest & Save Trial" : "Submit Application"}
+                <Bookmark className="h-4 w-4" aria-hidden="true" />
+                <span>{user?.role === "Patient" ? "Bookmark Protocol" : "Submit Investigator Application"}</span>
               </button>
             </div>
             
             <DataNotice />
             
-            <div className="rounded-2xl border border-gold/20 bg-gold/5 p-6 shadow-sm">
-              <h2 className="font-bold text-navy flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gold text-white text-xs">i</span>
-                Important Notice
-              </h2>
-              <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-                Expressing interest does not enroll you in a clinical trial. A study team member will explain the trial, answer
-                questions, and request written informed consent before any trial-specific procedure.
+            <div className="rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-5">
+              <p className="text-xs font-bold text-[#242522] flex items-center gap-1.5">
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#52685A] text-[#FCFAF6] text-[10px]">i</span>
+                <span>Informed Consent Notice</span>
+              </p>
+              <p className="mt-2 text-xs text-[#55564F] leading-relaxed">
+                Reviewing trial information or bookmarking does not guarantee study eligibility or enrollment. A certified principal investigator will conduct formal eligibility verification and obtain written informed consent.
               </p>
             </div>
           </aside>
         </div>
       </section>
-    </>
+    </div>
   );
 }

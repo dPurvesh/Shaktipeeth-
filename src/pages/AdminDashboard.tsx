@@ -19,11 +19,26 @@ import {
 import { z } from "zod";
 import { SectionHeader } from "../components/SectionHeader";
 import { useApp } from "../context/AppContext";
-<<<<<<< HEAD
-import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, fetchAdminPendingResearchDrugs, approveDrugForResearch, type AdminSubmissionSummary } from "../lib/supabaseApi";
-=======
-import { fetchAdminSubmissionSummary, fetchStakeholderKpiCounts, seedTrialCatalog, updateMembershipApplicationStatus, updateStakeholderVerificationStatus, updateAdvocateVerificationStatus, approveTrial, rejectTrial, fetchAdminEnrollmentRegistry, fetchAdminPendingApplications, updateApplicationStatus, fetchAdminCroAssignments, forceCloseCroAssignment, type AdminSubmissionSummary } from "../lib/supabaseApi";
->>>>>>> origin/main
+import { CANCER_TYPES } from "../constants/cancerTypes";
+import {
+  fetchAdminSubmissionSummary,
+  fetchStakeholderKpiCounts,
+  updateMembershipApplicationStatus,
+  updateStakeholderVerificationStatus,
+  updateAdvocateVerificationStatus,
+  approveTrial,
+  rejectTrial,
+  fetchAdminEnrollmentRegistry,
+  fetchAdminPendingApplications,
+  updateApplicationStatus,
+  fetchAdminPendingResearchDrugs,
+  approveDrugForResearch,
+  fetchAdminCroAssignments,
+  forceCloseCroAssignment,
+  getDocumentUrl,
+  downloadDocumentBlob,
+  type AdminSubmissionSummary,
+} from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
 const TABS = [
@@ -39,7 +54,7 @@ const TABS = [
 
 const adminLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
-  otp: z.string().length(6, "OTP must be exactly 6 digits."),
+  otp: z.string().min(6, "Password or OTP must be at least 6 characters."),
 });
 
 const trialSchema = z.object({
@@ -59,7 +74,7 @@ const trialSchema = z.object({
 type AdminLoginValues = z.infer<typeof adminLoginSchema>;
 type TrialValues = z.infer<typeof trialSchema>;
 
-const chartColors = ["#0D9488", "#0A2342", "#F59E0B", "#2563EB", "#7C3AED"];
+const chartColors = ["#52685A", "#242522", "#B88648", "#6F7068", "#7D9D8B"];
 
 const VERIFICATION_CHECKLISTS: Record<string, string[]> = {
   "Doctor / Investigator": [
@@ -108,7 +123,6 @@ export function AdminDashboard() {
   const { user, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast, refreshTrials } = useApp();
   const [loginLoading, setLoginLoading] = useState(false);
   const [trialLoading, setTrialLoading] = useState(false);
-  const [seedLoading, setSeedLoading] = useState(false);
   const [editingTrial, setEditingTrial] = useState<Trial | null>(null);
   const [adminSummary, setAdminSummary] = useState<AdminSubmissionSummary>(emptyAdminSummary);
   const [stakeholderKpis, setStakeholderKpis] = useState<{ label: string; value: number }[]>([]);
@@ -118,11 +132,8 @@ export function AdminDashboard() {
   const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
   const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
   const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
-<<<<<<< HEAD
   const [pendingResearchDrugs, setPendingResearchDrugs] = useState<any[]>([]);
-=======
   const [croAssignments, setCroAssignments] = useState<any[]>([]);
->>>>>>> origin/main
   const [activeTab, setActiveTab] = useState("overview");
 
   const isChecklistComplete = (requestId: string, roleType: string) => {
@@ -147,6 +158,7 @@ export function AdminDashboard() {
   const editTrialForm = useForm<TrialValues>({
     resolver: zodResolver(trialSchema),
   });
+  const [trialAreaFilter, setTrialAreaFilter] = useState("All");
 
   const refreshAdminSummary = async () => {
     setAdminDataLoading(true);
@@ -167,13 +179,9 @@ export function AdminDashboard() {
 
       const pendingApps = await fetchAdminPendingApplications();
       setPendingEnrollments(pendingApps);
-<<<<<<< HEAD
-
       const researchDrugs = await fetchAdminPendingResearchDrugs();
       setPendingResearchDrugs(researchDrugs);
-=======
       setCroAssignments(await fetchAdminCroAssignments());
->>>>>>> origin/main
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -319,19 +327,6 @@ export function AdminDashboard() {
     setTrialLoading(false);
   };
 
-  const seedTrials = async () => {
-    setSeedLoading(true);
-    try {
-      const count = await seedTrialCatalog();
-      await refreshTrials();
-      showToast(`Seeded ${count} trials into Supabase.`, "success");
-    } catch (error) {
-      console.error(error);
-      showToast("Could not seed trials. Check admin permissions and Supabase policies.", "error");
-    } finally {
-      setSeedLoading(false);
-    }
-  };
 
   const updateMembership = async (id: string, status: string) => {
     const previous = adminSummary.memberships;
@@ -371,6 +366,7 @@ export function AdminDashboard() {
     try {
       await updateStakeholderVerificationStatus(id, status, reason);
       showToast(`Stakeholder verification marked as ${status.toLowerCase()}.`, "success");
+      void refreshAdminSummary();
     } catch (error) {
       console.error(error);
       setAdminSummary((current) => ({ ...current, verificationRequests: previous }));
@@ -444,6 +440,55 @@ export function AdminDashboard() {
     return acc;
   }, {} as Record<string, typeof approvedVerifications>);
 
+  const handleViewDocument = async (docRef: string) => {
+    try {
+      if (docRef.startsWith("data:")) {
+        const win = window.open();
+        if (win) {
+          win.document.write(`<iframe src="${docRef}" frameborder="0" style="border:0; margin:0; padding:0; width:100%; height:100%;" allowfullscreen></iframe>`);
+        }
+        return;
+      }
+      const url = await getDocumentUrl(docRef);
+      window.open(url || docRef, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      console.error("Failed to open document:", err);
+      window.open(docRef, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleDownloadDocument = async (docRef: string, fileName: string) => {
+    try {
+      if (docRef.startsWith("data:")) {
+        const a = document.createElement("a");
+        a.href = docRef;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return;
+      }
+      const blob = await downloadDocumentBlob(docRef);
+      if (blob) {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        const ext = docRef.split(".").pop()?.split("?")[0] || "pdf";
+        a.download = `${fileName}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+      } else {
+        const url = await getDocumentUrl(docRef);
+        window.open(url || docRef, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      console.error("Failed to download document:", err);
+      window.open(docRef, "_blank", "noopener,noreferrer");
+    }
+  };
+
   const renderVerificationCard = (request: typeof adminSummary.verificationRequests[0]) => {
     const approvedChecklist = isChecklistComplete(request.id, request.roleType);
     return (
@@ -465,35 +510,34 @@ export function AdminDashboard() {
             {request.documentReference && (
               <div className="mt-3 text-sm">
                 <span className="font-bold text-slate-700">Document Reference: </span>
-                {request.documentReference.startsWith("http://") || request.documentReference.startsWith("https://") ? (
-                  <a href={request.documentReference} target="_blank" rel="noopener noreferrer" className="text-teal hover:underline font-semibold break-all">
-                    {request.documentReference}
-                  </a>
-                ) : request.documentReference.startsWith("data:") ? (
-                  <div className="inline-flex items-center gap-2 mt-1">
+                <div className="inline-flex flex-wrap items-center gap-2 mt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleViewDocument(request.documentReference!)}
+                    className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    View Document
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadDocument(request.documentReference!, `${request.fullName.replace(/\s+/g, '_')}_Verification_Document`)}
+                    className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                    Download
+                  </button>
+                  {!request.documentReference.startsWith("data:") && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const win = window.open();
-                        if (win) {
-                          win.document.write(`<iframe src="${request.documentReference}" frameborder="0" style="border:0; margin:0; padding:0; width:100%; height:100%;" allowfullscreen></iframe>`);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors"
+                      onClick={() => handleViewDocument(request.documentReference!)}
+                      className="text-xs text-slate-500 hover:text-teal underline font-mono max-w-xs truncate"
+                      title={request.documentReference}
                     >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                      View
+                      {request.documentReference.split("/").pop()}
                     </button>
-                    <a href={request.documentReference} download={`${request.fullName.replace(/\s+/g, '_')}_Verification_Document`} className="inline-flex items-center gap-1.5 text-teal hover:bg-teal/20 font-bold text-sm bg-teal/10 px-3 py-1.5 rounded-md transition-colors">
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                      Download
-                    </a>
-                  </div>
-                ) : (
-                  <span className="inline-block bg-teal/10 text-teal px-2 py-0.5 rounded font-bold text-xs">
-                    {request.documentReference}
-                  </span>
-                )}
+                  )}
+                </div>
               </div>
             )}
 
@@ -593,40 +637,66 @@ export function AdminDashboard() {
 
   if (user?.role !== "Admin") {
     return (
-      <section className="relative overflow-hidden bg-navy py-20 min-h-[50vh] flex flex-col justify-center items-center">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute top-1/4 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-        
-        <div className="container-page relative z-10 grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-center max-w-6xl">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Admin</p>
-            <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Protected Dashboard</h1>
-            <p className="mt-4 text-lg text-slate-300">
-              Role-based access is required to manage trials, users, analytics, and content. Use an approved admin account.
-            </p>
-          </div>
-          <form onSubmit={loginForm.handleSubmit(onAdminLogin)} className="rounded-3xl border border-white/10 bg-white/5 p-8 md:p-10 backdrop-blur-md shadow-2xl" noValidate>
-            <div className="flex items-center gap-4 mb-8 border-b border-white/10 pb-6">
-              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
-                <Lock className="h-7 w-7" aria-hidden="true" />
+      <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F6F3EC]">
+        <div className="w-full max-w-md">
+          <form
+            onSubmit={loginForm.handleSubmit(onAdminLogin)}
+            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+            noValidate
+          >
+            <div className="flex flex-col items-center gap-3 text-center mb-8 border-b border-[#DED8CB]/60 pb-6">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                <Lock className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
               </div>
-              <h1 className="text-3xl font-extrabold text-white">Admin Login</h1>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Restricted Access</p>
+                <h1 className="mt-1 font-serif text-2xl font-medium tracking-tight text-[#242522]">
+                  Consortium Administration
+                </h1>
+                <p className="mt-1 text-xs text-[#6F7068]">
+                  Authenticated governance, registry oversight, and stakeholder credential review
+                </p>
+              </div>
             </div>
-            <div className="grid gap-6">
-              <label className="block">
-                <span className="form-label text-xs uppercase tracking-widest text-slate-300">Email</span>
-                <input className="form-field rounded-xl bg-white/10 border-white/10 focus:bg-white/20 text-white placeholder-slate-400 h-12" type="email" {...loginForm.register("email")} />
-                {loginForm.formState.errors.email && <p className="form-error mt-1 text-red-300">{loginForm.formState.errors.email.message}</p>}
-              </label>
-              <label className="block">
-                <span className="form-label text-xs uppercase tracking-widest text-slate-300">OTP Code</span>
-                <input className="form-field rounded-xl bg-white/10 border-white/10 focus:bg-white/20 text-white placeholder-slate-400 h-12" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code" placeholder="Enter 6-digit OTP" {...loginForm.register("otp")} />
-                {loginForm.formState.errors.otp && <p className="form-error mt-1 text-red-300">{loginForm.formState.errors.otp.message}</p>}
-                <p className="mt-2 text-xs font-semibold text-emerald-300 bg-emerald-400/10 inline-block px-3 py-1.5 rounded-lg border border-emerald-400/20">Test OTP: 123456</p>
-              </label>
+
+            <div className="grid gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                  Administrator Email
+                </label>
+                <input
+                  className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                  type="email"
+                  placeholder="admin@shaktipeethtrials.org"
+                  {...loginForm.register("email")}
+                />
+                {loginForm.formState.errors.email && (
+                  <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                  Password / Security OTP
+                </label>
+                <input
+                  className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                  type="password"
+                  placeholder="Enter administrator credential"
+                  {...loginForm.register("otp")}
+                />
+                {loginForm.formState.errors.otp && (
+                  <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.otp.message}</p>
+                )}
+              </div>
             </div>
-            <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-4 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:cursor-wait disabled:opacity-70">
-              {loginLoading ? "Checking credentials..." : "Login as Admin"}
+
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+            >
+              {loginLoading ? "Verifying Credentials..." : "Authenticate Administrator"}
             </button>
           </form>
         </div>
@@ -636,17 +706,17 @@ export function AdminDashboard() {
 
   return (
     <>
-      <div className="bg-gradient-to-r from-navy to-[#0e3a5e] border-b border-white/10 sticky top-[5rem] z-40 shadow-md">
-        <div className="container-page">
-          <nav className="flex space-x-2 overflow-x-auto scrollbar-hide py-3" aria-label="Admin Tabs">
+      <div className="border-b border-[#DED8CB] bg-[#FCFAF6] sticky top-[4rem] z-30 shadow-xs">
+        <div className="container-page max-w-7xl mx-auto">
+          <nav className="flex space-x-1.5 overflow-x-auto scrollbar-hide py-2.5" aria-label="Admin Tabs">
             {TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-bold transition-all focus-ring ${
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                   activeTab === tab.id
-                    ? "bg-white/10 text-emerald-300 shadow-inner"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    ? "bg-[#242522] text-[#FCFAF6] shadow-xs"
+                    : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
                 }`}
               >
                 {tab.label}
@@ -656,10 +726,10 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      <div className="min-h-[60vh] pb-16">
+      <div className="min-h-[60vh] pb-16 bg-[#F6F3EC]">
         {activeTab === "overview" && (
-          <div className="animate-in fade-in duration-300 pt-8">
-            <section className="bg-mist py-12 contrast-surface">
+          <div className="pt-6">
+            <section className="bg-transparent py-6">
         <div className="container-page">
           <SectionHeader eyebrow="Admin dashboard" title="Consortium operations overview" />
           <div className="mt-8 grid gap-4 md:grid-cols-4">
@@ -760,19 +830,26 @@ export function AdminDashboard() {
               <Edit3 className="h-6 w-6 text-teal" aria-hidden="true" />
               <h2 className="text-2xl font-bold text-navy">Manage Trials</h2>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-slate-600">
-              <button
-                type="button"
-                onClick={seedTrials}
-                disabled={seedLoading}
-                className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70"
-              >
-                {seedLoading ? "Seeding..." : "Seed sample trials"}
-              </button>
-              <span>Use once to sync the demo trials into Supabase for patient applications.</span>
+            <div className="mt-4 flex items-center justify-between gap-4 flex-wrap bg-white p-4 rounded-xl border border-slate-200">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-navy">Filter by Area:</span>
+                <select
+                  value={trialAreaFilter}
+                  onChange={(e) => setTrialAreaFilter(e.target.value)}
+                  className="form-field max-w-xs py-1.5 text-sm"
+                >
+                  <option value="All">All Therapeutic Areas</option>
+                  {CANCER_TYPES.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-slate-500 font-medium">
+                Showing {trials.filter((t) => trialAreaFilter === "All" || t.area === trialAreaFilter).length} of {trials.length} trials
+              </p>
             </div>
             <div className="mt-6 grid gap-4">
-              {trials.map((trial) => (
+              {trials.filter((t) => trialAreaFilter === "All" || t.area === trialAreaFilter).map((trial) => (
                 <article key={trial.id} className="rounded-md border border-slate-200 bg-mist p-4">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
@@ -836,7 +913,6 @@ export function AdminDashboard() {
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               {[
                 ["title", "Trial title"],
-                ["area", "Therapeutic area"],
                 ["location", "City"],
                 ["state", "State"],
                 ["sponsor", "Sponsor"],
@@ -850,6 +926,30 @@ export function AdminDashboard() {
                   )}
                 </label>
               ))}
+              <label>
+                <span className="form-label">Therapeutic area</span>
+                {(() => {
+                  const currentVal = editingTrial ? editTrialForm.watch("area") : trialForm.watch("area");
+                  const isLegacy = currentVal && !CANCER_TYPES.includes(currentVal as any);
+                  return (
+                    <select
+                      className="form-field"
+                      {...(editingTrial ? editTrialForm.register("area") : trialForm.register("area"))}
+                    >
+                      <option value="">Select Cancer Type / Area</option>
+                      {isLegacy && (
+                        <option value={currentVal}>{currentVal} (Custom/Legacy)</option>
+                      )}
+                      {CANCER_TYPES.map((item) => (
+                        <option key={item} value={item}>{item}</option>
+                      ))}
+                    </select>
+                  );
+                })()}
+                {(editingTrial ? editTrialForm.formState.errors.area : trialForm.formState.errors.area) && (
+                  <p className="form-error">{(editingTrial ? editTrialForm.formState.errors.area : trialForm.formState.errors.area)?.message}</p>
+                )}
+              </label>
               <label>
                 <span className="form-label">Phase</span>
                 <select className="form-field" {...(editingTrial ? editTrialForm.register("phase") : trialForm.register("phase"))}>

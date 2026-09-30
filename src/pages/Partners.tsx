@@ -1,117 +1,150 @@
 import { 
   ArrowRight, 
   Building2, 
-  Handshake,
-  GraduationCap,
-  FlaskConical,
-  ClipboardList,
-  HeartHandshake,
-  Landmark
+  Handshake, 
+  GraduationCap, 
+  FlaskConical, 
+  ClipboardList, 
+  HeartHandshake, 
+  Landmark 
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { partnerCategories, partnerLogos } from "../data";
+import { partnerCategories } from "../data";
 
 const getCategoryIcon = (category: string) => {
   switch (category) {
-    case "Academic Cancer Centers": return GraduationCap;
-    case "Hospital Networks": return Building2;
-    case "Biotechnology Innovators": return FlaskConical;
-    case "Clinical Operations Partners": return ClipboardList;
-    case "Patient Advocacy Groups": return HeartHandshake;
-    case "Policy and Public Health Forums": return Landmark;
-    default: return Building2;
+    case "Academic Medical Centers":
+    case "Academic Cancer Centers":
+      return GraduationCap;
+    case "Regional Cancer Hospitals":
+    case "Hospital Networks":
+      return Building2;
+    case "Biotechnology & Trial Sponsors":
+    case "Biotechnology Innovators":
+      return FlaskConical;
+    case "Clinical Operations (CROs)":
+    case "Clinical Operations Partners":
+      return ClipboardList;
+    case "Patient Advocacy Organizations":
+    case "Patient Advocacy Groups":
+      return HeartHandshake;
+    case "Ethics & Regulatory Bodies":
+    case "Policy and Public Health Forums":
+      return Landmark;
+    default:
+      return Building2;
   }
 };
 
 export function Partners() {
   return (
-    <>
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-navy py-20">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute bottom-10 right-1/4 w-80 h-80 bg-gold/10 rounded-full blur-[100px]" />
-        <div className="container-page relative z-10 max-w-2xl">
-          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Partners & Collaborators</p>
-          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Our Network</h1>
-          <p className="mt-4 text-lg text-slate-300">
-            Hospitals, investigators, sponsors, patient advocates, and operational experts improving trial access across India.
+    <div className="space-y-16 sm:space-y-20 pb-20">
+      {/* ── Page Header ── */}
+      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
+        <div className="container-page max-w-4xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+            Ecosystem Network
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+            Partners & Institutional Collaborators
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+            A collaborative network uniting academic medical centers, regional cancer hospitals, clinical trial sponsors, and patient advocacy foundations across India.
           </p>
         </div>
       </section>
 
-      {/* Logo Grid */}
-      <section className="py-20">
-        <div className="container-page">
-          <div className="max-w-2xl mb-12">
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">Partner network</p>
-            <h2 className="mt-3 text-4xl font-extrabold text-navy">Trusted Institutions</h2>
-          </div>
-          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-5">
-            {partnerLogos.map((logo) => (
-              <div 
-                key={logo} 
-                className="group grid h-28 place-items-center rounded-2xl border border-slate-100 bg-white text-xl font-black text-navy shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-teal/30 hover:text-teal"
-                aria-label={`${logo} partner institution`}
-              >
-                <span className="transition-transform duration-300 group-hover:scale-110">{logo}</span>
-              </div>
-            ))}
-          </div>
+      {/* ── Network Collaboration Model ── */}
+      <section className="container-page">
+        <div className="max-w-2xl mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Network Model</p>
+          <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#242522]">
+            Building India's Collaborative Research Network
+          </h2>
+          <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+            We are developing collaborative relationships with leading public and private institutions across the country to bring trial opportunities closer to where patients live.
+          </p>
         </div>
-      </section>
 
-      {/* Categories */}
-      <section className="py-20 bg-gradient-to-b from-slate-50 to-white">
-        <div className="container-page grid gap-10 lg:grid-cols-[0.8fr_1.2fr] items-start">
-          <div className="lg:sticky lg:top-28">
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">Categories</p>
-            <h2 className="mt-3 text-3xl font-extrabold text-navy">Collaboration Types</h2>
-            <p className="mt-4 text-slate-600">Our network spans these key organizational types.</p>
-          </div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            {partnerCategories.map((category) => {
-              const Icon = getCategoryIcon(category);
-              return (
-                <article 
-                  key={category} 
-                  className="group flex flex-col items-start gap-4 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-teal/30"
-                >
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20 transition-transform group-hover:scale-110">
-                    <Icon className="h-6 w-6" aria-hidden="true" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {partnerCategories.map((category) => {
+            const Icon = getCategoryIcon(category);
+            return (
+              <article key={category} className="card-warm p-6 flex flex-col justify-between">
+                <div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-4">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <h2 className="text-lg font-bold text-navy">{category}</h2>
-                </article>
-              );
-            })}
-          </div>
+                  <h3 className="text-base font-bold text-[#242522]">{category}</h3>
+                  <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+                    Engaging with institutions in this vertical to standardize study feasibility, ethical reviews, and patient access.
+                  </p>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="py-20">
-        <div className="container-page">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-navy via-[#0e3a5e] to-teal p-10 md:p-14 shadow-2xl">
-            <div className="absolute top-0 right-0 w-72 h-72 bg-teal/20 rounded-full blur-[80px]" />
-            <div className="absolute bottom-0 left-0 w-48 h-48 bg-gold/15 rounded-full blur-[60px]" />
-            <div className="relative z-10 grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
-              <div>
-                <Handshake className="h-10 w-10 text-gold" aria-hidden="true" />
-                <h2 className="mt-4 text-3xl font-extrabold text-white">Become a Partner</h2>
-                <p className="mt-3 text-slate-300 max-w-xl">
-                  Collaborate on trial access, capacity building, and responsible research policy.
-                </p>
+      {/* ── Collaboration Framework ── */}
+      <section className="container-page">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 sm:p-12 shadow-subtle">
+          <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] items-start">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Standards & Alignment</p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">
+                How We Collaborate
+              </h2>
+              <p className="mt-3 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+                Every institutional partnership is structured to protect patient safety, maintain rigorous scientific ethics, and accelerate clinical access.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-5">
+                <h4 className="text-xs font-bold text-[#242522] uppercase tracking-wider">Standard Operating Procedures</h4>
+                <p className="mt-1 text-xs text-[#55564F] leading-relaxed">Shared templates for site readiness, adverse event reporting, and patient consent.</p>
               </div>
-              <Link 
-                to="/contact" 
-                className="group focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-gold px-8 py-4 text-lg font-bold text-navy shadow-lg transition-all hover:bg-white hover:-translate-y-0.5"
-              >
-                Contact Us
-                <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-              </Link>
+              <div className="rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-5">
+                <h4 className="text-xs font-bold text-[#242522] uppercase tracking-wider">Ethics Alignment</h4>
+                <p className="mt-1 text-xs text-[#55564F] leading-relaxed">Support for Institutional Ethics Committees (IECs) ensuring prompt, thorough review.</p>
+              </div>
+              <div className="rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-5">
+                <h4 className="text-xs font-bold text-[#242522] uppercase tracking-wider">Patient Navigation</h4>
+                <p className="mt-1 text-xs text-[#55564F] leading-relaxed">Connecting pre-screened patients directly to accredited hospital trial sites.</p>
+              </div>
+              <div className="rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-5">
+                <h4 className="text-xs font-bold text-[#242522] uppercase tracking-wider">GCP Training</h4>
+                <p className="mt-1 text-xs text-[#55564F] leading-relaxed">Workshops and modules for clinical trial staff and principal investigators.</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
-    </>
+
+      {/* ── CTA ── */}
+      <section className="container-page">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 sm:p-12 shadow-subtle">
+          <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
+            <div>
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-3">
+                <Handshake className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h2 className="text-2xl font-bold text-[#242522]">Partner with the Consortium</h2>
+              <p className="mt-2 text-xs sm:text-sm text-[#55564F] max-w-xl leading-relaxed">
+                Connect with our partnership committee to explore trial site onboarding, investigator credentialing, or sponsor collaborative research.
+              </p>
+            </div>
+            <Link
+              to="/membership"
+              className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632]"
+            >
+              <span>Explore Partnership</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

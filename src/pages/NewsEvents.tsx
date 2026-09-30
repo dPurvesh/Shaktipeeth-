@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarDays, Send } from "lucide-react";
+import { CalendarDays, Send, Loader2, Newspaper } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -33,6 +33,7 @@ export function NewsEvents() {
       });
     });
   }, []);
+
   const {
     register,
     handleSubmit,
@@ -53,110 +54,185 @@ export function NewsEvents() {
   };
 
   return (
-    <>
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-navy py-20">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute top-10 right-1/3 w-72 h-72 bg-gold/10 rounded-full blur-[100px]" />
-        <div className="container-page relative z-10 max-w-2xl">
-          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">News & Events</p>
-          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Updates & Workshops</h1>
-          <p className="mt-4 text-lg text-slate-300">
-            Consortium announcements, trainings, and stakeholder workshops.
+    <div className="space-y-16 sm:space-y-20 pb-20">
+      {/* ── Page Header ── */}
+      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
+        <div className="container-page max-w-4xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+            Announcements & Scientific Sessions
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+            News, Updates & Events
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+            Consortium progress reports, regulatory briefings, clinical trial readiness workshops, and patient education webinars.
           </p>
         </div>
       </section>
 
-      {/* News Grid */}
-      <section className="py-20">
-        <div className="container-page">
-          <div className="max-w-2xl mb-12">
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">News</p>
-            <h2 className="mt-3 text-4xl font-extrabold text-navy">Latest Articles</h2>
+      {/* ── News Grid ── */}
+      <section className="container-page">
+        <div className="max-w-2xl mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Consortium Press</p>
+          <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#242522]">
+            Latest Briefings & Releases
+          </h2>
+        </div>
+
+        {newsItems.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-10 text-center max-w-xl mx-auto shadow-subtle mb-10">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAEFEA] text-[#52685A] mx-auto mb-4">
+              <Newspaper className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h3 className="text-base font-bold text-[#242522]">New updates are coming soon</h3>
+            <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+              We are currently curating upcoming research briefings, trial milestone reports, and investigator announcements. Check back shortly, or register below for our upcoming educational webinars.
+            </p>
           </div>
+        ) : (
           <div className="grid gap-6 md:grid-cols-3">
             {newsItems.map((item) => (
-              <article key={item.id} className="group overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl">
-                <div className="overflow-hidden">
-                  <img src={item.image} alt="" className="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy" />
-                </div>
-                <div className="p-6">
-                  <div className="flex flex-wrap gap-2 text-sm">
-                    <span className="rounded-full bg-teal/10 px-3 py-1 font-semibold text-teal">{item.category}</span>
-                    <span className="text-slate-400 font-medium">{item.date}</span>
+              <article
+                key={item.id}
+                className="card-warm-hover overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  <div className="overflow-hidden border-b border-[#EEEAE0]">
+                    <img
+                      src={item.image}
+                      alt={item.title}
+                      className="h-44 w-full object-cover"
+                      loading="lazy"
+                    />
                   </div>
-                  <h2 className="mt-3 text-lg font-bold text-navy leading-snug">{item.title}</h2>
+                  <div className="p-5">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="rounded-full border border-[#C8D6CC] bg-[#EAEFEA] px-2.5 py-0.5 font-semibold text-[#3B4F42]">
+                        {item.category}
+                      </span>
+                      <span className="text-[#8C9087] font-medium">{item.date}</span>
+                    </div>
+                    <h2 className="mt-2.5 text-sm font-bold text-[#242522] leading-snug">
+                      {item.title}
+                    </h2>
+                    {item.summary && (
+                      <p className="mt-2 text-xs text-[#55564F] leading-relaxed line-clamp-3">
+                        {item.summary}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
           </div>
-        </div>
+        )}
       </section>
 
-      {/* Events & Registration */}
-      <section className="py-20 bg-gradient-to-b from-slate-50 to-white">
-        <div className="container-page grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
+      {/* ── Events Calendar & Registration ── */}
+      <section className="container-page">
+        <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">Upcoming events</p>
-            <h2 className="mt-3 text-3xl font-extrabold text-navy">Calendar</h2>
-            <div className="mt-8 grid gap-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Schedule</p>
+            <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#242522]">Upcoming Workshops</h2>
+            
+            <div className="mt-6 space-y-3.5">
               {events.map((event, index) => (
-                <article key={event} className="group rounded-2xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:-translate-y-1 hover:shadow-md hover:border-teal/30">
-                  <div className="flex gap-4">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20">
-                      <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                <article
+                  key={event}
+                  className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-4 sm:p-5 shadow-subtle"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                      <CalendarDays className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-widest text-gold">{index === 0 ? "28 Jun 2026" : index === 1 ? "12 Jul 2026" : "03 Aug 2026"}</p>
-                      <h3 className="mt-1 text-base font-bold text-navy leading-snug">{event}</h3>
-                      <p className="mt-1 text-sm text-slate-500">Online & hybrid participation available.</p>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8C6A3C]">
+                        {index === 0 ? "Upcoming Workshop" : index === 1 ? "Upcoming Webinar" : "Upcoming Bootcamp"}
+                      </span>
+                      <h3 className="mt-0.5 text-xs sm:text-sm font-bold text-[#242522] leading-snug">{event}</h3>
+                      <p className="mt-1 text-xs text-[#55564F] leading-relaxed">
+                        Online clinical research session with interactive Q&A and practical guidance.
+                      </p>
                     </div>
                   </div>
                 </article>
               ))}
             </div>
           </div>
-          <form onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-slate-100 bg-white p-7 shadow-sm" noValidate>
-            <h2 className="text-2xl font-extrabold text-navy">Register for an Event</h2>
-            <div className="mt-6 grid gap-4 md:grid-cols-2">
-              <label>
-                <span className="form-label">Name</span>
-                <input className="form-field" {...register("name")} />
+
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 lg:p-10 shadow-subtle"
+            noValidate
+          >
+            <h2 className="text-xl font-bold text-[#242522]">Register for an Educational Session</h2>
+            <p className="mt-1 text-xs text-[#6F7068]">Free participation for healthcare professionals, patients, and researchers.</p>
+
+            <div className="mt-6 space-y-4">
+              <label className="block">
+                <span className="form-label">Full Name</span>
+                <input className="form-field" placeholder="Dr. / Full Name" {...register("name")} />
                 {errors.name && <p className="form-error">{errors.name.message}</p>}
               </label>
-              <label>
-                <span className="form-label">Email</span>
-                <input className="form-field" type="email" {...register("email")} />
+
+              <label className="block">
+                <span className="form-label">Email Address</span>
+                <input className="form-field" type="email" placeholder="name@domain.com" {...register("email")} />
                 {errors.email && <p className="form-error">{errors.email.message}</p>}
               </label>
-              <label>
-                <span className="form-label">Organization</span>
-                <input className="form-field" {...register("organization")} />
+
+              <label className="block">
+                <span className="form-label">Organization, Hospital or Affiliation</span>
+                <input className="form-field" placeholder="Institution or write 'Independent'" {...register("organization")} />
                 {errors.organization && <p className="form-error">{errors.organization.message}</p>}
               </label>
-              <label>
-                <span className="form-label">Event</span>
-                <select className="form-field" {...register("event")}>
-                  <option value="">Select event</option>
+
+              <label className="block">
+                <span className="form-label">Select Session</span>
+                <select className="form-field h-10 text-xs bg-[#FCFAF6]" {...register("event")}>
+                  <option value="">Choose an upcoming event</option>
                   {events.map((event) => (
-                    <option key={event}>{event}</option>
+                    <option key={event} value={event}>
+                      {event}
+                    </option>
                   ))}
                 </select>
                 {errors.event && <p className="form-error">{errors.event.message}</p>}
               </label>
+
+              <label className="flex items-start gap-2.5 text-xs text-[#55564F]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                  {...register("consent")}
+                />
+                <span className="leading-relaxed">
+                  I agree to receive event access links, dial-in credentials, and session study materials.
+                </span>
+              </label>
+              {errors.consent && <p className="form-error">{errors.consent.message}</p>}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Processing registration...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>Confirm Session Registration</span>
+                  </>
+                )}
+              </button>
             </div>
-            <label className="mt-5 flex gap-3 text-sm font-medium text-slate-700">
-              <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...register("consent")} />
-              <span>I consent to receive event communication from Shaktipeeth.</span>
-            </label>
-            {errors.consent && <p className="form-error">{errors.consent.message}</p>}
-            <button type="submit" disabled={loading} className="focus-ring mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-3.5 font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
-              <Send className="h-4 w-4" aria-hidden="true" />
-              {loading ? "Registering..." : "Register"}
-            </button>
           </form>
         </div>
       </section>
-    </>
+    </div>
   );
 }

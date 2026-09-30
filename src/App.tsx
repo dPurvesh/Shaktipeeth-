@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 
 const Home = lazy(() => import("./pages/Home").then((module) => ({ default: module.Home })));
@@ -58,6 +58,7 @@ export default function App() {
           <Route path="/contact" element={<Contact />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<Terms />} />
+          <Route path="/terms-of-use" element={<Navigate to="/terms" replace />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/cro-dashboard" element={<CroDashboard />} />
           <Route path="/pharma-dashboard" element={<PharmaDashboard />} />

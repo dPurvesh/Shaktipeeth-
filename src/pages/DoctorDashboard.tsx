@@ -12,13 +12,15 @@ import { ActiveTreatments } from "../components/doctor/ActiveTreatments";
 import { PatientConnections } from "../components/doctor/PatientConnections";
 import { Notifications } from "../components/doctor/Notifications";
 import { DoctorApplications } from "../components/doctor/DoctorApplications";
+import { DoctorResearchOpportunities } from "../components/doctor/DoctorResearchOpportunities";
 
-type TabId = "overview" | "patients" | "opportunities" | "applications" | "treatments" | "connections" | "notifications" | "settings";
+type TabId = "overview" | "patients" | "opportunities" | "research" | "applications" | "treatments" | "connections" | "notifications" | "settings";
 
 const sidebarLinks: { id: TabId; label: string; icon: any }[] = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
   { id: "patients", label: "My Patients", icon: Users },
   { id: "opportunities", label: "Trial Opportunities", icon: FlaskConical },
+  { id: "research", label: "Research Collaborations", icon: FlaskConical },
   { id: "applications", label: "My Applications", icon: FileText },
   { id: "treatments", label: "Active Treatments", icon: Activity },
   { id: "connections", label: "Patient Connections", icon: LinkIcon },
@@ -30,11 +32,11 @@ export function DoctorDashboard() {
   const { user, logout } = useApp();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-
   const [doctorCode, setDoctorCode] = useState<string>("");
+  const [highlightedCollabId, setHighlightedCollabId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || user.role !== "Investigator") {
+    if (!user || user.role !== "Doctor") {
       navigate("/stakeholder-portal");
       return;
     }
@@ -59,45 +61,45 @@ export function DoctorDashboard() {
   if (!user) return null;
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
+    <div className="flex flex-col min-h-screen bg-[#F6F3EC]">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 flex h-20 w-full items-center justify-between border-b border-white/10 bg-gradient-to-r from-navy to-[#0e3a5e] px-4 sm:px-6 shadow-md">
+      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#DED8CB] bg-[#FCFAF6] px-4 sm:px-6 shadow-xs">
         <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20 transition-transform group-hover:scale-105">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-6 w-6">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEEAE0] text-[#52685A] transition-colors group-hover:bg-[#52685A] group-hover:text-[#FCFAF6]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5z" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M2 17l10 5 10-5" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
             </svg>
           </div>
           <div className="hidden sm:block">
-            <span className="block text-xl font-extrabold text-white leading-none">Shaktipeeth</span>
-            <span className="block text-[10px] font-bold uppercase tracking-widest text-emerald-300">Clinical Trial Consortium</span>
+            <span className="block font-serif text-base font-medium text-[#242522] leading-tight">Shaktipeeth</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#52685A]">Investigator Workspace</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-4">
           {doctorCode && (
-            <div className="hidden md:flex items-center gap-2 px-4 py-2 bg-white/10 border border-white/10 rounded-lg shadow-inner backdrop-blur-sm transition-all hover:bg-white/20">
-              <span className="text-xs text-slate-300 font-bold uppercase tracking-wider">Doc Code:</span>
-              <span className="text-sm font-mono font-bold text-emerald-300">{doctorCode}</span>
-              <button 
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-[#FAF8F5] border border-[#DED8CB] rounded-lg">
+              <span className="text-[11px] text-[#6F7068] font-medium uppercase tracking-wider">Investigator Code:</span>
+              <span className="text-xs font-mono font-medium text-[#52685A]">{doctorCode}</span>
+              <button
                 onClick={() => {
                   navigator.clipboard.writeText(doctorCode);
-                  alert("Doctor Code copied to clipboard!");
+                  alert("Investigator Code copied to clipboard!");
                 }}
-                className="text-slate-300 hover:text-white focus-ring rounded transition-colors ml-1"
+                className="text-[#6F7068] hover:text-[#242522] transition-colors ml-0.5"
                 title="Copy Code"
               >
-                <Copy className="h-4 w-4" />
+                <Copy className="h-3.5 w-3.5" />
               </button>
             </div>
           )}
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-bold text-white">{user.name}</p>
-            <p className="text-xs text-slate-300 font-medium">{user.email}</p>
+            <p className="text-xs font-medium text-[#242522]">{user.name}</p>
+            <p className="text-[11px] text-[#6F7068]">{user.email}</p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-teal to-emerald-500 text-lg font-extrabold text-white shadow-lg ring-2 ring-white/20">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEEAE0] text-xs font-medium text-[#242522] border border-[#DED8CB]">
             {user.name.charAt(0)}
           </div>
         </div>
@@ -105,55 +107,55 @@ export function DoctorDashboard() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-72 border-r border-slate-200 bg-white hidden lg:flex lg:flex-col shrink-0 shadow-sm relative z-10">
-          <div className="flex items-center px-6 py-8 border-b border-slate-100">
-            <div className="h-10 w-10 rounded-xl bg-teal/10 flex items-center justify-center mr-3 text-teal">
-              <Activity className="h-5 w-5" />
+        <aside className="w-64 border-r border-[#DED8CB] bg-[#FCFAF6] hidden lg:flex lg:flex-col shrink-0 relative z-10">
+          <div className="flex items-center px-5 py-5 border-b border-[#DED8CB]/60">
+            <div className="h-8 w-8 rounded-lg bg-[#EEEAE0] flex items-center justify-center mr-2.5 text-[#52685A]">
+              <Activity className="h-4 w-4 stroke-[1.75]" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-navy leading-tight">Investigator</h2>
-              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Portal</p>
+              <h2 className="text-xs font-semibold text-[#242522] leading-tight">Clinical Investigator</h2>
+              <p className="text-[10px] text-[#6F7068]">Oncology Registry</p>
             </div>
           </div>
-          <nav className="flex-1 space-y-2 px-4 py-6 overflow-y-auto">
+          <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
             {sidebarLinks.map((link) => (
               <button
                 key={link.id}
                 onClick={() => setActiveTab(link.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${
+                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                   activeTab === link.id
-                    ? "bg-teal/10 text-teal translate-x-1"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-navy"
+                    ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                    : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
                 }`}
               >
-                <link.icon className={`h-5 w-5 ${activeTab === link.id ? "text-teal" : "text-slate-400"}`} />
+                <link.icon className={`h-4 w-4 stroke-[1.75] ${activeTab === link.id ? "text-[#52685A]" : "text-[#6F7068]"}`} />
                 {link.label}
               </button>
             ))}
           </nav>
-          <div className="border-t border-slate-100 p-6">
+          <div className="border-t border-[#DED8CB]/60 p-4">
             <button
               onClick={() => {
                 void logout();
                 navigate("/stakeholder-portal");
               }}
-              className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-[#6F7068] transition-colors hover:bg-[#A64B44]/10 hover:text-[#A64B44]"
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="h-4 w-4" />
               Sign Out
             </button>
           </div>
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-10 bg-slate-50 relative">
-          <header className="mb-10 flex items-center justify-between border-b border-slate-200/60 pb-6">
-            <h1 className="text-3xl font-extrabold text-navy tracking-tight flex items-center gap-3">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 bg-[#F6F3EC] relative">
+          <header className="mb-6 flex items-center justify-between border-b border-[#DED8CB]/60 pb-4">
+            <h1 className="font-serif text-2xl font-medium text-[#242522] tracking-tight flex items-center gap-2.5">
               {sidebarLinks.find((l) => l.id === activeTab)?.icon && (
-                <span className="text-teal bg-teal/10 p-2 rounded-lg">
+                <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
                   {(() => {
                     const Icon = sidebarLinks.find((l) => l.id === activeTab)?.icon;
-                    return Icon ? <Icon className="h-6 w-6" /> : null;
+                    return Icon ? <Icon className="h-4 w-4 stroke-[1.75]" /> : null;
                   })()}
                 </span>
               )}
@@ -161,66 +163,74 @@ export function DoctorDashboard() {
             </h1>
           </header>
 
-        <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-          {activeTab === "overview" && <DashboardOverview />}
-          {activeTab === "patients" && <MyPatients />}
-          {activeTab === "opportunities" && <TrialOpportunities />}
-          {activeTab === "applications" && <DoctorApplications />}
-          {activeTab === "treatments" && <ActiveTreatments />}
-          {activeTab === "connections" && <PatientConnections />}
-          {activeTab === "notifications" && <Notifications />}
-          {activeTab === "settings" && (
-            <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-bold text-navy mb-4">Profile Settings</h2>
-              <form className="space-y-4 max-w-2xl" onSubmit={(e) => { e.preventDefault(); alert("Profile updated successfully"); }}>
-                <div>
-                  <label className="block text-sm font-bold text-slate-700">Full Name</label>
-                  <input type="text" defaultValue={user.name} className="mt-1 w-full rounded border border-slate-300 p-2 focus-ring" />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+          <div className="transition-opacity duration-300">
+            {activeTab === "overview" && <DashboardOverview />}
+            {activeTab === "patients" && <MyPatients />}
+            {activeTab === "opportunities" && <TrialOpportunities />}
+            {activeTab === "research" && <DoctorResearchOpportunities highlightedCollabId={highlightedCollabId} />}
+            {activeTab === "applications" && <DoctorApplications />}
+            {activeTab === "treatments" && <ActiveTreatments />}
+            {activeTab === "connections" && <PatientConnections />}
+            {activeTab === "notifications" && (
+              <Notifications
+                onNavigateOpportunity={(collabId: string) => {
+                  setHighlightedCollabId(collabId);
+                  setActiveTab("research");
+                }}
+              />
+            )}
+            {activeTab === "settings" && (
+              <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-sm">
+                <h2 className="font-serif text-lg font-medium text-[#242522] mb-4">Investigator Profile Settings</h2>
+                <form className="space-y-4 max-w-xl" onSubmit={(e) => { e.preventDefault(); alert("Profile updated successfully"); }}>
                   <div>
-                    <label className="block text-sm font-bold text-slate-700">Contact Number</label>
-                    <input type="text" placeholder="+91 XXXXX XXXXX" className="mt-1 w-full rounded border border-slate-300 p-2 focus-ring" />
+                    <label className="block text-xs font-medium text-[#242522] mb-1.5">Full Professional Name</label>
+                    <input type="text" defaultValue={user.name} className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Direct Contact Number</label>
+                      <input type="text" placeholder="+91 XXXXX XXXXX" className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">City</label>
+                      <input type="text" placeholder="City" className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none" />
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-bold text-slate-700">City</label>
-                    <input type="text" placeholder="City" className="mt-1 w-full rounded border border-slate-300 p-2 focus-ring" />
+                    <label className="block text-xs font-medium text-[#242522] mb-1.5">Hospital / Academic Medical Center</label>
+                    <input type="text" placeholder="e.g. Tata Memorial Hospital, AIIMS New Delhi" className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none" />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-slate-700">Hospital / Institution Name</label>
-                  <input type="text" placeholder="e.g. AIIMS Delhi" className="mt-1 w-full rounded border border-slate-300 p-2 focus-ring" />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 flex justify-between">
-                    <span>Doctor Code</span>
-                    <span className="text-xs text-teal font-normal">Share with patients</span>
-                  </label>
-                  <div className="relative mt-1">
-                    <input type="text" value={doctorCode} readOnly className="w-full rounded border border-slate-200 bg-slate-50 p-2 font-mono font-bold text-teal" />
-                    <button type="button" onClick={() => navigator.clipboard.writeText(doctorCode)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-navy">
-                      <Copy className="h-4 w-4" />
+                  <div>
+                    <label className="block text-xs font-medium text-[#242522] mb-1.5 flex justify-between">
+                      <span>Investigator Code</span>
+                      <span className="text-[11px] text-[#52685A] font-normal">Share with patients for direct referral link</span>
+                    </label>
+                    <div className="relative">
+                      <input type="text" value={doctorCode} readOnly className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs font-mono font-medium text-[#52685A]" />
+                      <button type="button" onClick={() => navigator.clipboard.writeText(doctorCode)} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#6F7068] hover:text-[#242522]">
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#242522] mb-1.5 flex justify-between">
+                      <span>NMC Registration Number</span>
+                      <span className="text-[11px] text-[#B88648] font-normal">Verified Credential</span>
+                    </label>
+                    <input type="text" defaultValue="NMC-VERIFIED" readOnly className="w-full rounded-xl border border-[#DED8CB] bg-[#EEEAE0]/50 px-3.5 py-2.5 text-xs text-[#6F7068]" />
+                  </div>
+                  <div className="pt-2">
+                    <button type="submit" className="rounded-xl bg-[#242522] px-5 py-2.5 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors">
+                      Save Profile Changes
                     </button>
                   </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-slate-700 flex justify-between">
-                    <span>NMC Number</span>
-                    <span className="text-xs text-orange-500 font-normal">Read-only (Verified)</span>
-                  </label>
-                  <input type="text" defaultValue="NMC-XXXX-XXXX" readOnly className="mt-1 w-full rounded border border-slate-200 bg-slate-50 p-2 text-slate-500" />
-                </div>
-                <div className="pt-4">
-                  <button type="submit" className="focus-ring rounded bg-teal px-6 py-2 font-bold text-white hover:bg-navy">
-                    Save Changes
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-        </div>
-      </main>
+                </form>
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
     </div>
-  </div>
-);
+  );
 }

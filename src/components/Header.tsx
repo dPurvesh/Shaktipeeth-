@@ -6,16 +6,16 @@ import { navItems } from "../data";
 import { Logo } from "./Logo";
 
 const compactHindiLabels: Record<string, string> = {
-  Home: "Home",
-  About: "About",
-  "Clinical Trials": "Trials",
-  "Patient Portal": "Patient",
-  "Stakeholder Portal": "Stakeholder",
-  Membership: "Membership",
-  Resources: "Resources",
-  "News & Events": "News",
-  Partners: "Partners",
-  Contact: "Contact",
+  Home: "होम",
+  About: "परिचय",
+  "Clinical Trials": "क्लिनिकल ट्रायल",
+  "Patient Portal": "रोगी पोर्टल",
+  "Stakeholder Portal": "हितधारक पोर्टल",
+  Membership: "सदस्यता",
+  Resources: "संसाधन",
+  "News & Events": "समाचार",
+  Partners: "साझेदार",
+  Contact: "संपर्क",
 };
 
 export function Header() {
@@ -42,7 +42,7 @@ export function Header() {
   }, [location.pathname]);
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
+    const handleScroll = () => setScrolled(window.scrollY > 15);
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
@@ -67,15 +67,15 @@ export function Header() {
   }, []);
 
   const desktopLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `focus-ring relative px-4 py-2 text-[13px] font-semibold tracking-wide uppercase transition-all duration-300 ${
+    `focus-ring relative px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
       isActive
-        ? "text-teal after:absolute after:bottom-0 after:left-4 after:right-4 after:h-[2px] after:bg-teal after:rounded-full"
-        : "text-slate-500 hover:text-navy"
+        ? "text-[#242522] font-semibold after:absolute after:bottom-[-2px] after:left-3 after:right-3 after:h-[1.5px] after:bg-[#52685A] after:rounded-full"
+        : "text-[#6F7068] hover:text-[#242522]"
     }`;
 
   const mobileLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `focus-ring block rounded-xl px-4 py-3.5 text-base font-bold transition-all ${
-      isActive ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-md shadow-teal/20" : "text-slate-700 hover:bg-slate-50 hover:text-navy"
+    `focus-ring block rounded-xl px-4 py-3 text-sm font-medium transition-colors ${
+      isActive ? "bg-[#EEEAE0] text-[#242522] font-semibold" : "text-[#55564F] hover:bg-[#F0ECE2] hover:text-[#242522]"
     }`;
 
   const labelFor = (label: string) => (language === "Hindi" ? compactHindiLabels[label] ?? label : label);
@@ -83,7 +83,7 @@ export function Header() {
   const getDashboardRoute = () => {
     if (!user) return "/";
     if (user.role === "Admin") return "/admin";
-    if (user.role === "Investigator") return "/doctor-dashboard";
+    if (user.role === "Doctor") return "/doctor-dashboard";
     if (user.role === "Patient Advocate") return "/advocate-dashboard";
     if (user.role === "CRO") return "/cro-dashboard";
     if (user.role === "Pharma Company") return "/pharma-dashboard";
@@ -94,11 +94,17 @@ export function Header() {
   const isDashboardRoute = location.pathname.startsWith(dashboardRoute) && dashboardRoute !== "/";
 
   return (
-    <header className={`sticky top-0 z-50 transition-all duration-500 ${scrolled ? "bg-white/80 backdrop-blur-2xl shadow-lg shadow-navy/5 border-b border-slate-100/60" : "bg-white border-b border-slate-100/40"}`}>
-      <div className="container-page flex min-h-[4.5rem] items-center justify-between gap-6 py-1">
+    <header
+      className={`sticky top-0 z-50 transition-all duration-200 ${
+        scrolled
+          ? "bg-[#F6F3EC]/95 backdrop-blur-md border-b border-[#DED8CB] shadow-subtle"
+          : "bg-[#F6F3EC] border-b border-[#E2DDD3]"
+      }`}
+    >
+      <div className="container-page flex h-18 min-h-[4.5rem] items-center justify-between gap-6 py-2">
         <Logo />
         
-        {/* Desktop nav */}
+        {/* Desktop Navigation */}
         {!location.pathname.startsWith("/admin") && (
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
             {navItems.map((item) => (
@@ -111,23 +117,23 @@ export function Header() {
             <div className="relative" ref={memberRef}>
               <button
                 onClick={() => setShowMemberDropdown(!showMemberDropdown)}
-                className={`focus-ring flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-wide uppercase transition-all duration-300 ${
+                className={`focus-ring flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
                   showMemberDropdown || location.pathname === "/membership" || location.pathname === "/partners"
-                    ? "text-teal"
-                    : "text-slate-500 hover:text-navy"
+                    ? "text-[#242522] font-semibold"
+                    : "text-[#6F7068] hover:text-[#242522]"
                 }`}
               >
-                <span>{language === "Hindi" ? "सदस्यता" : "Membership & Partners"}</span>
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${showMemberDropdown ? "rotate-180" : ""}`} />
+                <span>{language === "Hindi" ? "सदस्यता और भागीदार" : "Membership & Partners"}</span>
+                <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showMemberDropdown ? "rotate-180" : ""}`} />
               </button>
               {showMemberDropdown && (
-                <div className="absolute left-0 mt-3 w-56 rounded-2xl border border-slate-100 bg-white/95 backdrop-blur-xl p-2 shadow-xl shadow-navy/8 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="absolute left-0 mt-2 w-56 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
                   <NavLink
                     to="/membership"
                     onClick={() => setShowMemberDropdown(false)}
                     className={({ isActive }) =>
-                      `block rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
-                        isActive ? "bg-teal/10 text-teal" : "text-slate-600 hover:bg-slate-50 hover:text-navy"
+                      `block rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                        isActive ? "bg-[#EEEAE0] text-[#242522] font-semibold" : "text-[#55564F] hover:bg-[#F2EFE7] hover:text-[#242522]"
                       }`
                     }
                   >
@@ -137,8 +143,8 @@ export function Header() {
                     to="/partners"
                     onClick={() => setShowMemberDropdown(false)}
                     className={({ isActive }) =>
-                      `block rounded-xl px-4 py-3 text-sm font-semibold transition-all ${
-                        isActive ? "bg-teal/10 text-teal" : "text-slate-600 hover:bg-slate-50 hover:text-navy"
+                      `block rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                        isActive ? "bg-[#EEEAE0] text-[#242522] font-semibold" : "text-[#55564F] hover:bg-[#F2EFE7] hover:text-[#242522]"
                       }`
                     }
                   >
@@ -150,11 +156,11 @@ export function Header() {
           </nav>
         )}
         
-        {/* Right side */}
-        <div className="hidden items-center gap-2 xl:flex">
+        {/* Right side controls */}
+        <div className="hidden items-center gap-2.5 xl:flex">
           <button
             type="button"
-            className="focus-ring grid h-9 w-9 place-items-center rounded-xl border border-slate-100 text-slate-400 transition-all hover:border-teal/30 hover:bg-teal/5 hover:text-teal"
+            className="focus-ring grid h-9 w-9 place-items-center rounded-xl border border-[#DED8CB] bg-[#FCFAF6] text-[#55564F] transition-all hover:border-[#CFC7B7] hover:text-[#242522]"
             onClick={() => setLanguage(language === "English" ? "Hindi" : "English")}
             title="Toggle language"
             aria-label="Toggle language"
@@ -163,40 +169,40 @@ export function Header() {
           </button>
 
           {user ? (
-            <div className="relative ml-1" ref={userRef}>
+            <div className="relative" ref={userRef}>
               <button
                 onClick={() => setShowUserDropdown(!showUserDropdown)}
-                className="focus-ring flex items-center gap-2.5 rounded-full bg-slate-50 border border-slate-100 p-1 pr-3.5 transition-all hover:bg-white hover:shadow-md hover:shadow-navy/5"
+                className="focus-ring flex items-center gap-2.5 rounded-full border border-[#DED8CB] bg-[#FCFAF6] p-1 pr-3.5 transition-all hover:border-[#CFC7B7] hover:shadow-subtle"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-teal to-emerald-500 text-sm font-bold text-white shadow-sm">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EAEFEA] text-xs font-semibold text-[#52685A]">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
-                <span className="text-sm font-semibold text-navy max-w-[90px] truncate">{user.name}</span>
-                <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-300 ${showUserDropdown ? "rotate-180" : ""}`} />
+                <span className="text-xs font-medium text-[#242522] max-w-[100px] truncate">{user.name}</span>
+                <ChevronDown className={`h-3 w-3 text-[#6F7068] transition-transform duration-200 ${showUserDropdown ? "rotate-180" : ""}`} />
               </button>
               {showUserDropdown && (
-                <div className="absolute right-0 mt-3 w-60 rounded-2xl border border-slate-100 bg-white/95 backdrop-blur-xl p-2 shadow-xl shadow-navy/8 animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="border-b border-slate-100 px-4 py-3">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{user.role}</p>
-                    <p className="text-sm font-semibold text-navy truncate mt-0.5">{user.email}</p>
+                <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="border-b border-[#EEEAE0] px-3.5 py-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8C7355]">{user.role}</p>
+                    <p className="text-xs font-medium text-[#242522] truncate mt-0.5">{user.email}</p>
                   </div>
-                  <div className="p-1 mt-1">
+                  <div className="p-1 space-y-0.5">
                     {!isDashboardRoute && (
                       <>
                         <NavLink
                           to={dashboardRoute}
                           onClick={() => setShowUserDropdown(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition-all hover:bg-slate-50 hover:text-navy"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]"
                         >
-                          <LayoutDashboard className="h-4 w-4 text-teal" />
+                          <LayoutDashboard className="h-3.5 w-3.5 text-[#52685A]" />
                           <span>{language === "Hindi" ? "डैशबोर्ड" : "Dashboard"}</span>
                         </NavLink>
                         <NavLink
                           to={dashboardRoute}
                           onClick={() => setShowUserDropdown(false)}
-                          className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition-all hover:bg-slate-50 hover:text-navy"
+                          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]"
                         >
-                          <Settings className="h-4 w-4 text-teal" />
+                          <Settings className="h-3.5 w-3.5 text-[#52685A]" />
                           <span>{language === "Hindi" ? "प्रोफ़ाइल सेटिंग्स" : "Profile Settings"}</span>
                         </NavLink>
                       </>
@@ -207,9 +213,9 @@ export function Header() {
                         void logout();
                         navigate("/");
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-500 transition-all hover:bg-red-50"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#A64B44] transition-colors hover:bg-[#FBF0EF]"
                     >
-                      <LogOut className="h-4 w-4" />
+                      <LogOut className="h-3.5 w-3.5" />
                       <span>{language === "Hindi" ? "लॉग आउट" : "Logout"}</span>
                     </button>
                   </div>
@@ -217,33 +223,33 @@ export function Header() {
               )}
             </div>
           ) : (
-            <div className="relative ml-1" ref={loginRef}>
+            <div className="relative" ref={loginRef}>
               <button
                 onClick={() => setShowLoginDropdown(!showLoginDropdown)}
-                className="focus-ring flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5"
+                className="focus-ring flex items-center gap-1.5 rounded-xl bg-[#242522] px-4 py-2 text-xs font-semibold tracking-wide text-[#FCFAF6] transition-all hover:bg-[#343632]"
               >
-                <span>{language === "Hindi" ? "लॉगिन" : "Login / Sign Up"}</span>
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${showLoginDropdown ? "rotate-180" : ""}`} />
+                <span>{language === "Hindi" ? "लॉगिन" : "Sign In / Portals"}</span>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${showLoginDropdown ? "rotate-180" : ""}`} />
               </button>
               {showLoginDropdown && (
-                <div className="absolute right-0 mt-3 w-60 rounded-2xl border border-slate-100 bg-white/95 backdrop-blur-xl p-2 shadow-xl shadow-navy/8 animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="px-4 py-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
+                  <div className="px-3 py-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6F7068]">
                       {language === "Hindi" ? "पोर्टल चुनें" : "Select Portal"}
                     </p>
                   </div>
-                  <div className="p-1">
+                  <div className="p-0.5 space-y-0.5">
                     <NavLink
                       to="/patient-portal"
                       onClick={() => setShowLoginDropdown(false)}
-                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 transition-all hover:bg-slate-50 hover:text-navy"
+                      className="block rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]"
                     >
                       {language === "Hindi" ? "पेशेंट पोर्टल" : "Patient Portal"}
                     </NavLink>
                     <NavLink
                       to="/stakeholder-portal"
                       onClick={() => setShowLoginDropdown(false)}
-                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-slate-600 transition-all hover:bg-slate-50 hover:text-navy"
+                      className="block rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]"
                     >
                       {language === "Hindi" ? "हितधारक / अन्वेषक" : "Stakeholder / Investigator"}
                     </NavLink>
@@ -254,25 +260,28 @@ export function Header() {
           )}
         </div>
         
-        {/* Mobile toggle */}
+        {/* Mobile menu trigger */}
         <button
           type="button"
-          className="focus-ring relative z-50 grid h-10 w-10 place-items-center rounded-xl border border-slate-100 text-navy transition-all hover:bg-slate-50 xl:hidden"
+          className="focus-ring relative z-50 grid h-9 w-9 place-items-center rounded-xl border border-[#DED8CB] bg-[#FCFAF6] text-[#242522] transition-colors hover:bg-[#EEEAE0] xl:hidden"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-controls="mobile-navigation"
           aria-label="Toggle navigation"
         >
-          {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          {open ? <X className="h-4 w-4" aria-hidden="true" /> : <Menu className="h-4 w-4" aria-hidden="true" />}
         </button>
       </div>
 
-      {/* Mobile drawer */}
+      {/* Mobile Drawer */}
       {open && (
         <div className="fixed inset-0 z-40 xl:hidden">
-          <div className="absolute inset-0 bg-navy/30 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div id="mobile-navigation" className="absolute right-0 top-0 bottom-0 w-[85%] max-w-sm flex flex-col bg-white px-6 py-20 outline-none shadow-2xl overflow-y-auto animate-in slide-in-from-right-full duration-300">
-            <nav className="flex flex-col gap-2" aria-label="Mobile navigation">
+          <div className="absolute inset-0 bg-[#242522]/40 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div
+            id="mobile-navigation"
+            className="absolute right-0 top-0 bottom-0 w-[85%] max-w-sm flex flex-col bg-[#FCFAF6] px-6 py-20 outline-none shadow-modal overflow-y-auto animate-in slide-in-from-right-full duration-200"
+          >
+            <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
               {!location.pathname.startsWith("/admin") && (
                 <>
                   {navItems.map((item) => (
@@ -286,19 +295,19 @@ export function Header() {
                   <NavLink to="/partners" className={mobileLinkClass} onClick={() => setOpen(false)}>
                     {language === "Hindi" ? "भागीदार" : "Partners"}
                   </NavLink>
-                  <div className="my-3 h-px w-full bg-slate-100" />
+                  <div className="my-2 h-px w-full bg-[#EEEAE0]" />
                 </>
               )}
 
               {user ? (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-50">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal to-emerald-500 text-sm font-bold text-white">
+                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#F6F3EC] border border-[#DED8CB]">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EAEFEA] text-sm font-semibold text-[#52685A]">
                       {user.name.charAt(0).toUpperCase()}
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-navy truncate">{user.name}</p>
-                      <p className="text-xs text-slate-400">{user.role}</p>
+                      <p className="text-sm font-semibold text-[#242522] truncate">{user.name}</p>
+                      <p className="text-xs text-[#6F7068]">{user.role}</p>
                     </div>
                   </div>
                   {!isDashboardRoute && (
@@ -309,25 +318,25 @@ export function Header() {
                   <button
                     type="button"
                     onClick={() => { logout(); setOpen(false); navigate("/"); }}
-                    className="focus-ring flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 px-4 py-3.5 text-center font-bold text-red-500 hover:bg-red-100 transition-colors"
+                    className="focus-ring flex w-full items-center justify-center gap-2 rounded-xl bg-[#FBF0EF] border border-[#F2D6D3] px-4 py-3 text-center text-xs font-semibold text-[#A64B44] transition-colors"
                   >
-                    <LogOut className="h-5 w-5" />
+                    <LogOut className="h-4 w-4" />
                     {language === "Hindi" ? "लॉग आउट" : "Logout"}
                   </button>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <p className="px-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Portal Login</p>
+                <div className="space-y-2 pt-2">
+                  <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#6F7068]">Portal Login</p>
                   <NavLink
                     to="/patient-portal"
-                    className="focus-ring block rounded-xl border border-slate-100 px-4 py-3.5 text-center text-base font-bold text-navy hover:bg-slate-50 transition-colors"
+                    className="focus-ring block rounded-xl border border-[#DED8CB] bg-[#F6F3EC] px-4 py-3 text-center text-xs font-semibold text-[#242522] transition-colors hover:bg-[#EEEAE0]"
                     onClick={() => setOpen(false)}
                   >
                     Patient Portal
                   </NavLink>
                   <NavLink
                     to="/stakeholder-portal"
-                    className="focus-ring block rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-4 py-3.5 text-center text-base font-bold text-white shadow-md shadow-teal/20 transition-colors"
+                    className="focus-ring block rounded-xl bg-[#242522] px-4 py-3 text-center text-xs font-semibold text-[#FCFAF6] transition-colors hover:bg-[#343632]"
                     onClick={() => setOpen(false)}
                   >
                     Stakeholder / Investigator
@@ -335,10 +344,10 @@ export function Header() {
                 </div>
               )}
 
-              <div className="my-4 h-px w-full bg-slate-100" />
+              <div className="my-3 h-px w-full bg-[#EEEAE0]" />
               <button
                 type="button"
-                className="focus-ring flex items-center justify-center gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3.5 text-sm font-semibold text-slate-600 hover:border-teal/30 hover:text-teal transition-all"
+                className="focus-ring flex items-center justify-center gap-2 rounded-xl border border-[#DED8CB] bg-[#F6F3EC] p-3 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#EEEAE0]"
                 onClick={() => setLanguage(language === "English" ? "Hindi" : "English")}
               >
                 <Languages className="h-4 w-4" />

@@ -163,20 +163,24 @@ export function StakeholderVerify() {
 
   if (isSuccess) {
     return (
-      <section className="relative min-h-[85vh] flex items-center justify-center py-20 bg-slate-50">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="w-full max-w-2xl px-4 text-center relative z-10">
-          <div className="rounded-3xl border border-white/10 bg-white/95 backdrop-blur-xl p-12 shadow-2xl">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
-              <BadgeCheck className="h-10 w-10" aria-hidden="true" />
+      <section className="relative min-h-[85vh] flex items-center justify-center py-20 px-4 bg-[#F6F3EC]">
+        <div className="w-full max-w-xl text-center">
+          <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-10 md:p-12 shadow-sm">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+              <BadgeCheck className="h-7 w-7 stroke-[1.75]" aria-hidden="true" />
             </div>
-            <h1 className="mt-6 text-3xl font-extrabold text-navy">Application Received</h1>
-            <p className="mt-4 text-lg text-slate-600 leading-relaxed max-w-lg mx-auto">
-              Your verification request has been submitted. The consortium secretariat will review your credentials and contact you within 3-5 working days.
+            <h1 className="mt-5 font-serif text-2xl md:text-3xl font-medium tracking-tight text-[#242522]">
+              Credential Dossier Submitted
+            </h1>
+            <p className="mt-3 text-sm text-[#6F7068] leading-relaxed max-w-md mx-auto">
+              Your verification credentials have been transmitted to the Shaktipeeth Consortium Secretariat. Institutional credentials undergo multi-tier clinical verification within 3–5 business days.
             </p>
             <div className="mt-8">
-              <Link to="/" className="focus-ring inline-block rounded-xl bg-navy px-8 py-4 font-bold text-white transition-all hover:bg-teal hover:-translate-y-0.5 shadow-lg">
-                Return to Homepage
+              <Link
+                to="/"
+                className="inline-block rounded-xl bg-[#242522] px-6 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors"
+              >
+                Return to Consortium Directory
               </Link>
             </div>
           </div>
@@ -186,43 +190,52 @@ export function StakeholderVerify() {
   }
 
   return (
-    <section className="relative py-20 bg-slate-50">
-      <div className="absolute top-0 left-0 right-0 h-[400px] bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-      <div className="absolute top-10 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-      
-      <div className="container-page max-w-4xl relative z-10">
-        <Link to="/stakeholder-portal" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white transition-colors">
-          <ArrowLeft className="h-4 w-4" /> Back to Portal
+    <section className="relative py-16 px-4 bg-[#F6F3EC]">
+      <div className="container-page max-w-4xl mx-auto">
+        <Link
+          to="/stakeholder-portal"
+          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-[#6F7068] hover:text-[#242522] transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Stakeholder Portal
         </Link>
-        <form onSubmit={verificationForm.handleSubmit(onVerification)} className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xl shadow-navy/5 sm:p-10" noValidate>
-          <div className="flex items-center gap-4 border-b border-slate-100 pb-6 mb-8">
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-md shadow-teal/20">
-              <BadgeCheck className="h-7 w-7" aria-hidden="true" />
+
+        <form
+          onSubmit={verificationForm.handleSubmit(onVerification)}
+          className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-10 shadow-sm"
+          noValidate
+        >
+          <div className="flex items-center gap-4 border-b border-[#DED8CB]/60 pb-6 mb-8">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+              <BadgeCheck className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-3xl font-extrabold text-navy">Get Verified</h1>
-              <p className="mt-1 text-sm text-slate-500 font-medium">
-                Submit your credentials for admin verification to gain portal access.
+              <h1 className="font-serif text-2xl font-medium tracking-tight text-[#242522]">
+                Institutional Credential Verification
+              </h1>
+              <p className="mt-1 text-xs text-[#6F7068]">
+                Provide professional accreditation details to receive authorized access to the collaborative clinical trial matrix.
               </p>
             </div>
           </div>
-          
+
           <div className="grid gap-6 md:grid-cols-2">
             <div className="md:col-span-2">
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Role</span>
-              <div className="mt-3 grid gap-4 grid-cols-2 lg:grid-cols-4">
+              <label className="block text-xs font-medium text-[#242522] mb-2.5">
+                Select Stakeholder Domain
+              </label>
+              <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                 {[
-                  { id: "Doctor / Investigator", icon: Stethoscope },
-                  { id: "Pharma Company", icon: FlaskConical },
-                  { id: "CRO", icon: FileText },
-                  { id: "Patient Advocate", icon: HeartHandshake },
-                ].map(({ id, icon: Icon }) => (
+                  { id: "Doctor / Investigator", label: "Principal Investigator", icon: Stethoscope },
+                  { id: "Pharma Company", label: "Biopharma Sponsor", icon: FlaskConical },
+                  { id: "CRO", label: "Contract Research (CRO)", icon: Building2 },
+                  { id: "Patient Advocate", label: "Patient Advocate / Org", icon: HeartHandshake },
+                ].map(({ id, label, icon: Icon }) => (
                   <label
                     key={id}
-                    className={`cursor-pointer rounded-2xl border p-4 text-center transition-all ${
+                    className={`cursor-pointer rounded-xl border p-4 text-center transition-all ${
                       selectedRole === id
-                        ? "border-teal bg-teal/5 shadow-md ring-1 ring-teal"
-                        : "border-slate-100 bg-slate-50 hover:border-teal/50 hover:bg-white"
+                        ? "border-[#52685A] bg-[#52685A]/5 ring-1 ring-[#52685A]"
+                        : "border-[#DED8CB] bg-[#FAF8F5] hover:border-[#52685A]/40 hover:bg-[#FCFAF6]"
                     }`}
                   >
                     <input
@@ -232,108 +245,208 @@ export function StakeholderVerify() {
                       {...verificationForm.register("roleType")}
                     />
                     <div
-                      className={`mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl transition-all ${
-                        selectedRole === id ? "bg-gradient-to-br from-teal to-emerald-500 text-white shadow-sm" : "bg-white text-teal shadow-sm border border-slate-100"
+                      className={`mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+                        selectedRole === id
+                          ? "bg-[#52685A] text-[#FCFAF6]"
+                          : "bg-[#EEEAE0] text-[#52685A]"
                       }`}
                     >
-                      <Icon className="h-6 w-6" aria-hidden="true" />
+                      <Icon className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                     </div>
                     <span
-                      className={`block text-xs font-bold leading-tight ${
-                        selectedRole === id ? "text-navy" : "text-slate-500"
+                      className={`block text-xs font-medium leading-tight ${
+                        selectedRole === id ? "text-[#242522]" : "text-[#6F7068]"
                       }`}
                     >
-                      {id}
+                      {label}
                     </span>
                   </label>
                 ))}
               </div>
             </div>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">
-                {selectedRole === "Doctor / Investigator" ? "Doctor's Full Name" : selectedRole === "Patient Advocate" ? "Advocate's Full Name" : "Authorized contact name"}
-              </span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" {...verificationForm.register("doctorName")} />
-              {verificationForm.formState.errors.doctorName && <p className="form-error">{verificationForm.formState.errors.doctorName.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">
-                {selectedRole === "Doctor / Investigator" ? "Hospital / Institution" : selectedRole === "Patient Advocate" ? "Organization / NGO Name" : "Organization / Company name"}
-              </span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" {...verificationForm.register("hospitalName")} />
-              {verificationForm.formState.errors.hospitalName && <p className="form-error">{verificationForm.formState.errors.hospitalName.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email for authentication</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" type="email" {...verificationForm.register("email")} />
-              {verificationForm.formState.errors.email && <p className="form-error">{verificationForm.formState.errors.email.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Phone</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" type="tel" {...verificationForm.register("phone")} />
-              {verificationForm.formState.errors.phone && <p className="form-error">{verificationForm.formState.errors.phone.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">State</span>
-              <select className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" {...verificationForm.register("state")}>
-                <option value="">Select state...</option>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                {selectedRole === "Doctor / Investigator"
+                  ? "Doctor / Principal Investigator Name"
+                  : selectedRole === "Patient Advocate"
+                  ? "Advocate / Counselor Full Name"
+                  : "Authorized Institutional Signatory"}
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                placeholder="Dr. / Prof. / Full Name"
+                {...verificationForm.register("doctorName")}
+              />
+              {verificationForm.formState.errors.doctorName && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.doctorName.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                {selectedRole === "Doctor / Investigator"
+                  ? "Primary Hospital / Academic Medical Center"
+                  : selectedRole === "Patient Advocate"
+                  ? "Affiliated Patient Foundation / NGO"
+                  : "Corporate / Institutional Entity"}
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                placeholder="Institution / Organization name"
+                {...verificationForm.register("hospitalName")}
+              />
+              {verificationForm.formState.errors.hospitalName && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.hospitalName.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                Official Institutional Email
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                type="email"
+                placeholder="investigator@hospital.edu"
+                {...verificationForm.register("email")}
+              />
+              {verificationForm.formState.errors.email && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.email.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                Direct Contact Phone
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                type="tel"
+                placeholder="+91 98765 43210"
+                {...verificationForm.register("phone")}
+              />
+              {verificationForm.formState.errors.phone && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.phone.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                State / Territory
+              </label>
+              <select
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                {...verificationForm.register("state")}
+              >
+                <option value="">Select state or union territory...</option>
                 {indianStates.map((state) => (
                   <option key={state} value={state}>
                     {state}
                   </option>
                 ))}
               </select>
-              {verificationForm.formState.errors.state && <p className="form-error">{verificationForm.formState.errors.state.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">City</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" {...verificationForm.register("city")} />
-              {verificationForm.formState.errors.city && <p className="form-error">{verificationForm.formState.errors.city.message}</p>}
-            </label>
-            {selectedRole === "Doctor / Investigator" && (
-              <label>
-                <span className="form-label text-xs uppercase tracking-widest text-slate-400">Specialization / Therapeutic area</span>
-                <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" placeholder="Oncology, Rare Diseases..." {...verificationForm.register("specialization")} />
-                {verificationForm.formState.errors.specialization && <p className="form-error">{verificationForm.formState.errors.specialization.message}</p>}
+              {verificationForm.formState.errors.state && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.state.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                City / Municipal District
               </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                placeholder="e.g. Mumbai, New Delhi, Bengaluru"
+                {...verificationForm.register("city")}
+              />
+              {verificationForm.formState.errors.city && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.city.message}</p>
+              )}
+            </div>
+
+            {selectedRole === "Doctor / Investigator" && (
+              <div>
+                <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                  Clinical Specialty / Subspecialty
+                </label>
+                <input
+                  className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                  placeholder="e.g. Medical Oncology, Thoracic, Hematology"
+                  {...verificationForm.register("specialization")}
+                />
+                {verificationForm.formState.errors.specialization && (
+                  <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.specialization.message}</p>
+                )}
+              </div>
             )}
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">{verificationLabel}</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" {...verificationForm.register("verificationId")} />
-              {verificationForm.formState.errors.verificationId && <p className="form-error">{verificationForm.formState.errors.verificationId.message}</p>}
-            </label>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                {verificationLabel}
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                placeholder="Official registration / license identifier"
+                {...verificationForm.register("verificationId")}
+              />
+              {verificationForm.formState.errors.verificationId && (
+                <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.verificationId.message}</p>
+              )}
+            </div>
+
             <div className="md:col-span-2">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="form-label text-xs uppercase tracking-widest text-slate-400 mb-0">Verification document link / upload</span>
-                <div className="flex items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium">
-                  <label className={`cursor-pointer px-4 py-1.5 transition-colors ${verificationType === "link" ? "bg-white text-navy shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="block text-xs font-medium text-[#242522]">
+                  Verification Proof
+                </label>
+                <div className="inline-flex rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-0.5 text-xs">
+                  <label
+                    className={`cursor-pointer rounded-md px-3 py-1 font-medium transition-colors ${
+                      verificationType === "link"
+                        ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
+                        : "text-[#6F7068] hover:text-[#242522]"
+                    }`}
+                  >
                     <input type="radio" value="link" className="sr-only" {...verificationForm.register("verificationType")} />
-                    Provide Link
+                    Document Link
                   </label>
-                  <label className={`cursor-pointer px-4 py-1.5 transition-colors ${verificationType === "upload" ? "bg-white text-navy shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                  <label
+                    className={`cursor-pointer rounded-md px-3 py-1 font-medium transition-colors ${
+                      verificationType === "upload"
+                        ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
+                        : "text-[#6F7068] hover:text-[#242522]"
+                    }`}
+                  >
                     <input type="radio" value="upload" className="sr-only" {...verificationForm.register("verificationType")} />
-                    Upload Document
+                    File Upload
                   </label>
                 </div>
               </div>
-              
+
               {verificationType === "link" ? (
                 <div>
-                  <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" placeholder="Enter document URL or reference link" {...verificationForm.register("verificationLink")} />
-                  {verificationForm.formState.errors.verificationLink && <p className="form-error">{verificationForm.formState.errors.verificationLink.message}</p>}
+                  <input
+                    className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                    placeholder="https://nmc.org.in/... or official hospital bio URL"
+                    {...verificationForm.register("verificationLink")}
+                  />
+                  {verificationForm.formState.errors.verificationLink && (
+                    <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.verificationLink.message}</p>
+                  )}
                 </div>
               ) : (
                 <div>
-                  <div className="flex w-full items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-6 py-8 transition-colors hover:border-teal hover:bg-white">
-                    <label className="flex cursor-pointer flex-col items-center justify-center space-y-3">
-                      <span className="inline-flex rounded-lg bg-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition-colors hover:bg-teal hover:text-white">
-                        Select File
+                  <div className="flex w-full items-center justify-center rounded-xl border border-dashed border-[#DED8CB] bg-[#FAF8F5] px-6 py-6 transition-colors hover:border-[#52685A]">
+                    <label className="flex cursor-pointer flex-col items-center justify-center space-y-2">
+                      <span className="inline-flex rounded-lg border border-[#DED8CB] bg-[#FCFAF6] px-3.5 py-1.5 text-xs font-medium text-[#242522] hover:bg-[#EEEAE0] transition-colors">
+                        Select Verification Dossier
                       </span>
-                      <span className="text-xs text-slate-500 font-medium">PDF, JPG, PNG up to 10MB</span>
-                      <input 
-                        type="file" 
+                      <span className="text-[11px] text-[#6F7068]">PDF, JPG, PNG up to 10MB</span>
+                      <input
+                        type="file"
                         accept=".pdf,.jpg,.jpeg,.png"
-                        className="sr-only" 
+                        className="sr-only"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
@@ -346,32 +459,63 @@ export function StakeholderVerify() {
                     </label>
                   </div>
                   {selectedFileName && (
-                    <p className="mt-3 text-sm font-semibold text-teal flex items-center gap-2">
-                      <BadgeCheck className="h-4 w-4" /> Selected: {selectedFileName}
+                    <p className="mt-2 text-xs font-medium text-[#52685A] flex items-center gap-1.5">
+                      <BadgeCheck className="h-3.5 w-3.5" /> Selected: {selectedFileName}
                     </p>
                   )}
-                  {verificationForm.formState.errors.verificationDocument && <p className="form-error">{verificationForm.formState.errors.verificationDocument.message}</p>}
+                  {verificationForm.formState.errors.verificationDocument && (
+                    <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.verificationDocument.message}</p>
+                  )}
                 </div>
               )}
             </div>
           </div>
-          <label className="mt-6 block">
-            <span className="form-label text-xs uppercase tracking-widest text-slate-400">Admin review note</span>
-            <textarea className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white min-h-32" {...verificationForm.register("message")} />
-            {verificationForm.formState.errors.message && <p className="form-error">{verificationForm.formState.errors.message.message}</p>}
-          </label>
-          <label className="mt-6 flex gap-3 text-sm font-medium text-slate-700">
-            <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...verificationForm.register("consent")} />
-            <span className="leading-relaxed">I confirm that the submitted professional or institutional credentials can be reviewed by the admin team.</span>
-          </label>
-          {verificationForm.formState.errors.consent && <p className="form-error">{verificationForm.formState.errors.consent.message}</p>}
+
+          <div className="mt-6">
+            <label className="block text-xs font-medium text-[#242522] mb-1.5">
+              Institutional Context / Notes for Secretariat Review
+            </label>
+            <textarea
+              className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none min-h-[90px] transition-colors"
+              placeholder="State your institutional affiliation, trial focus, or clinical research objectives..."
+              {...verificationForm.register("message")}
+            />
+            {verificationForm.formState.errors.message && (
+              <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.message.message}</p>
+            )}
+          </div>
+
+          <div className="mt-6">
+            <label className="flex items-start gap-3 text-xs text-[#6F7068] cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
+                {...verificationForm.register("consent")}
+              />
+              <span className="leading-relaxed">
+                I attest that all submitted credentials and institutional declarations are authentic and authorized for administrative verification under Consortium bylaws.
+              </span>
+            </label>
+            {verificationForm.formState.errors.consent && (
+              <p className="mt-1 text-xs text-[#A64B44]">{verificationForm.formState.errors.consent.message}</p>
+            )}
+          </div>
+
           <div className="mt-6">
             <DataNotice />
           </div>
-          <div className="mt-10 pt-8 border-t border-slate-100 flex justify-end">
-            <button type="submit" disabled={verificationLoading} className="focus-ring inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-lg shadow-teal/20 transition-all hover:shadow-xl hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
-              <Send className="h-5 w-5" aria-hidden="true" />
-              {verificationLoading ? "Submitting..." : "Submit Request"}
+
+          <div className="mt-8 pt-6 border-t border-[#DED8CB]/60 flex items-center justify-between">
+            <p className="text-xs text-[#6F7068]">
+              Estimated verification window: 3–5 working days
+            </p>
+            <button
+              type="submit"
+              disabled={verificationLoading}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {verificationLoading ? "Submitting Dossier..." : "Submit Verification Request"}
             </button>
           </div>
         </form>

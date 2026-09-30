@@ -2,22 +2,30 @@ import { Link } from "react-router-dom";
 
 export function Logo({ compact = false, inverse = false }: { compact?: boolean; inverse?: boolean }) {
   return (
-    <Link to="/" className="focus-ring flex items-center gap-3 rounded-md" aria-label="Shaktipeeth home">
-      <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-md bg-white shadow-sm ring-1 ring-teal/20">
-        <svg viewBox="0 0 64 64" aria-hidden="true" className="h-10 w-10">
-          <path d="M32 52c-9-8-13-15-12-22 6 1 10 5 12 12 2-7 6-11 12-12 1 7-3 14-12 22Z" fill="#0D9488" />
-          <path d="M32 36c-6-6-8-12-6-20 4 2 6 6 6 13 0-7 2-11 6-13 2 8 0 14-6 20Z" fill="#F59E0B" />
-          <circle cx="32" cy="17" r="3" fill="#0A2342" />
-          <circle cx="18" cy="30" r="2.5" fill="#0A2342" />
-          <circle cx="46" cy="30" r="2.5" fill="#0A2342" />
-          <path d="M21 30h22M32 20v17" stroke="#0A2342" strokeWidth="2.2" strokeLinecap="round" />
+    <Link to="/" className="focus-ring group flex items-center gap-3 rounded-lg" aria-label="Shaktipeeth home">
+      <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-all duration-200 ${
+        inverse ? "bg-[#2A2C28] border border-white/10" : "bg-[#FCFAF6] border border-[#DED8CB] shadow-subtle group-hover:border-[#CFC7B7]"
+      }`}>
+        <svg viewBox="0 0 40 40" aria-hidden="true" className="h-6 w-6">
+          {/* Minimalist medical consortium emblem: intersecting leaves/crests of scientific care */}
+          <path
+            d="M20 6C13.5 12 11 18.5 12 25C15 25.5 18 24 20 20C22 24 25 25.5 28 25C29 18.5 26.5 12 20 6Z"
+            fill={inverse ? "#EAEFEA" : "#52685A"}
+          />
+          <path
+            d="M20 20C17 25 14 29 15 34C18 34 20 31 20 27C20 31 22 34 25 34C26 29 23 25 20 20Z"
+            fill={inverse ? "#B88648" : "#8C6A3C"}
+          />
+          <circle cx="20" cy="19" r="1.75" fill={inverse ? "#FCFAF6" : "#242522"} />
         </svg>
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className={`block text-base font-bold ${inverse ? "text-white" : "text-navy"}`}>Shaktipeeth</span>
-          <span className={`block text-xs font-semibold uppercase tracking-wide ${inverse ? "text-gold" : "text-teal"}`}>
-            Clinical Trial Consortium India
+          <span className={`block text-[15px] font-bold tracking-tight ${inverse ? "text-[#FCFAF6]" : "text-[#242522]"}`}>
+            Shaktipeeth
+          </span>
+          <span className={`block text-[10px] font-semibold uppercase tracking-wider ${inverse ? "text-[#D3DDD5]" : "text-[#52685A]"}`}>
+            Clinical Trial Consortium
           </span>
         </span>
       )}

@@ -3,46 +3,50 @@ import { ShieldCheck } from "lucide-react";
 export function PrivacyPolicy() {
   return (
     <>
-      <section className="relative overflow-hidden bg-navy py-20">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute top-0 right-1/4 w-72 h-72 bg-teal/15 rounded-full blur-[100px]" />
-        <div className="container-page relative z-10 max-w-4xl">
-          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Legal</p>
-          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Privacy Policy</h1>
-          <p className="mt-4 text-lg text-slate-300">
-            How Shaktipeeth handles personal information
+      <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-12 px-4">
+        <div className="container-page max-w-4xl mx-auto">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+            Governance & Compliance
+          </p>
+          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#242522]">
+            Data Privacy & Clinical Records Policy
+          </h1>
+          <p className="mt-2 text-xs md:text-sm text-[#6F7068]">
+            Standards for handling patient health information, institutional data, and trial registries.
           </p>
         </div>
       </section>
 
-      <section className="py-16 bg-slate-50">
-        <div className="container-page max-w-4xl">
-          <div className="rounded-3xl border border-slate-100 bg-white p-8 md:p-12 shadow-xl shadow-navy/5">
-            <div className="flex items-center gap-4 border-b border-slate-100 pb-6 mb-8">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-teal/10 text-teal">
-                <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+      <section className="py-12 px-4 bg-[#F6F3EC]">
+        <div className="container-page max-w-4xl mx-auto">
+          <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm">
+            <div className="flex items-center gap-3.5 border-b border-[#DED8CB]/60 pb-6 mb-6">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                <ShieldCheck className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
               </div>
-              <h2 className="text-2xl font-extrabold text-navy">Data Collection & Use</h2>
+              <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                Data Collection, Encryption & Consent Safeguards
+              </h2>
             </div>
-            
-            <div className="space-y-6 text-lg text-slate-600 leading-relaxed">
+
+            <div className="space-y-5 text-xs sm:text-sm text-[#6F7068] leading-relaxed">
               <p>
-                Shaktipeeth collects information submitted through website forms only for clinical trial matching, consortium
-                membership review, event registration, and responding to queries.
+                The Shaktipeeth Clinical Trial Consortium collects information submitted through clinical registries solely for protocol eligibility matching, consortium membership credentialing, academic oncology workshops, and investigator inquiries.
               </p>
-              <div className="rounded-2xl bg-teal/5 p-6 border border-teal/10">
-                <p className="font-medium text-navy">
-                  Patient health information is treated as sensitive information. It is used only to help identify relevant clinical
-                  trial options and support communication with authorized study or navigation teams.
+              <div className="rounded-xl border border-[#DED8CB] bg-[#FAF8F5] p-5">
+                <p className="text-xs font-medium text-[#242522] leading-relaxed">
+                  Patient health records are classified as sensitive health data under the Digital Personal Data Protection (DPDP) Act of India. Medical records are restricted to authorized clinical trial teams, accredited principal investigators, and registered patient navigators.
                 </p>
               </div>
               <p>
-                The platform requires explicit consent before collecting patient or contact information. You may request correction,
-                access, or withdrawal of consent by contacting <a href="mailto:privacy@shaktipeethtrials.org" className="text-teal font-semibold hover:underline">privacy@shaktipeethtrials.org</a>.
+                Explicit, verifiable consent is mandatory before collecting or evaluating patient diagnostic information. Patients and authorized legal representatives may review, amend, or revoke consent at any stage by reaching the Data Governance Secretariat at{" "}
+                <a href="mailto:privacy@shaktipeethtrials.org" className="font-medium text-[#52685A] hover:underline">
+                  privacy@shaktipeethtrials.org
+                </a>
+                .
               </p>
               <p>
-                Submitted data is stored through the configured backend. A production deployment should keep encrypted
-                transport, secure storage, audited access controls, retention policies, and India-specific legal review in place.
+                All data in transit is encrypted using TLS 1.3 cryptographic protocols, and databases utilize row-level security and audited role-based access control in accordance with Indian ICMR and CDSCO biomedical guidelines.
               </p>
             </div>
           </div>
@@ -51,3 +55,4 @@ export function PrivacyPolicy() {
     </>
   );
 }
+

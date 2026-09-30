@@ -1,15 +1,27 @@
 import type { TrialStatus } from "../types";
 
-const statusStyles: Record<TrialStatus, string> = {
-  Recruiting: "bg-teal/10 text-teal ring-teal/20",
-  Active: "bg-gold/15 text-amber-800 ring-gold/30",
-  Completed: "bg-slate-100 text-slate-700 ring-slate-200",
+const statusConfig: Record<TrialStatus, { bg: string; dot: string }> = {
+  Recruiting: {
+    bg: "bg-[#EAEFEA] text-[#3B4F42] border-[#C8D6CC]",
+    dot: "bg-[#52685A]",
+  },
+  Active: {
+    bg: "bg-[#F7EFE3] text-[#7A5828] border-[#E5D2BA]",
+    dot: "bg-[#B88648]",
+  },
+  Completed: {
+    bg: "bg-[#EEEAE0] text-[#55564F] border-[#DED8CB]",
+    dot: "bg-[#8C9087]",
+  },
 };
 
 export function StatusBadge({ status }: { status: TrialStatus }) {
+  const config = statusConfig[status] || statusConfig.Recruiting;
+
   return (
-    <span className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-bold ring-1 ${statusStyles[status]}`}>
-      {status}
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide ${config.bg}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${config.dot}`} aria-hidden="true" />
+      <span>{status}</span>
     </span>
   );
 }

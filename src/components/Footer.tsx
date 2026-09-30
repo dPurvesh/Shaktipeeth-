@@ -1,68 +1,85 @@
-import { Linkedin, Mail, MapPin, Phone, Twitter } from "lucide-react";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { navItems, organization } from "../data";
 import { Logo } from "./Logo";
 
 export function Footer() {
   return (
-    <footer className="relative overflow-hidden bg-navy text-white">
-      {/* Subtle gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-navy" />
-      <div className="absolute top-0 right-0 w-96 h-96 bg-teal/5 rounded-full blur-[120px]" />
-
+    <footer className="relative overflow-hidden bg-[#1E201E] text-[#FCFAF6] border-t border-[#DED8CB]/30">
       <div className="container-page relative z-10 grid gap-10 py-14 lg:grid-cols-[1.3fr_1fr_1fr]">
+        {/* Left Column: Organization & Overview */}
         <div>
           <Logo inverse />
-          <p className="mt-5 max-w-sm text-sm text-slate-400 leading-relaxed">
-            Connecting clinical research stakeholders to accelerate ethical, patient-centered trials across India.
+          <p className="mt-5 max-w-sm text-sm text-[#B7B8B1] leading-relaxed font-normal">
+            Connecting clinical research investigators, healthcare institutions, and sponsors to accelerate ethical, patient-centered trials across India.
           </p>
-          <div className="mt-6 flex gap-3">
-            {[
-              { label: "LinkedIn", icon: Linkedin },
-              { label: "Twitter", icon: Twitter },
-              { label: "Email", icon: Mail },
-            ].map(({ label, icon: Icon }) => (
-              <a key={label} href="mailto:contact@shaktipeethtrials.org" className="focus-ring grid h-10 w-10 place-items-center rounded-xl bg-white/5 border border-white/10 hover:bg-teal hover:border-teal transition-all duration-300" aria-label={label}>
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </a>
-            ))}
+          <div className="mt-6 flex items-center gap-3 text-xs text-[#8C9087]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#7F9F86]" />
+              National Clinical Trial Network
+            </span>
           </div>
         </div>
+
+        {/* Center Column: Navigation */}
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-widest text-slate-400">Navigate</h2>
-          <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#A0A49C]">Consortium Directory</h2>
+          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
             {navItems.map((item) => (
-              <Link key={item.href} to={item.href} className="focus-ring rounded-md py-1.5 text-sm text-slate-300 hover:text-emerald-300 transition-colors">
+              <Link
+                key={item.href}
+                to={item.href}
+                className="focus-ring rounded py-1 text-sm text-[#D7DAD3] transition-colors hover:text-white"
+              >
                 {item.label}
               </Link>
             ))}
-            <Link to="/resources" className="focus-ring rounded-md py-1.5 text-sm text-slate-300 hover:text-emerald-300 transition-colors">Resources</Link>
-            <Link to="/news-events" className="focus-ring rounded-md py-1.5 text-sm text-slate-300 hover:text-emerald-300 transition-colors">News & Events</Link>
-            <Link to="/privacy-policy" className="focus-ring rounded-md py-1.5 text-sm text-slate-300 hover:text-emerald-300 transition-colors">Privacy Policy</Link>
-            <Link to="/terms" className="focus-ring rounded-md py-1.5 text-sm text-slate-300 hover:text-emerald-300 transition-colors">Terms of Use</Link>
+            <Link to="/membership" className="focus-ring rounded py-1 text-sm text-[#D7DAD3] transition-colors hover:text-white">
+              Membership
+            </Link>
+            <Link to="/partners" className="focus-ring rounded py-1 text-sm text-[#D7DAD3] transition-colors hover:text-white">
+              Partners
+            </Link>
+            <Link to="/privacy-policy" className="focus-ring rounded py-1 text-sm text-[#D7DAD3] transition-colors hover:text-white">
+              Privacy Policy
+            </Link>
+            <Link to="/terms" className="focus-ring rounded py-1 text-sm text-[#D7DAD3] transition-colors hover:text-white">
+              Terms of Use
+            </Link>
           </div>
         </div>
+
+        {/* Right Column: Contact & Regulatory Info */}
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-widest text-slate-400">Contact</h2>
-          <address className="mt-5 space-y-4 not-italic text-sm text-slate-300">
-            <p className="flex gap-3">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              National Clinical Research Office, Mumbai, India
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#A0A49C]">Secretariat & Inquiries</h2>
+          <address className="mt-4 space-y-3 not-italic text-sm text-[#D7DAD3]">
+            <p className="flex items-start gap-3">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#8C9E92]" aria-hidden="true" />
+              <span>National Clinical Research Office, Mumbai, India</span>
             </p>
-            <p className="flex gap-3">
-              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              contact@shaktipeethtrials.org
+            <p className="flex items-center gap-3">
+              <Mail className="h-4 w-4 shrink-0 text-[#8C9E92]" aria-hidden="true" />
+              <a href="mailto:contact@shaktipeethtrials.org" className="focus-ring underline-offset-4 hover:underline text-[#FCFAF6]">
+                contact@shaktipeethtrials.org
+              </a>
             </p>
-            <p className="flex gap-3">
-              <Phone className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-              +91 22 4000 1800
+            <p className="flex items-center gap-3">
+              <Phone className="h-4 w-4 shrink-0 text-[#8C9E92]" aria-hidden="true" />
+              <a href="tel:+912240001800" className="focus-ring underline-offset-4 hover:underline text-[#FCFAF6]">
+                +91 22 4000 1800
+              </a>
             </p>
           </address>
         </div>
       </div>
-      <div className="relative z-10 border-t border-white/5 py-5">
-        <div className="container-page text-xs text-slate-500">
-          © 2026 {organization}. Clinical information is not a substitute for medical advice.
+
+      {/* Bottom Bar */}
+      <div className="relative z-10 border-t border-white/10 py-5">
+        <div className="container-page flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs text-[#8C9087]">
+          <p>© {new Date().getFullYear()} {organization}. All rights reserved.</p>
+          <p className="max-w-md text-left sm:text-right">
+            Clinical research information provided on this platform is for educational and matching purposes only and does not constitute medical advice.
+          </p>
         </div>
       </div>
     </footer>

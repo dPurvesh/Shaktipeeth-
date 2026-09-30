@@ -34,6 +34,8 @@ import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusBadge } from "../components/StatusBadge";
+import { PasswordStrength } from "../components/PasswordStrength";
+import { CANCER_TYPES, OTHER_CANCER_LABEL, parseDiagnosisValue, formatDiagnosisForStorage } from "../constants/cancerTypes";
 import { useApp } from "../context/AppContext";
 import {
   fetchPatientBookmarks,
@@ -99,6 +101,7 @@ const registrationSchema = z.object({
   city: z.string().min(2, "Please enter your city."),
   contact: z.string().min(10, "Please enter a valid contact number."),
   email: emailField,
+  password: z.string().min(6, "Password must be at least 6 characters.").optional().or(z.literal("")),
   consent: z.boolean().refine(Boolean, "Consent is required to create a patient profile."),
 });
 
@@ -107,7 +110,7 @@ const loginSchema = z.object({
   password: z.string().min(6, "Password must be at least 6 characters."),
 });
 
-const profileSchema = registrationSchema.omit({ consent: true }).extend({
+const profileSchema = registrationSchema.omit({ consent: true, password: true }).extend({
   emergencyContact: z.string().optional().or(z.literal("")),
   emergencyContactName: z.string().optional().or(z.literal("")),
   emergencyContactRelation: z.string().optional().or(z.literal("")),
@@ -135,19 +138,79 @@ type ApplicationValues = z.infer<typeof applicationSchema>;
 
 type PortalTab = "dashboard" | "trials" | "applications" | "active-treatments" | "profile" | "education" | "connections" | "documents" | "settings";
 
+export type BackendApplicationStatus =
+  | "Submitted"
+  | "Pending Admin Approval"
+  | "Pending Pharma Acceptance"
+  | "Accepted"
+  | "Rejected by Admin"
+  | "Rejected by Pharma"
+  | "Rejected"
+  | "Withdrawn";
+
+export const patientStatusDisplayMap: Record<string, string> = {
+  "Submitted": "Application Submitted",
+  "Pending Admin Approval": "Under Review",
+  "Pending Pharma Acceptance": "Sponsor Review",
+  "Accepted": "Enrolled",
+  "Rejected by Admin": "Not Selected",
+  "Rejected by Pharma": "Not Selected",
+  "Rejected": "Not Selected",
+  "Withdrawn": "Withdrawn",
+};
+
+export const progressSteps = [
+  "Application Submitted",
+  "Under Review",
+  "Sponsor Review",
+  "Enrolled",
+];
+
+export function getPatientStatusInfo(status: string) {
+  const displayLabel = patientStatusDisplayMap[status] || status;
+  let activeIndex = 0;
+  let isTerminal = false;
+
+  switch (status) {
+    case "Submitted":
+      activeIndex = 0;
+      break;
+    case "Pending Admin Approval":
+      activeIndex = 1;
+      break;
+    case "Pending Pharma Acceptance":
+      activeIndex = 2;
+      break;
+    case "Accepted":
+      activeIndex = 3;
+      break;
+    case "Rejected by Admin":
+    case "Rejected by Pharma":
+    case "Rejected":
+    case "Withdrawn":
+      activeIndex = -1;
+      isTerminal = true;
+      break;
+    default:
+      activeIndex = 0;
+  }
+
+  return { displayLabel, activeIndex, isTerminal };
+}
+
 interface PortalApplication {
   id: string;
   trialId: string;
   trialTitle: string;
   hospital: string;
-  status: "Interest" | "Doctor Approval" | "Investigator Review" | "Screening" | "Enrolled" | "Withdrawn";
+  status: BackendApplicationStatus;
   submittedAt: string;
-  appointment: string;
-  investigator: string;
-  lastUpdate: string;
+  appointment?: string;
+  investigator?: string;
+  lastUpdate?: string;
 }
 
-const statusSteps: PortalApplication["status"][] = ["Interest", "Doctor Approval", "Investigator Review", "Screening", "Enrolled"];
+const statusSteps = progressSteps;
 
 const educationItems = [
   {
@@ -184,19 +247,6 @@ const tabItems: Array<{ id: PortalTab; label: string; icon: any }> = [
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-const diagnosisOptions = [
-  "Breast cancer",
-  "Lung cancer",
-  "Cervical cancer",
-  "Leukemia",
-  "Lymphoma",
-  "Diabetes",
-  "Heart disease",
-  "Hypertension",
-  "Asthma",
-  "Autoimmune disorders",
-  "Rare disease",
-];
 
 const emptyProfile: ProfileValues = {
   name: "",
@@ -599,42 +649,25 @@ Generated on: ${new Date().toLocaleString()}
   useEffect(() => {
     let active = true;
     if (isPatient && user) {
-      // Load local profile snapshot and bookmarks
-      const savedLocal = loadSavedProfile(user.email);
+      const cleanEmail = user.email.trim().toLowerCase();
+      // 1. Immediately load local profile so UI renders immediately without flashing blank
+      const savedLocal = loadSavedProfile(cleanEmail);
       if (savedLocal) {
-        setProfile({ ...savedLocal, name: user.name, email: user.email });
-        // Sync local profile to Supabase DB so doctors can read it
-        savePatientProfile({
-          name: user.name,
-          email: user.email,
-          dateOfBirth: savedLocal.dateOfBirth,
-          gender: savedLocal.gender,
-          contactNumber: savedLocal.contact,
-          state: savedLocal.state,
-          city: savedLocal.city,
-          bloodGroup: savedLocal.bloodGroup || "",
-          allergies: savedLocal.allergies || "",
-          currentMedications: savedLocal.currentMedications || "",
-          emergencyContactName: savedLocal.emergencyContactName || user.name,
-          emergencyContactPhone: savedLocal.emergencyContact || "",
-          emergencyContactRelation: savedLocal.emergencyContactRelation || "Self",
-          diagnosis: savedLocal.diagnosis || "",
-          cancerStage: savedLocal.cancerStage || "",
-          documentPath: savedLocal.documentPath || "",
-          extractedInfo: savedLocal.extractedInfo || ""
-        }).catch(console.error);
+        const initial = { ...savedLocal, name: user.name, email: cleanEmail };
+        setProfile(initial);
+        profileForm.reset(initial);
       } else {
-        setProfile((current) => ({ ...current, name: user.name, email: user.email }));
+        const initial = { ...emptyProfile, name: user.name, email: cleanEmail };
+        setProfile(initial);
+        profileForm.reset(initial);
       }
 
-      // Fetch DB profile and bookmarks
+      // 2. Fetch authoritative profile from Supabase DB
       fetchPatientBookmarks().then(setBookmarks).catch(console.error);
       fetchPatientProfile().then((saved: any) => {
         if (active && saved) {
           setProfile((p) => {
-            // Smart merge: only apply DB values that are non-empty.
-            // If the DB has null/empty (due to old sync bugs), keep the locally-loaded data.
-            const merged = { ...p, name: user.name, email: user.email };
+            const merged: ProfileValues = { ...p, name: user.name, email: cleanEmail };
             if (saved.dateOfBirth) merged.dateOfBirth = saved.dateOfBirth;
             if (saved.gender) merged.gender = saved.gender;
             if (saved.contact) merged.contact = saved.contact;
@@ -646,22 +679,47 @@ Generated on: ${new Date().toLocaleString()}
             if (saved.emergencyContactName) merged.emergencyContactName = saved.emergencyContactName;
             if (saved.emergencyContact) merged.emergencyContact = saved.emergencyContact;
             if (saved.emergencyContactRelation) merged.emergencyContactRelation = saved.emergencyContactRelation;
-            // Clinical fields: DB values win only if non-empty (these are the ones that were disappearing)
-            if (saved.diagnosis) merged.diagnosis = saved.diagnosis;
+            
+            // Diagnosis: authoritative DB value wins; if DB has diagnosis, use it.
+            // If DB diagnosis is empty but local snapshot had one, keep local and sync to DB.
+            if (saved.diagnosis) {
+              merged.diagnosis = saved.diagnosis;
+            } else if (p.diagnosis) {
+              merged.diagnosis = p.diagnosis;
+              savePatientProfile({
+                name: user.name,
+                email: cleanEmail,
+                dateOfBirth: merged.dateOfBirth,
+                gender: merged.gender,
+                contactNumber: merged.contact,
+                state: merged.state,
+                city: merged.city,
+                diagnosis: p.diagnosis,
+                cancerStage: merged.cancerStage,
+                bloodGroup: merged.bloodGroup || "",
+                allergies: merged.allergies || "",
+                currentMedications: merged.currentMedications || "",
+                emergencyContactName: merged.emergencyContactName || user.name,
+                emergencyContactPhone: merged.emergencyContact || "",
+                emergencyContactRelation: merged.emergencyContactRelation || "Contact",
+              }).catch(console.error);
+            }
+
             if (saved.cancerStage) merged.cancerStage = saved.cancerStage;
             if (saved.documentPath) merged.documentPath = saved.documentPath;
             if (saved.extractedInfo) merged.extractedInfo = saved.extractedInfo;
+            
+            saveProfileToStorage(merged);
+            profileForm.reset(merged);
             return merged;
           });
           if (saved.documentPath) {
-            // Prefer original filename from localStorage over the UUID storage path
             const originalName = localStorage.getItem("doc_name_latest");
             setDocumentName(originalName || saved.documentPath.split('/').pop() || "Uploaded Document");
           }
         }
       }).catch(console.error);
 
-      // Restore document name from localStorage so it's never lost on re-login
       const savedDocName = localStorage.getItem("doc_name_latest");
       if (savedDocName) setDocumentName(savedDocName);
       setApprovalLetterName("");
@@ -687,7 +745,19 @@ Generated on: ${new Date().toLocaleString()}
 
   const onRegister = async (values: RegistrationValues) => {
     setLoading(true);
-    const saved = await submitPatientRegistration(values);
+    const age = calculateAge(values.dateOfBirth);
+    const saved = await submitPatientRegistration({
+      name: values.name,
+      dateOfBirth: values.dateOfBirth,
+      gender: values.gender,
+      state: values.state,
+      city: values.city,
+      contact: values.contact,
+      email: values.email,
+      consent: values.consent,
+      password: values.password || "123456",
+      age,
+    });
     if (saved) {
       const profileValues: ProfileValues = {
         name: values.name,
@@ -705,12 +775,29 @@ Generated on: ${new Date().toLocaleString()}
       setProfile(profileValues);
       saveProfileToStorage(profileValues);
       
-      // Attempt to save to DB (ignores if not fully logged in yet, context handles login)
-      savePatientProfile({
-        bloodGroup: "", allergies: "", currentMedications: "",
-        emergencyContactName: values.name, emergencyContactPhone: values.contact, emergencyContactRelation: "Self",
-        diagnosis: "", cancerStage: "", documentPath: "", extractedInfo: ""
-      }).catch(console.error);
+      try {
+        await savePatientProfile({
+          name: values.name,
+          email: values.email,
+          dateOfBirth: values.dateOfBirth,
+          gender: values.gender,
+          contactNumber: values.contact,
+          state: values.state,
+          city: values.city,
+          bloodGroup: "",
+          allergies: "",
+          currentMedications: "",
+          emergencyContactName: values.name,
+          emergencyContactPhone: values.contact,
+          emergencyContactRelation: "Self",
+          diagnosis: "",
+          cancerStage: "",
+          documentPath: "",
+          extractedInfo: ""
+        });
+      } catch (err: any) {
+        console.warn("Initial profile record sync warning:", err.message);
+      }
 
       registrationForm.reset();
       navigate("/patient-dashboard", { state: { isNewUser: true } });
@@ -762,7 +849,7 @@ Generated on: ${new Date().toLocaleString()}
           trialId: selectedTrial.id,
           trialTitle: selectedTrial.title,
           hospital: selectedTrial.sites[0],
-          status: "Doctor Approval",
+          status: "Submitted",
           submittedAt: new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }),
           appointment: "To be scheduled after investigator review",
           investigator: selectedTrial.principalInvestigator,
@@ -798,49 +885,61 @@ Generated on: ${new Date().toLocaleString()}
   };
 
   const saveProfile = async (values: ProfileValues, isAutoSave = false) => {
-    setProfile(values);
-    saveProfileToStorage(values);
+    const userEmail = (values.email || user?.email || "").trim().toLowerCase();
+    const userName = values.name || user?.name || (userEmail ? userEmail.split("@")[0] : "Patient");
+    const mergedValues: ProfileValues = {
+      ...values,
+      email: userEmail,
+      name: userName,
+    };
+    setProfile(mergedValues);
+    if (userEmail) {
+      saveProfileToStorage(mergedValues);
+    }
+    profileForm.reset(mergedValues);
     try {
       await savePatientProfile({ 
-        name: values.name,
-        email: values.email || user?.email,
-        dateOfBirth: values.dateOfBirth,
-        gender: values.gender,
-        contactNumber: values.contact,
-        state: values.state,
-        city: values.city,
-        bloodGroup: values.bloodGroup || "", 
-        allergies: values.allergies || "", 
-        currentMedications: values.currentMedications || "",
-        emergencyContactName: values.emergencyContactName || values.name, 
-        emergencyContactPhone: values.emergencyContact || "", 
-        emergencyContactRelation: values.emergencyContactRelation || "Contact",
-        diagnosis: values.diagnosis || "", 
-        cancerStage: values.cancerStage || "",
-        documentPath: values.documentPath || "", 
-        extractedInfo: values.extractedInfo || ""
+        name: mergedValues.name,
+        email: userEmail,
+        dateOfBirth: mergedValues.dateOfBirth,
+        gender: mergedValues.gender,
+        contactNumber: mergedValues.contact,
+        state: mergedValues.state,
+        city: mergedValues.city,
+        bloodGroup: mergedValues.bloodGroup || "", 
+        allergies: mergedValues.allergies || "", 
+        currentMedications: mergedValues.currentMedications || "",
+        emergencyContactName: mergedValues.emergencyContactName || mergedValues.name, 
+        emergencyContactPhone: mergedValues.emergencyContact || "", 
+        emergencyContactRelation: mergedValues.emergencyContactRelation || "Contact",
+        diagnosis: mergedValues.diagnosis || "", 
+        cancerStage: mergedValues.cancerStage || "",
+        documentPath: mergedValues.documentPath || "", 
+        extractedInfo: mergedValues.extractedInfo || ""
       });
       if (isAutoSave !== true) {
         showToast("Profile updated safely.", "success");
       }
     } catch (e: any) {
       console.error(e);
-      showToast("Could not save to network: " + (e.message || "Unknown error"), "error");
+      if (!isAutoSave) {
+        showToast("Could not save to network: " + (e.message || "Unknown error"), "error");
+      }
     }
   };
 
   // Debounced auto-save for profile form
   const formValues = profileForm.watch();
+  const isFormDirty = profileForm.formState.isDirty;
   useEffect(() => {
-    // Skip empty initial states
-    if (!formValues.name && !formValues.email && !formValues.diagnosis) return;
+    // Only auto-save if the user has explicitly edited the form (isDirty)
+    if (!user || !isFormDirty || (!formValues.name && !formValues.email && !formValues.diagnosis)) return;
     
     const timer = setTimeout(() => {
-      // Auto-save the form values to the database silently
       saveProfile(formValues as ProfileValues, true);
     }, 1500);
     return () => clearTimeout(timer);
-  }, [formValues]);
+  }, [formValues, isFormDirty, user]);
 
 
 
@@ -888,46 +987,47 @@ Generated on: ${new Date().toLocaleString()}
 
     return (
       <main style={bodyScaleStyle}>
-        <section className="relative overflow-hidden bg-navy py-12">
-          <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-          <div className="absolute top-0 right-1/4 w-72 h-72 bg-teal/15 rounded-full blur-[100px]" />
-          
-          <div className="container-page relative z-10">
-            <div className="grid gap-8 rounded-3xl border border-white/10 bg-white/5 p-8 backdrop-blur-md shadow-2xl lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+        <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-8 px-4">
+          <div className="container-page">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 pb-6 border-b border-[#DED8CB]/60">
               <div>
-                <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Patient Dashboard</p>
-                <h1 className="mt-2 text-3xl font-extrabold text-white md:text-4xl">Welcome, {profile.name}</h1>
-                <p className="mt-3 max-w-2xl text-lg text-slate-300 leading-relaxed">
-                  Track trial applications, manage documents, save suitable trials, and keep consent preferences visible in one secure workspace.
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+                  Patient Navigation Portal
+                </p>
+                <h1 className="mt-1 font-serif text-2xl md:text-3xl font-medium tracking-tight text-[#242522]">
+                  Welcome, {profile.name}
+                </h1>
+                <p className="mt-1 text-xs text-[#6F7068]">
+                  Track trial applications, manage clinical documents, explore protocol matches, and maintain consent preferences.
                 </p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="flex flex-wrap gap-3">
                 {[
                   { label: "Active Applications", value: activeApplications.length },
                   { label: "Saved Trials", value: bookmarks.length },
-                  { label: "Active treatments", value: activeTreatments.length },
+                  { label: "Active Treatments", value: activeTreatments.length },
                 ].map((item) => (
-                  <div key={item.label} className="rounded-2xl border border-white/10 bg-white/10 p-5 text-white backdrop-blur-sm transition-all hover:bg-white/20">
-                    <p className="text-4xl font-extrabold text-white">{item.value}</p>
-                    <p className="mt-2 text-xs font-semibold uppercase tracking-widest text-slate-300">{item.label}</p>
+                  <div key={item.label} className="rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2.5 min-w-[120px]">
+                    <p className="font-serif text-xl font-medium text-[#242522]">{item.value}</p>
+                    <p className="text-[11px] font-medium text-[#6F7068]">{item.label}</p>
                   </div>
                 ))}
               </div>
             </div>
-            
-            <nav className="mt-8 flex gap-3 overflow-x-auto pb-4 scrollbar-hide" aria-label="Patient portal sections">
+
+            <nav className="mt-4 flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide" aria-label="Patient portal sections">
               {tabItems.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`focus-ring inline-flex shrink-0 items-center gap-2 rounded-xl px-5 py-3.5 font-bold transition-all shadow-sm ${
-                    activeTab === id 
-                      ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-teal/20 -translate-y-0.5" 
-                      : "bg-white text-navy hover:bg-slate-50 hover:text-teal hover:border-teal/30 border border-slate-100"
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
+                    activeTab === id
+                      ? "bg-[#242522] text-[#FCFAF6] shadow-xs"
+                      : "border border-[#DED8CB] bg-[#FAF8F5] text-[#6F7068] hover:text-[#242522] hover:bg-[#EEEAE0]"
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
                   {label}
                 </button>
               ))}
@@ -935,7 +1035,7 @@ Generated on: ${new Date().toLocaleString()}
           </div>
         </section>
 
-        <section className="py-12 bg-slate-50 min-h-screen">
+        <section className="py-8 bg-[#F6F3EC] min-h-screen">
           <div className="container-page">
             {activeTab === "dashboard" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -952,14 +1052,52 @@ Generated on: ${new Date().toLocaleString()}
                       <label className="block">
                         <span className="form-label text-navy">Diagnosis</span>
                         <p className="text-xs text-slate-600 mb-2">Select if known — this helps us show relevant trials immediately. You can update this anytime.</p>
-                        <select className="form-field w-full" value={profile.diagnosis} onChange={(e) => {
-                          const newProfile = {...profile, diagnosis: e.target.value};
-                          setProfile(newProfile);
-                          saveProfile(newProfile);
-                        }}>
-                          <option value="">Select</option>
-                          {diagnosisOptions.map(item => <option key={item} value={item}>{item}</option>)}
-                        </select>
+                        {(() => {
+                          const bannerDiagnosis = parseDiagnosisValue(profile.diagnosis);
+                          return (
+                            <>
+                              <select
+                                className="form-field w-full"
+                                value={bannerDiagnosis.selectedOption}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const newDiag = formatDiagnosisForStorage(val, bannerDiagnosis.customText);
+                                  const newProfile = { ...profile, diagnosis: newDiag, email: user?.email || profile.email };
+                                  setProfile(newProfile);
+                                  profileForm.setValue("diagnosis", newDiag, { shouldDirty: false });
+                                  void saveProfile(newProfile);
+                                }}
+                              >
+                                <option value="">Select Diagnosis</option>
+                                {bannerDiagnosis.isLegacy && (
+                                  <option value={bannerDiagnosis.selectedOption}>
+                                    {bannerDiagnosis.selectedOption} (Legacy)
+                                  </option>
+                                )}
+                                {CANCER_TYPES.map((item) => (
+                                  <option key={item} value={item}>{item}</option>
+                                ))}
+                              </select>
+                              {bannerDiagnosis.isOther && (
+                                <div className="mt-2">
+                                  <input
+                                    type="text"
+                                    placeholder="Please specify cancer type (optional)..."
+                                    className="form-field w-full text-sm bg-white"
+                                    value={bannerDiagnosis.customText}
+                                    onChange={(e) => {
+                                      const newDiag = formatDiagnosisForStorage(OTHER_CANCER_LABEL, e.target.value);
+                                      const newProfile = { ...profile, diagnosis: newDiag, email: user?.email || profile.email };
+                                      setProfile(newProfile);
+                                      profileForm.setValue("diagnosis", newDiag, { shouldDirty: false });
+                                      void saveProfile(newProfile);
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </label>
                       <label className="block">
                         <span className="form-label text-navy">Medical history document</span>
@@ -987,7 +1125,15 @@ Generated on: ${new Date().toLocaleString()}
                         )}
                       </label>
                     </div>
-                    <button type="button" onClick={() => { saveProfile(profile); setHideCompleteProfile(true); }} className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const targetProfile = { ...profile, email: user?.email || profile.email };
+                        await saveProfile(targetProfile);
+                        setHideCompleteProfile(true);
+                      }}
+                      className="focus-ring mt-6 rounded-md bg-teal px-5 py-3 font-bold text-white hover:bg-navy"
+                    >
                       Save Profile
                     </button>
                   </div>
@@ -1012,21 +1158,39 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
                     <div className="mt-5 space-y-4">
                       {activeApplications.length > 0 ? (
-                        activeApplications.map((app: any) => (
-                          <article key={app.id} className="rounded-md border border-slate-200 p-4">
-                            <div className="flex justify-between items-start gap-3 flex-wrap">
-                              <div>
-                                <h3 className="font-bold text-navy">{app.trialTitle}</h3>
-                                <p className="text-sm text-slate-600 mt-1">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
+                        activeApplications.map((app: any) => {
+                          const { displayLabel, activeIndex, isTerminal } = getPatientStatusInfo(app.status);
+                          return (
+                            <article key={app.id} className="rounded-xl border border-slate-200 p-4 bg-slate-50 shadow-xs">
+                              <div className="flex justify-between items-start gap-3 flex-wrap">
+                                <div>
+                                  <h3 className="font-bold text-navy">{app.trialTitle}</h3>
+                                  <p className="text-sm text-slate-600 mt-1">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
+                                </div>
+                                <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
+                                  displayLabel === "Enrolled" ? "bg-emerald-100 text-emerald-800" :
+                                  displayLabel === "Not Selected" ? "bg-red-100 text-red-800" :
+                                  displayLabel === "Withdrawn" ? "bg-slate-100 text-slate-600" :
+                                  "bg-amber-100 text-amber-800"
+                                }`}>{displayLabel}</span>
                               </div>
-                              <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
-                                app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
-                                app.status === "Rejected" ? "bg-red-100 text-red-800" :
-                                "bg-amber-100 text-amber-800"
-                              }`}>{app.status}</span>
-                            </div>
-                          </article>
-                        ))
+                              <div className="mt-3 grid gap-2 grid-cols-2 md:grid-cols-4">
+                                {progressSteps.map((step, idx) => (
+                                  <div
+                                    key={step}
+                                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold text-center ${
+                                      !isTerminal && idx <= activeIndex
+                                        ? "border-teal bg-teal/10 text-teal font-extrabold"
+                                        : "border-slate-200 bg-white text-slate-400"
+                                    }`}
+                                  >
+                                    {step}
+                                  </div>
+                                ))}
+                              </div>
+                            </article>
+                          );
+                        })
                       ) : (
                         <p className="rounded-md bg-mist p-4 text-slate-700">
                           No trial applications yet. Your doctor will submit trials on your behalf.
@@ -1041,7 +1205,7 @@ Generated on: ${new Date().toLocaleString()}
                         activeApplications.map((app: any) => (
                           <div key={app.id} className="flex gap-3 rounded-md bg-mist p-4 text-slate-700">
                             <Bell className="mt-1 h-5 w-5 shrink-0 text-teal" aria-hidden="true" />
-                            <p>Application for <strong>{app.trialTitle}</strong> is currently <strong>{app.status}</strong>.</p>
+                            <p>Application for <strong>{app.trialTitle}</strong> is currently <strong>{getPatientStatusInfo(app.status).displayLabel}</strong>.</p>
                           </div>
                         ))
                       ) : (
@@ -1292,36 +1456,69 @@ Generated on: ${new Date().toLocaleString()}
                   {doctorApplications.length === 0 ? (
                     <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications yet. Your doctor will submit applications on your behalf after discussing suitable trials.</p>
                   ) : (
-                    doctorApplications.map((app: any) => (
-                      <article key={app.id} className="rounded-md border border-slate-200 p-5 bg-slate-50">
-                        <div className="flex justify-between items-start gap-4 flex-wrap">
-                          <div>
-                            <h3 className="text-lg font-bold text-navy">{app.trialTitle}</h3>
-                            <p className="mt-1 text-sm text-slate-600">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
-                            <p className="text-sm text-slate-500">Date: {new Date(app.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</p>
+                    doctorApplications.map((app: any) => {
+                      const { displayLabel, activeIndex, isTerminal } = getPatientStatusInfo(app.status);
+                      return (
+                        <article key={app.id} className="rounded-xl border border-slate-200 p-6 bg-slate-50 shadow-sm">
+                          <div className="flex justify-between items-start gap-4 flex-wrap">
+                            <div>
+                              <h3 className="text-lg font-bold text-navy">{app.trialTitle}</h3>
+                              <p className="mt-1 text-sm text-slate-600">Submitted by: Dr. {app.doctorName || app.applicantEmail || "Your Doctor"}</p>
+                              <p className="text-sm text-slate-500">Date: {new Date(app.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</p>
+                            </div>
+                            <div className="flex flex-col items-end gap-2">
+                              <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
+                                displayLabel === "Enrolled" ? "bg-emerald-100 text-emerald-800" :
+                                displayLabel === "Not Selected" ? "bg-red-100 text-red-800" :
+                                displayLabel === "Withdrawn" ? "bg-slate-100 text-slate-600" :
+                                "bg-amber-100 text-amber-800"
+                              }`}>
+                                {displayLabel}
+                              </span>
+                              {app.status !== "Withdrawn" && (
+                                <button
+                                  type="button"
+                                  onClick={() => void withdrawApplication(app.id)}
+                                  className="text-xs font-bold text-red-600 hover:underline"
+                                >
+                                  Withdraw
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex flex-col items-end gap-2">
-                            <span className={`inline-flex rounded-full px-3 py-1 text-sm font-bold ${
-                              app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
-                              app.status === "Rejected" ? "bg-red-100 text-red-800" :
-                              app.status === "Withdrawn" ? "bg-slate-100 text-slate-600" :
-                              "bg-amber-100 text-amber-800"
-                            }`}>
-                              {app.status}
-                            </span>
-                            {app.status !== "Withdrawn" && (
-                              <button
-                                type="button"
-                                onClick={() => void withdrawApplication(app.id)}
-                                className="text-xs font-bold text-red-600 hover:underline"
-                              >
-                                Withdraw
-                              </button>
-                            )}
+
+                          {/* Progress Tracker Stepper */}
+                          <div className="mt-5 pt-4 border-t border-slate-200/80">
+                            <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Application Progress</p>
+                            <div className="grid gap-2 grid-cols-2 md:grid-cols-4">
+                              {progressSteps.map((step, idx) => {
+                                const isPassed = !isTerminal && idx <= activeIndex;
+                                const isCurrent = !isTerminal && idx === activeIndex;
+                                return (
+                                  <div
+                                    key={step}
+                                    className={`rounded-lg border p-3 text-xs md:text-sm font-bold text-center transition-all ${
+                                      isPassed
+                                        ? "border-teal bg-teal/10 text-teal shadow-xs"
+                                        : "border-slate-200 bg-white text-slate-400"
+                                    } ${isCurrent ? "ring-2 ring-teal" : ""}`}
+                                  >
+                                    <div className="flex items-center justify-center gap-1.5">
+                                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
+                                        isPassed ? "bg-teal text-white" : "bg-slate-200 text-slate-600"
+                                      }`}>
+                                        {idx + 1}
+                                      </span>
+                                      <span>{step}</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    ))
+                        </article>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -1398,14 +1595,50 @@ Generated on: ${new Date().toLocaleString()}
                       </select>
                       {profileForm.formState.errors.state && <p className="form-error">{profileForm.formState.errors.state.message}</p>}
                     </label>
-                    <label>
+                    <label className="block">
                       <span className="form-label">Diagnosis</span>
-                      <select className="form-field" {...profileForm.register("diagnosis")}>
-                        <option value="">Select</option>
-                        {diagnosisOptions.map((item) => (
-                          <option key={item} value={item}>{item}</option>
-                        ))}
-                      </select>
+                      {(() => {
+                        const formDiagnosis = parseDiagnosisValue(profileForm.watch("diagnosis"));
+                        return (
+                          <>
+                            <select
+                              className="form-field"
+                              value={formDiagnosis.selectedOption}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const newDiag = formatDiagnosisForStorage(val, formDiagnosis.customText);
+                                profileForm.setValue("diagnosis", newDiag, { shouldDirty: true, shouldValidate: true });
+                                setProfile((prev) => ({ ...prev, diagnosis: newDiag }));
+                              }}
+                            >
+                              <option value="">Select Diagnosis</option>
+                              {formDiagnosis.isLegacy && (
+                                <option value={formDiagnosis.selectedOption}>
+                                  {formDiagnosis.selectedOption} (Legacy)
+                                </option>
+                              )}
+                              {CANCER_TYPES.map((item) => (
+                                <option key={item} value={item}>{item}</option>
+                              ))}
+                            </select>
+                            {formDiagnosis.isOther && (
+                              <div className="mt-2">
+                                <input
+                                  type="text"
+                                  placeholder="Please specify cancer type (optional)..."
+                                  className="form-field w-full text-sm"
+                                  value={formDiagnosis.customText}
+                                  onChange={(e) => {
+                                    const newDiag = formatDiagnosisForStorage(OTHER_CANCER_LABEL, e.target.value);
+                                    profileForm.setValue("diagnosis", newDiag, { shouldDirty: true, shouldValidate: true });
+                                    setProfile((prev) => ({ ...prev, diagnosis: newDiag }));
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       {profileForm.formState.errors.diagnosis && <p className="form-error">{profileForm.formState.errors.diagnosis.message}</p>}
                     </label>
                     <label>
@@ -1918,78 +2151,121 @@ Generated on: ${new Date().toLocaleString()}
 
   return (
     <>
-      <section className="relative overflow-hidden bg-navy py-20 min-h-[50vh] flex flex-col justify-center">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute bottom-10 left-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-        
-        <div className="container-page relative z-10 max-w-3xl text-center mx-auto">
-          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Patient Access</p>
-          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Patient Portal</h1>
-          <p className="mt-4 text-lg text-slate-300">
-            Register or sign in to access trial discovery, applications, profile documents, education, and privacy settings.
+      <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-12 px-4 text-center">
+        <div className="container-page max-w-3xl mx-auto">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+            Patient & Caregiver Access
           </p>
-          <div className="mt-8 mx-auto max-w-xl">
+          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#242522]">
+            Clinical Oncology Patient Portal
+          </h1>
+          <p className="mt-2 text-xs md:text-sm text-[#6F7068]">
+            Secure registration and authenticated access for clinical trial matching, document vault, protocol status, and investigator communication.
+          </p>
+          <div className="mt-6 mx-auto max-w-lg">
             <DataNotice />
           </div>
         </div>
       </section>
 
-      <section className="py-16 md:py-20 bg-slate-50 relative">
-        <div className="container-page flex flex-col items-center">
+      <section className="py-12 md:py-16 bg-[#F6F3EC]">
+        <div className="container-page max-w-3xl mx-auto flex flex-col items-center">
           {/* Tab Navigation */}
-          <div className="flex w-full max-w-md rounded-xl border border-slate-200 bg-white p-1.5 shadow-sm mb-10">
+          <div className="inline-flex rounded-xl border border-[#DED8CB] bg-[#FAF8F5] p-1 mb-8 shadow-xs">
             <button
               type="button"
               onClick={() => setAuthTab("login")}
-              className={`flex-1 rounded-lg py-3 text-sm font-bold transition-all focus-ring ${
-                authTab === "login" ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-md shadow-teal/20" : "text-slate-500 hover:text-navy hover:bg-slate-50"
+              className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
+                authTab === "login"
+                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:text-[#242522]"
               }`}
             >
-              Login
+              Sign In
             </button>
             <button
               type="button"
               onClick={() => setAuthTab("register")}
-              className={`flex-1 rounded-lg py-3 text-sm font-bold transition-all focus-ring ${
-                authTab === "register" ? "bg-gradient-to-r from-teal to-emerald-500 text-white shadow-md shadow-teal/20" : "text-slate-500 hover:text-navy hover:bg-slate-50"
+              className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
+                authTab === "register"
+                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:text-[#242522]"
               }`}
             >
-              New Registration
+              New Patient Registration
             </button>
           </div>
 
           {/* Tab Content Container */}
-          <div className="w-full max-w-2xl relative">
+          <div className="w-full relative">
             {/* Login Form */}
             {authTab === "login" && (
-              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <form onSubmit={loginForm.handleSubmit(onLogin)} className="rounded-3xl border border-slate-100 bg-white p-8 md:p-12 shadow-xl shadow-navy/5 mx-auto max-w-md" noValidate>
-                  <div className="flex flex-col items-center gap-3 justify-center mb-8">
-                    <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
-                      <LogIn className="h-8 w-8" aria-hidden="true" />
+              <div className="mx-auto max-w-md">
+                <form
+                  onSubmit={loginForm.handleSubmit(onLogin)}
+                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  noValidate
+                >
+                  <div className="flex flex-col items-center gap-2.5 text-center mb-6">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                      <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                     </div>
-                    <h2 className="mt-3 text-2xl font-extrabold text-navy">Patient Login</h2>
+                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                      Patient Account Sign In
+                    </h2>
+                    <p className="text-xs text-[#6F7068]">Access your clinical trial applications and health profile</p>
                   </div>
-                  <div className="grid gap-5">
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="email" {...loginForm.register("email")} />
-                      {loginForm.formState.errors.email && <p className="form-error mt-1">{loginForm.formState.errors.email.message}</p>}
-                    </label>
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Password</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="password" placeholder="Enter your password" autoComplete="current-password" {...loginForm.register("password")} />
-                      {loginForm.formState.errors.password && <p className="form-error mt-1">{loginForm.formState.errors.password.message}</p>}
-                      {import.meta.env.DEV && (
-                        <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Default Password: 123456</p>
+
+                  <div className="grid gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="email"
+                        placeholder="patient@email.com"
+                        {...loginForm.register("email")}
+                      />
+                      {loginForm.formState.errors.email && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.email.message}</p>
                       )}
-                    </label>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="password"
+                        placeholder="Enter your security credential"
+                        autoComplete="current-password"
+                        {...loginForm.register("password")}
+                      />
+                      {loginForm.formState.errors.password && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
+                      )}
+                      {import.meta.env.DEV && (
+                        <p className="mt-2 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
+                          Dev Default Password: <span className="font-mono font-medium">123456</span>
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-xl bg-navy px-5 py-4 font-bold text-white shadow-lg transition-all hover:bg-teal hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
-                    {loginLoading ? "Signing in..." : "Login to Dashboard"}
+
+                  <button
+                    type="submit"
+                    disabled={loginLoading}
+                    className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+                  >
+                    {loginLoading ? "Authenticating Session..." : "Access Patient Dashboard"}
                   </button>
-                  <p className="mt-8 text-center text-sm font-medium text-slate-600">
-                    New here? <button type="button" onClick={() => setAuthTab("register")} className="text-teal hover:text-navy font-bold focus-ring rounded-sm">Register a profile</button>
+
+                  <p className="mt-6 text-center text-xs text-[#6F7068]">
+                    New patient or caregiver?{" "}
+                    <button
+                      type="button"
+                      onClick={() => setAuthTab("register")}
+                      className="font-medium text-[#52685A] hover:underline"
+                    >
+                      Create registration profile
+                    </button>
                   </p>
                 </form>
               </div>
@@ -1997,78 +2273,167 @@ Generated on: ${new Date().toLocaleString()}
 
             {/* Registration Form */}
             {authTab === "register" && (
-              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <form onSubmit={registrationForm.handleSubmit(onRegister)} className="rounded-3xl border border-slate-100 bg-white p-8 md:p-12 shadow-xl shadow-navy/5 mx-auto" noValidate>
-                  <div className="flex flex-col items-center gap-3 justify-center mb-8 border-b border-slate-100 pb-8">
-                    <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
-                      <UserPlus className="h-8 w-8" aria-hidden="true" />
+              <div>
+                <form
+                  onSubmit={registrationForm.handleSubmit(onRegister)}
+                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  noValidate
+                >
+                  <div className="flex flex-col items-center gap-2.5 text-center mb-8 border-b border-[#DED8CB]/60 pb-6">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                      <UserPlus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                     </div>
-                    <h2 className="mt-3 text-2xl font-extrabold text-navy">Patient Registration</h2>
+                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                      New Patient Registration
+                    </h2>
+                    <p className="text-xs text-[#6F7068]">Create a profile to explore clinical trials matching your oncology diagnosis</p>
                   </div>
-                  <div className="grid gap-6 md:grid-cols-2">
-                    <label className="block md:col-span-2">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Full name</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("name")} />
-                      {registrationForm.formState.errors.name && <p className="form-error mt-1">{registrationForm.formState.errors.name.message}</p>}
-                    </label>
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Date of Birth</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="date" {...registrationForm.register("dateOfBirth")} />
-                      {registrationForm.formState.errors.dateOfBirth && <p className="form-error mt-1">{registrationForm.formState.errors.dateOfBirth.message}</p>}
-                    </label>
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Gender</span>
-                      <select className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("gender")}>
-                        <option value="">Select</option>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Full Legal Name</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        placeholder="Patient's full legal name"
+                        {...registrationForm.register("name")}
+                      />
+                      {registrationForm.formState.errors.name && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.name.message}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Date of Birth</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="date"
+                        {...registrationForm.register("dateOfBirth")}
+                      />
+                      {registrationForm.formState.errors.dateOfBirth && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.dateOfBirth.message}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Gender</label>
+                      <select
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        {...registrationForm.register("gender")}
+                      >
+                        <option value="">Select gender...</option>
                         <option>Female</option>
                         <option>Male</option>
                         <option>Non-binary</option>
                         <option>Prefer not to say</option>
                       </select>
-                      {registrationForm.formState.errors.gender && <p className="form-error mt-1">{registrationForm.formState.errors.gender.message}</p>}
-                    </label>
+                      {registrationForm.formState.errors.gender && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.gender.message}</p>
+                      )}
+                    </div>
 
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">State</span>
-                      <select className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" {...registrationForm.register("state")}>
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">State / Territory</label>
+                      <select
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        {...registrationForm.register("state")}
+                      >
                         <option value="">Select State</option>
                         {INDIAN_STATES_AND_UTS.map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
-                      {registrationForm.formState.errors.state && <p className="form-error mt-1">{registrationForm.formState.errors.state.message}</p>}
-                    </label>
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">City</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" placeholder="Enter City" {...registrationForm.register("city")} />
-                      {registrationForm.formState.errors.city && <p className="form-error mt-1">{registrationForm.formState.errors.city.message}</p>}
-                    </label>
-                    <label className="block">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Contact number</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="tel" {...registrationForm.register("contact")} />
-                      {registrationForm.formState.errors.contact && <p className="form-error mt-1">{registrationForm.formState.errors.contact.message}</p>}
-                    </label>
-                    <label className="block md:col-span-2">
-                      <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email</span>
-                      <input className="form-field rounded-xl bg-slate-50 focus:bg-white w-full h-12" type="email" {...registrationForm.register("email")} />
-                      {registrationForm.formState.errors.email && <p className="form-error mt-1">{registrationForm.formState.errors.email.message}</p>}
-                    </label>
-                  </div>
-                  <label className="mt-8 flex items-start gap-4 text-sm font-medium text-slate-700 cursor-pointer group bg-mist p-5 rounded-2xl">
-                    <div className="relative flex items-start pt-0.5">
-                      <input type="checkbox" className="peer mt-0 h-5 w-5 cursor-pointer rounded border-slate-300 text-teal focus:ring-teal" {...registrationForm.register("consent")} />
+                      {registrationForm.formState.errors.state && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.state.message}</p>
+                      )}
                     </div>
-                    <span className="group-hover:text-navy transition-colors leading-relaxed">
-                      I give explicit consent for Shaktipeeth to use my submitted information only for trial matching, patient navigation, and related communication.
-                    </span>
-                  </label>
-                  {registrationForm.formState.errors.consent && <p className="form-error mt-2">{registrationForm.formState.errors.consent.message}</p>}
-                  <button type="submit" disabled={loading} className="focus-ring mt-8 w-full inline-flex justify-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 font-bold text-white shadow-lg shadow-teal/20 transition-all hover:shadow-xl hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
-                    {loading ? "Creating profile..." : "Register Patient Profile"}
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">City / District</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        placeholder="Enter City"
+                        {...registrationForm.register("city")}
+                      />
+                      {registrationForm.formState.errors.city && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.city.message}</p>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Contact Phone Number</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="tel"
+                        placeholder="+91 98765 43210"
+                        {...registrationForm.register("contact")}
+                      />
+                      {registrationForm.formState.errors.contact && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.contact.message}</p>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="email"
+                        placeholder="patient@example.com"
+                        {...registrationForm.register("email")}
+                      />
+                      {registrationForm.formState.errors.email && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.email.message}</p>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
+                      <input
+                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        type="password"
+                        placeholder="Create a password (min 6 characters)"
+                        {...registrationForm.register("password")}
+                      />
+                      {registrationForm.formState.errors.password && (
+                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.password.message}</p>
+                      )}
+                      <PasswordStrength password={registrationForm.watch("password") || ""} />
+                    </div>
+                  </div>
+
+                  <div className="mt-6">
+                    <label className="flex items-start gap-3 text-xs text-[#6F7068] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
+                        {...registrationForm.register("consent")}
+                      />
+                      <span className="leading-relaxed">
+                        I give explicit consent for Shaktipeeth to process my health details exclusively for trial matching, clinical navigation, and authorized investigator communication under DPDP guidelines.
+                      </span>
+                    </label>
+                    {registrationForm.formState.errors.consent && (
+                      <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.consent.message}</p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="mt-6 w-full rounded-xl bg-[#242522] px-6 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+                  >
+                    {loading ? "Creating Patient Profile..." : "Register Patient Profile"}
                   </button>
-                  <div className="mt-8 pt-6 border-t border-slate-100 text-center">
-                    <p className="text-sm font-medium text-slate-600">
-                      Already registered? <button type="button" onClick={() => setAuthTab("login")} className="text-teal font-bold hover:text-navy focus-ring rounded-sm">Login here</button>
+
+                  <div className="mt-6 pt-4 border-t border-[#DED8CB]/60 text-center">
+                    <p className="text-xs text-[#6F7068]">
+                      Already registered?{" "}
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab("login")}
+                        className="font-medium text-[#52685A] hover:underline"
+                      >
+                        Sign in here
+                      </button>
                     </p>
                   </div>
                 </form>
@@ -2077,20 +2442,26 @@ Generated on: ${new Date().toLocaleString()}
           </div>
 
           {/* Feature List */}
-          <div className="w-full mt-24">
-            <h3 className="text-center text-sm font-bold uppercase tracking-widest text-teal mb-8">What opens after login</h3>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 w-full">
+          <div className="w-full mt-16 pt-12 border-t border-[#DED8CB]/60">
+            <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#52685A] mb-6">
+              Included Patient Navigation Services
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 w-full">
               {[
-                { title: "Trial search and bookmarks", icon: Search },
-                { title: "Multi-step applications with consent", icon: FileCheck2 },
-                { title: "Status tracking and appointments", icon: Bell },
-                { title: "Profile documents and settings", icon: UserCog }
+                { title: "Trial Discovery & Bookmarks", desc: "Curated matching algorithms based on stage and biomarkers", icon: Search },
+                { title: "Assisted Protocol Applications", desc: "Coordinated application submission with oncology specialists", icon: FileCheck2 },
+                { title: "Status Tracking & Consultations", desc: "Transparent review milestones and appointment schedules", icon: Bell },
+                { title: "Secure Clinical Vault", desc: "Protected electronic pathology and molecular test record repository", icon: UserCog },
               ].map((item) => (
-                <div key={item.title} className="group flex flex-col items-center text-center gap-4 rounded-3xl bg-white border border-slate-100 p-8 shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl hover:border-teal/30">
-                  <div className="grid h-14 w-14 place-items-center rounded-2xl bg-teal/10 text-teal transition-transform group-hover:scale-110 group-hover:bg-teal group-hover:text-white">
-                    <item.icon className="h-6 w-6" aria-hidden="true" />
+                <div
+                  key={item.title}
+                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-xs transition-colors hover:border-[#52685A]/40"
+                >
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A] mb-3">
+                    <item.icon className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                   </div>
-                  <p className="font-bold text-navy leading-tight">{item.title}</p>
+                  <h3 className="font-serif text-sm font-medium text-[#242522] leading-snug">{item.title}</h3>
+                  <p className="mt-1 text-xs text-[#6F7068] leading-relaxed">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -2110,43 +2481,72 @@ function ApplicationStatusCard({
   onMessage: (application: PortalApplication) => void;
   onWithdraw: (id: string) => void;
 }) {
-  const activeIndex = application.status === "Withdrawn" ? -1 : statusSteps.indexOf(application.status);
+  const { displayLabel, activeIndex, isTerminal } = getPatientStatusInfo(application.status);
 
   return (
-    <article className="rounded-md border border-slate-200 p-5">
+    <article className="rounded-xl border border-[#DED8CB] p-5 bg-[#FCFAF6] shadow-xs">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-lg font-bold text-navy">{application.trialTitle}</h3>
-          <p className="mt-1 text-sm text-slate-600">{application.hospital}</p>
-          <p className="mt-1 text-sm text-slate-600">Submitted: {application.submittedAt}</p>
+          <h3 className="font-serif text-base font-medium text-[#242522]">{application.trialTitle}</h3>
+          <p className="mt-1 text-xs text-[#6F7068]">{application.hospital}</p>
+          <p className="mt-0.5 text-xs text-[#6F7068]">Submitted: {application.submittedAt}</p>
         </div>
-        <span className={`self-start rounded-full px-3 py-1 text-sm font-bold ${application.status === "Withdrawn" ? "bg-red-50 text-red-700" : "bg-teal/10 text-teal"}`}>
-          {application.status}
+        <span
+          className={`self-start rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+            displayLabel === "Enrolled"
+              ? "bg-[#52685A]/15 text-[#52685A]"
+              : displayLabel === "Not Selected"
+              ? "bg-[#A64B44]/15 text-[#A64B44]"
+              : displayLabel === "Withdrawn"
+              ? "bg-[#EEEAE0] text-[#6F7068]"
+              : "bg-[#B88648]/15 text-[#B88648]"
+          }`}
+        >
+          {displayLabel}
         </span>
       </div>
-      <div className="mt-5 grid gap-2 md:grid-cols-5">
-        {statusSteps.map((step, index) => (
-          <div key={step} className={`rounded-md border p-3 text-sm font-bold ${index <= activeIndex ? "border-teal bg-teal/10 text-teal" : "border-slate-200 bg-mist text-slate-600"}`}>
+
+      <div className="mt-4 grid gap-2 md:grid-cols-4">
+        {progressSteps.map((step, index) => (
+          <div
+            key={step}
+            className={`rounded-lg border p-2.5 text-center text-xs font-medium transition-colors ${
+              !isTerminal && index <= activeIndex
+                ? "border-[#52685A] bg-[#52685A]/10 text-[#52685A]"
+                : "border-[#DED8CB] bg-[#FAF8F5] text-[#6F7068]"
+            }`}
+          >
             {step}
           </div>
         ))}
       </div>
-      <div className="mt-4 rounded-md bg-mist p-4 text-slate-700">
-        <p className="font-semibold text-navy">Next appointment: {application.appointment}</p>
-        <p className="mt-1">{application.lastUpdate}</p>
+
+      <div className="mt-4 rounded-xl border border-[#DED8CB]/60 bg-[#FAF8F5] p-3 text-xs text-[#6F7068]">
+        <p className="font-medium text-[#242522]">Next Milestone: {application.appointment}</p>
+        <p className="mt-0.5 text-[11px]">{application.lastUpdate}</p>
       </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={() => onMessage(application)} className="focus-ring inline-flex items-center gap-2 rounded-md border border-slate-300 px-4 py-3 font-bold text-navy hover:border-teal">
-          <MessageCircle className="h-4 w-4" aria-hidden="true" />
-          Contact investigator
+
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        <button
+          type="button"
+          onClick={() => onMessage(application)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2 text-xs font-medium text-[#242522] hover:bg-[#EEEAE0] transition-colors"
+        >
+          <MessageCircle className="h-3.5 w-3.5 text-[#52685A]" aria-hidden="true" />
+          Contact Investigator
         </button>
         {application.status !== "Withdrawn" && (
-          <button type="button" onClick={() => onWithdraw(application.id)} className="focus-ring inline-flex items-center gap-2 rounded-md border border-red-200 px-4 py-3 font-bold text-red-700 hover:bg-red-50">
-            <XCircle className="h-4 w-4" aria-hidden="true" />
-            Withdraw
+          <button
+            type="button"
+            onClick={() => onWithdraw(application.id)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2 text-xs font-medium text-[#A64B44] hover:bg-[#A64B44]/10 transition-colors"
+          >
+            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            Withdraw Application
           </button>
         )}
       </div>
     </article>
   );
 }
+

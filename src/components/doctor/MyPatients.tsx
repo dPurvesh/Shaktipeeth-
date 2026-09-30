@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchDoctorPatients, fetchPatientMedicalDocuments, fetchTrials, sendConsentRequest, updatePatientMedicalDetails } from "../../lib/supabaseApi";
 import { calculateAge } from "../../utils/calculateAge";
 import { getDocumentPreviewUrl } from "../../utils/documentPreview";
+import { CANCER_TYPES, OTHER_CANCER_LABEL, parseDiagnosisValue, formatDiagnosisForStorage } from "../../constants/cancerTypes";
 import { useApp } from "../../context/AppContext";
 
 export function MyPatients() {
@@ -120,33 +121,38 @@ export function MyPatients() {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
       {/* Patient List */}
-      <div className="contrast-panel flex flex-col rounded-md border border-slate-200 bg-white shadow-sm h-[calc(100vh-12rem)]">
-        <div className="flex items-center gap-3 border-b border-slate-200 p-4">
-          <Users className="h-5 w-5 text-teal" />
-          <h2 className="text-lg font-bold text-navy">My Patients</h2>
+      <div className="flex flex-col rounded-xl border border-[#DED8CB] bg-[#FCFAF6] shadow-sm h-[calc(100vh-12rem)]">
+        <div className="flex items-center gap-3 border-b border-[#DED8CB] p-4">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#52685A]/10 text-[#52685A]">
+            <Users className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-base font-serif font-semibold text-[#242522]">My Patients</h2>
+            <p className="text-[11px] text-[#6F7068]">Active linked clinical records</p>
+          </div>
         </div>
-        <div className="flex-1 overflow-auto p-4 space-y-3">
+        <div className="flex-1 overflow-auto p-3 space-y-2.5">
           {patients.length === 0 ? (
-            <p className="text-center text-slate-500 mt-4">No patients assigned yet.</p>
+            <p className="text-center text-[#6F7068] mt-6 text-sm">No patients assigned yet.</p>
           ) : (
             patients.map((patient) => (
               <button
                 key={patient.id}
                 onClick={() => setSelectedPatient(patient)}
-                className={`focus-ring w-full flex items-start gap-3 rounded-md border p-3 text-left transition-colors ${
+                className={`w-full flex items-start gap-3 rounded-lg border p-3 text-left transition-all ${
                   selectedPatient?.id === patient.id
-                    ? "border-teal bg-teal/5"
-                    : "border-slate-200 bg-white hover:border-teal/50 hover:bg-mist"
+                    ? "border-[#52685A] bg-[#52685A]/5 shadow-sm"
+                    : "border-[#DED8CB] bg-[#FAF8F5] hover:border-[#52685A]/50 hover:bg-[#EEEAE0]/50"
                 }`}
               >
-                <div className="mt-1 rounded-full bg-teal/10 p-2 text-teal">
-                  <UserCheck className="h-4 w-4" />
+                <div className="mt-0.5 rounded-full bg-[#52685A]/10 p-1.5 text-[#52685A]">
+                  <UserCheck className="h-3.5 w-3.5" />
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <p className="font-bold text-navy truncate">{patient.name}</p>
-                  <p className="text-xs text-slate-600 truncate">{patient.email}</p>
-                  <p className="mt-1 text-xs font-medium text-slate-700 truncate flex items-center gap-1">
-                    <Activity className="h-3 w-3 text-teal" />
+                  <p className="font-semibold text-sm text-[#242522] truncate">{patient.name}</p>
+                  <p className="text-xs text-[#6F7068] truncate">{patient.email}</p>
+                  <p className="mt-1 text-xs text-[#6F7068] truncate flex items-center gap-1">
+                    <Activity className="h-3 w-3 text-[#52685A]" />
                     {patient.diagnosis || "No diagnosis listed"}
                   </p>
                 </div>
@@ -157,75 +163,82 @@ export function MyPatients() {
       </div>
 
       {/* Patient Details */}
-      <div className="contrast-panel flex flex-col rounded-md border border-slate-200 bg-white shadow-sm h-[calc(100vh-12rem)] overflow-auto">
+      <div className="flex flex-col rounded-xl border border-[#DED8CB] bg-[#FCFAF6] shadow-sm h-[calc(100vh-12rem)] overflow-auto">
         {!selectedPatient ? (
-          <div className="flex h-full flex-col items-center justify-center text-slate-500">
-            <Stethoscope className="h-12 w-12 text-slate-300 mb-4" />
-            <p>Select a patient from the list to view their medical profile</p>
+          <div className="flex h-full flex-col items-center justify-center text-[#6F7068] p-8 text-center">
+            <Stethoscope className="h-10 w-10 text-[#6F7068]/40 mb-3" />
+            <p className="text-base font-medium text-[#242522]">Select a Patient</p>
+            <p className="text-xs text-[#6F7068] mt-1">Choose a record from the list to view medical profile and trial eligibility</p>
           </div>
         ) : (
           <div>
-            <div className="border-b border-slate-200 bg-mist p-6">
+            <div className="border-b border-[#DED8CB] bg-[#EEEAE0]/40 p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl font-bold text-navy">{selectedPatient.name}</h2>
-                  <p className="text-slate-600 font-medium text-sm mt-1">{selectedPatient.email}</p>
+                  <h2 className="text-2xl font-serif font-semibold text-[#242522]">{selectedPatient.name}</h2>
+                  <p className="text-[#6F7068] text-xs mt-0.5">{selectedPatient.email}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => setShowEditModal(true)} className="focus-ring rounded border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-navy hover:bg-slate-50 flex items-center gap-1.5 shadow-sm">
-                    <Edit className="h-4 w-4 text-teal" /> Edit Details
+                  <button
+                    onClick={() => setShowEditModal(true)}
+                    className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-1.5 text-xs font-semibold text-[#242522] hover:bg-[#EEEAE0] flex items-center gap-1.5 transition-colors"
+                  >
+                    <Edit className="h-3.5 w-3.5 text-[#52685A]" /> Edit Details
                   </button>
-                  <button onClick={() => setShowTrialModal(true)} className="focus-ring rounded bg-teal px-4 py-2 text-sm font-bold text-white hover:bg-navy shadow-sm">
+                  <button
+                    onClick={() => setShowTrialModal(true)}
+                    className="rounded-lg bg-[#52685A] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#43554A] transition-colors"
+                  >
                     Request Consent
                   </button>
                 </div>
               </div>
               
-              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="rounded bg-white p-3 border border-slate-200">
-                  <p className="text-xs font-bold uppercase text-slate-500">Age / Gender</p>
-                  <p className="font-bold text-navy">
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg bg-[#FAF8F5] p-3 border border-[#DED8CB]">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6F7068]">Age / Gender</p>
+                  <p className="mt-1 font-semibold text-sm text-[#242522]">
                     {selectedPatient.dateOfBirth && !isNaN(Date.parse(selectedPatient.dateOfBirth))
                       ? `${calculateAge(selectedPatient.dateOfBirth)} Yrs`
                       : "Unknown"}{" "}
                     / {selectedPatient.gender || "Not specified"}
                   </p>
                 </div>
-                <div className="rounded bg-white p-3 border border-slate-200">
-                  <p className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1">
-                    <Droplets className="h-3 w-3 text-rose-500" /> Blood Group
+                <div className="rounded-lg bg-[#FAF8F5] p-3 border border-[#DED8CB]">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6F7068] flex items-center gap-1">
+                    <Droplets className="h-3 w-3 text-[#A64B44]" /> Blood Group
                   </p>
-                  <p className="font-bold text-navy">
+                  <p className="mt-1 font-semibold text-sm text-[#242522]">
                     {selectedPatient.bloodGroup ? (
-                      <span className="inline-block px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-xs">{selectedPatient.bloodGroup}</span>
+                      <span className="inline-block px-2 py-0.5 bg-[#A64B44]/10 text-[#A64B44] border border-[#A64B44]/20 rounded font-semibold text-xs">{selectedPatient.bloodGroup}</span>
                     ) : (
                       "Not specified"
                     )}
                   </p>
                 </div>
-                <div className="rounded bg-white p-3 border border-slate-200">
-                  <p className="text-xs font-bold uppercase text-slate-500">Stage</p>
-                  <p className="font-bold text-navy">{selectedPatient.cancerStage || "Unknown"}</p>
+                <div className="rounded-lg bg-[#FAF8F5] p-3 border border-[#DED8CB]">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6F7068]">Stage</p>
+                  <p className="mt-1 font-semibold text-sm text-[#242522]">{selectedPatient.cancerStage || "Unknown"}</p>
                 </div>
-                <div className="rounded bg-white p-3 border border-slate-200">
-                  <p className="text-xs font-bold uppercase text-slate-500">Registered</p>
-                  <p className="font-bold text-navy">{selectedPatient.createdAt}</p>
+                <div className="rounded-lg bg-[#FAF8F5] p-3 border border-[#DED8CB]">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6F7068]">Registered</p>
+                  <p className="mt-1 font-semibold text-xs text-[#242522]">{selectedPatient.createdAt}</p>
                 </div>
               </div>
             </div>
 
-            <div className="p-6 space-y-8">
+            <div className="p-6 space-y-6">
               <section>
-                <h3 className="text-lg font-bold text-navy border-b border-slate-200 pb-2 mb-4">Medical Details</h3>
+                <h3 className="text-base font-serif font-semibold text-[#242522] border-b border-[#DED8CB] pb-2 mb-4">Medical Details</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <span className="block text-sm font-bold text-slate-500">Primary Diagnosis</span>
-                    <p className="text-navy font-semibold">{selectedPatient.diagnosis}</p>
+                  <div className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-4">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-[#6F7068]">Primary Diagnosis</span>
+                    <p className="mt-1 text-sm font-semibold text-[#242522]">{selectedPatient.diagnosis}</p>
                   </div>
-                  <div>
-                    <span className="block text-sm font-bold text-slate-500">Date Diagnosed</span>
+                  <div className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-4">
+                    <span className="block text-xs font-semibold uppercase tracking-wider text-[#6F7068]">Date Diagnosed / DOB</span>
                     {/* Bug #13 fix: dateDiagnosed field may not exist; show dateOfBirth as reference or N/A */}
-                    <p className="text-navy">
+                    <p className="mt-1 text-sm text-[#242522]">
                       {selectedPatient.dateDiagnosed
                         ? new Date(selectedPatient.dateDiagnosed).toLocaleDateString()
                         : selectedPatient.dateOfBirth
@@ -237,21 +250,23 @@ export function MyPatients() {
               </section>
 
               <section>
-                <h3 className="text-lg font-bold text-navy border-b border-slate-200 pb-2 mb-4">Uploaded Documents</h3>
+                <h3 className="text-base font-serif font-semibold text-[#242522] border-b border-[#DED8CB] pb-2 mb-4">Uploaded Documents</h3>
                 {documents.length === 0 ? (
-                  <p className="text-slate-500 text-sm">No medical documents uploaded yet.</p>
+                  <p className="text-[#6F7068] text-xs">No medical documents uploaded yet.</p>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     {documents.map(doc => (
                       <div
                         key={doc.id}
-                        className="flex flex-col gap-3 rounded border border-slate-200 p-3 bg-slate-50"
+                        className="flex flex-col gap-3 rounded-lg border border-[#DED8CB] p-4 bg-[#FAF8F5]"
                       >
                         <div className="flex items-center gap-3">
-                          <FileText className="h-8 w-8 text-teal shrink-0" />
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#52685A]/10 text-[#52685A] shrink-0">
+                            <FileText className="h-4 w-4" />
+                          </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-navy text-sm truncate" title={doc.documentType}>{doc.documentType}</p>
-                            <p className="text-xs text-slate-500">Uploaded {doc.uploadedAt}</p>
+                            <p className="font-semibold text-xs text-[#242522] truncate" title={doc.documentType}>{doc.documentType}</p>
+                            <p className="text-[11px] text-[#6F7068]">Uploaded {doc.uploadedAt}</p>
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -264,7 +279,7 @@ export function MyPatients() {
                                 alert("Document URL not available. Please ask the patient to re-upload.");
                               }
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 rounded text-sm font-bold text-navy hover:border-teal hover:text-teal transition"
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#FCFAF6] border border-[#DED8CB] rounded-lg text-xs font-semibold text-[#242522] hover:bg-[#EEEAE0] transition-colors"
                           >
                             View
                           </button>
@@ -273,7 +288,7 @@ export function MyPatients() {
                             download={doc.documentType}
                             target="_blank"
                             rel="noreferrer"
-                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-sm font-bold text-white transition ${doc.documentUrl && doc.documentUrl.startsWith("http") ? "bg-teal hover:bg-navy" : "bg-slate-300 pointer-events-none"}`}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors ${doc.documentUrl && doc.documentUrl.startsWith("http") ? "bg-[#52685A] hover:bg-[#43554A]" : "bg-[#DED8CB] pointer-events-none"}`}
                           >
                             Download
                           </a>
@@ -290,19 +305,19 @@ export function MyPatients() {
 
       {/* Edit Patient Details Modal */}
       {showEditModal && selectedPatient && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4">
-          <div className="w-full max-w-md rounded-md bg-white p-6 shadow-xl relative animate-in fade-in zoom-in-95">
-            <button onClick={() => setShowEditModal(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242522]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-xl relative animate-in fade-in zoom-in-95">
+            <button onClick={() => setShowEditModal(false)} className="absolute top-4 right-4 text-[#6F7068] hover:text-[#242522] transition-colors">
               <X className="h-5 w-5" />
             </button>
-            <h3 className="text-xl font-bold text-navy mb-4">Edit Patient Details</h3>
+            <h3 className="text-lg font-serif font-semibold text-[#242522] mb-4">Edit Patient Details</h3>
             <form onSubmit={handleSavePatientDetails} className="space-y-4">
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Blood Group</label>
+                <label className="block text-xs font-semibold text-[#242522] uppercase tracking-wider mb-1">Blood Group</label>
                 <select
                   value={editBloodGroup}
                   onChange={(e) => setEditBloodGroup(e.target.value)}
-                  className="w-full rounded border border-slate-300 p-2 text-navy font-bold focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
                 >
                   <option value="">Select Blood Group</option>
                   {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
@@ -312,22 +327,51 @@ export function MyPatients() {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Primary Diagnosis</label>
-                <input
-                  type="text"
-                  value={editDiagnosis}
-                  onChange={(e) => setEditDiagnosis(e.target.value)}
-                  placeholder="e.g. Breast Cancer, Leukemia"
-                  className="w-full rounded border border-slate-300 p-2 text-navy focus:border-teal focus:outline-none"
-                />
+                <label className="block text-xs font-semibold text-[#242522] uppercase tracking-wider mb-1">Primary Diagnosis</label>
+                {(() => {
+                  const parsed = parseDiagnosisValue(editDiagnosis);
+                  return (
+                    <>
+                      <select
+                        value={parsed.selectedOption}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditDiagnosis(formatDiagnosisForStorage(val, parsed.customText));
+                        }}
+                        className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                      >
+                        <option value="">Select Diagnosis</option>
+                        {parsed.isLegacy && (
+                          <option value={parsed.selectedOption}>
+                            {parsed.selectedOption} (Legacy)
+                          </option>
+                        )}
+                        {CANCER_TYPES.map((item) => (
+                          <option key={item} value={item}>{item}</option>
+                        ))}
+                      </select>
+                      {parsed.isOther && (
+                        <input
+                          type="text"
+                          value={parsed.customText}
+                          onChange={(e) => {
+                            setEditDiagnosis(formatDiagnosisForStorage(OTHER_CANCER_LABEL, e.target.value));
+                          }}
+                          placeholder="Please specify cancer type..."
+                          className="mt-2 w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                        />
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Gender</label>
+                <label className="block text-xs font-semibold text-[#242522] uppercase tracking-wider mb-1">Gender</label>
                 <select
                   value={editGender}
                   onChange={(e) => setEditGender(e.target.value)}
-                  className="w-full rounded border border-slate-300 p-2 text-navy focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
                 >
                   <option value="">Select Gender</option>
                   <option value="Female">Female</option>
@@ -338,38 +382,38 @@ export function MyPatients() {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Date of Birth</label>
+                <label className="block text-xs font-semibold text-[#242522] uppercase tracking-wider mb-1">Date of Birth</label>
                 <input
                   type="date"
                   value={editDateOfBirth}
                   onChange={(e) => setEditDateOfBirth(e.target.value)}
-                  className="w-full rounded border border-slate-300 p-2 text-navy focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">Cancer / Disease Stage</label>
+                <label className="block text-xs font-semibold text-[#242522] uppercase tracking-wider mb-1">Cancer / Disease Stage</label>
                 <input
                   type="text"
                   value={editCancerStage}
                   onChange={(e) => setEditCancerStage(e.target.value)}
                   placeholder="e.g. Stage II, Stage III, Early Stage"
-                  className="w-full rounded border border-slate-300 p-2 text-navy focus:border-teal focus:outline-none"
+                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] p-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
                 />
               </div>
 
-              <div className="mt-6 flex justify-end gap-3 pt-2 border-t border-slate-200">
+              <div className="mt-6 flex justify-end gap-3 pt-3 border-t border-[#DED8CB]">
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded text-sm hover:bg-slate-200"
+                  className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2 text-xs font-semibold text-[#6F7068] hover:bg-[#EEEAE0]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="px-4 py-2 bg-teal text-white font-bold rounded text-sm hover:bg-navy transition-colors disabled:opacity-50"
+                  className="rounded-lg bg-[#52685A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#43554A] transition-colors disabled:opacity-50"
                 >
                   {savingEdit ? "Saving..." : "Save Changes"}
                 </button>
@@ -381,24 +425,31 @@ export function MyPatients() {
 
       {/* Trial Consent Modal */}
       {showTrialModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4">
-          <div className="w-full max-w-2xl rounded-md bg-white p-6 shadow-xl">
-            <h3 className="text-xl font-bold text-navy mb-4">Request consent for {selectedPatient?.name}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242522]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-xl">
+            <h3 className="text-lg font-serif font-semibold text-[#242522] mb-1">Request consent for {selectedPatient?.name}</h3>
+            <p className="text-xs text-[#6F7068] mb-4">Patient will receive a notification in their portal to authorize trial screening</p>
             <div className="max-h-[60vh] overflow-auto space-y-3 pr-2">
               {trials.filter((t: any) => t.approvalStatus === "Approved" && (t.status === "Recruiting" || t.status === "Active")).map((trial: any) => (
-                <div key={trial.id} className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 p-4 border border-slate-200 rounded-md">
+                <div key={trial.id} className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 p-4 border border-[#DED8CB] bg-[#FAF8F5] rounded-xl">
                   <div>
-                    <h4 className="font-bold text-navy">{trial.title}</h4>
-                    <p className="text-sm text-slate-600">{trial.sponsor} • {trial.area}</p>
+                    <h4 className="font-semibold text-sm text-[#242522]">{trial.title}</h4>
+                    <p className="text-xs text-[#6F7068] mt-0.5">{trial.sponsor} • {trial.area}</p>
                   </div>
-                  <button onClick={() => void handleSendConsent(trial)} className="bg-teal text-white px-4 py-2 rounded text-sm font-bold whitespace-nowrap hover:bg-navy">
+                  <button
+                    onClick={() => void handleSendConsent(trial)}
+                    className="bg-[#52685A] text-white px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap hover:bg-[#43554A] transition-colors"
+                  >
                     Request Patient Consent
                   </button>
                 </div>
               ))}
             </div>
             <div className="mt-6 flex justify-end">
-              <button onClick={() => setShowTrialModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 font-bold rounded hover:bg-slate-200">
+              <button
+                onClick={() => setShowTrialModal(false)}
+                className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2 text-xs font-semibold text-[#6F7068] hover:bg-[#EEEAE0]"
+              >
                 Cancel
               </button>
             </div>

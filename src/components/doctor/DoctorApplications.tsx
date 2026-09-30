@@ -43,57 +43,59 @@ export function DoctorApplications() {
 
   return (
     <div className="space-y-6">
-      <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-xl font-bold text-navy mb-4">My Trial Applications</h2>
+      <div className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-sm">
+        <h2 className="text-xl font-serif font-semibold text-[#242522] mb-1">My Trial Applications</h2>
+        <p className="text-xs text-[#6F7068] mb-6">Patient applications submitted to sponsor clinical trial pipelines</p>
 
         {applications.length === 0 ? (
-          <div className="py-8 text-center text-slate-500">
+          <div className="py-12 text-center text-[#6F7068]">
             <p>You have not submitted any patient applications yet.</p>
           </div>
         ) : (
           <div className="space-y-4">
             {applications.map(app => (
-              <article key={app.id} className="relative rounded-md border border-slate-200 bg-white p-5 shadow-sm">
+              <article key={app.id} className="relative rounded-xl border border-[#DED8CB] bg-[#FAF8F5] p-5">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="flex-1">
-                    <p className="text-sm font-bold uppercase tracking-wide text-teal">{app.patientName}</p>
-                    <h4 className="font-bold text-navy text-lg">{app.trialTitle}</h4>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">{app.patientName}</p>
+                    <h4 className="mt-1 font-serif font-semibold text-[#242522] text-lg">{app.trialTitle}</h4>
                     {/* Bug #4 fix: show formatted sponsor name, show email as subtitle */}
-                    <p className="font-semibold text-slate-600">
+                    <p className="mt-1 font-medium text-sm text-[#242522]">
                       Sponsor: {formatSponsor(app.pharmaEmail)}
                       {app.pharmaEmail && (
-                        <span className="ml-2 text-xs font-normal text-slate-400">({app.pharmaEmail})</span>
+                        <span className="ml-2 text-xs font-normal text-[#6F7068]">({app.pharmaEmail})</span>
                       )}
                     </p>
-                    <p className="text-sm text-slate-500">Date: {new Date(app.createdAt).toLocaleDateString()}</p>
+                    <p className="mt-1 text-xs text-[#6F7068]">Application Date: {new Date(app.createdAt).toLocaleDateString()}</p>
 
                     {app.rejectionReason && (
-                      <div className="mt-3 bg-red-50 border-l-2 border-red-400 p-2.5 rounded-r text-sm text-red-700">
-                        <span className="font-bold">Rejection Reason:</span> {app.rejectionReason}
+                      <div className="mt-3 bg-[#A64B44]/10 border-l-2 border-[#A64B44] p-3 rounded-r text-xs text-[#A64B44]">
+                        <span className="font-semibold">Rejection Reason:</span> {app.rejectionReason}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex flex-col items-end gap-3 lg:w-48 lg:shrink-0 mt-4 lg:mt-0">
-                    {/* Bug #3 fix: show Withdraw for both "Pending" and "Submitted" statuses */}
-                    {(["Pending", "Submitted", "Pending Admin Approval", "Pending Pharma Acceptance"].includes(app.status)) && (
-                      <button
-                        onClick={() => handleWithdraw(app.id)}
-                        className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-                      >
-                        Withdraw
-                      </button>
-                    )}
-                    <div className="mt-2 text-right">
-                      <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${
-                        app.status === "Accepted" ? "bg-emerald-100 text-emerald-800" :
-                        (["Rejected", "Rejected by Admin", "Rejected by Pharma"].includes(app.status)) ? "bg-red-100 text-red-800" :
-                        app.status === "Withdrawn" ? "bg-slate-100 text-slate-600" :
-                        "bg-amber-100 text-amber-800"
+                  <div className="flex flex-col items-end gap-3 lg:w-48 lg:shrink-0 mt-2 lg:mt-0">
+                    <div className="text-right">
+                      <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold border ${
+                        app.status === "Accepted" ? "bg-[#52685A]/10 text-[#52685A] border-[#52685A]/20" :
+                        (["Rejected", "Rejected by Admin", "Rejected by Pharma"].includes(app.status)) ? "bg-[#A64B44]/10 text-[#A64B44] border-[#A64B44]/20" :
+                        app.status === "Withdrawn" ? "bg-[#EEEAE0] text-[#6F7068] border-[#DED8CB]" :
+                        "bg-[#B88648]/10 text-[#B88648] border-[#B88648]/20"
                       }`}>
                         {app.status}
                       </span>
                     </div>
+
+                    {/* Bug #3 fix: show Withdraw for both "Pending" and "Submitted" statuses */}
+                    {(["Pending", "Submitted", "Pending Admin Approval", "Pending Pharma Acceptance"].includes(app.status)) && (
+                      <button
+                        onClick={() => handleWithdraw(app.id)}
+                        className="rounded-lg border border-[#DED8CB] bg-[#FCFAF6] px-3 py-1.5 text-xs font-medium text-[#242522] hover:bg-[#EEEAE0] transition-colors"
+                      >
+                        Withdraw Application
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>

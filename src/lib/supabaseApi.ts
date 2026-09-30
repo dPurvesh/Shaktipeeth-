@@ -22,6 +22,9 @@ type TrialRow = {
   sites: string[];
   approval_status?: string;
   proposer_email?: string;
+  needs_cro_recruitment?: boolean;
+  target_investigator_specialty?: string | null;
+  target_investigator_count?: number | string | null;
 };
 
 export type PatientRegistrationPayload = {
@@ -34,6 +37,9 @@ export type PatientRegistrationPayload = {
   email: string;
   password?: string;
   consent: boolean;
+  age?: number;
+  diagnosis?: string;
+  cancerStage?: string;
 };
 
 export type TrialInquiryPayload = {
@@ -259,7 +265,13 @@ export async function fetchTrials(searchTerm?: string) {
   return remoteTrials;
 }
 
+/**
+ * @deprecated Deprecated as trialSeed is empty; trials are created via createTrial or clinical trials sync.
+ */
 export async function seedTrialCatalog() {
+  if (!trialSeed || trialSeed.length === 0) {
+    return 0;
+  }
   const client = assertSupabase();
   const payload = trialSeed.map((trial) => fromTrial(trial));
   const { error } = await client.from("trials").upsert(payload, { onConflict: "id" });
@@ -559,15 +571,17 @@ export async function updateMembershipApplicationStatus(id: string, status: stri
 export async function updateStakeholderVerificationStatus(id: string, status: string, reason?: string) {
   const client = assertSupabase();
   const updatePayload = { status, rejection_reason: reason || null };
-  const [docRes, pharmRes, croRes] = await Promise.all([
+  const [docRes, pharmRes, croRes, advRes] = await Promise.all([
     client.from("doctor_verifications").update(updatePayload).eq("id", id),
     client.from("pharma_verifications").update(updatePayload).eq("id", id),
-    client.from("cro_verifications").update(updatePayload).eq("id", id)
+    client.from("cro_verifications").update(updatePayload).eq("id", id),
+    client.from("patient_advocate_verifications").update(updatePayload).eq("id", id)
   ]);
 
   if (docRes.error) throw docRes.error;
   if (pharmRes.error) throw pharmRes.error;
   if (croRes.error) throw croRes.error;
+  if (advRes.error) throw advRes.error;
 }
 
 export async function updateAdvocateVerificationStatus(id: string, status: string, reason?: string) {
@@ -646,7 +660,7 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
     options: {
       data: {
         full_name: payload.doctorName || "Stakeholder",
-        role: payload.roleType === "Doctor / Investigator" ? "Investigator" : payload.roleType,
+        role: payload.roleType === "Doctor / Investigator" ? "Doctor" : payload.roleType,
       },
     },
   });
@@ -667,16 +681,19 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
   return data.user?.id ?? null;
 }
 
+const AUTHORIZED_ADMIN_EMAIL = "admin@shaktipeeth.com";
+
 export async function signIn(email: string, password: string, requestedRole: Role): Promise<AuthenticatedUser> {
   const client = assertSupabase();
   const cleanEmail = email.trim().toLowerCase();
+  const isAuthorizedAdmin = cleanEmail === AUTHORIZED_ADMIN_EMAIL;
   let authUser: any = null;
 
   const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
 
   if (error) {
     // If Admin login fails because user doesn't exist yet in Supabase Auth or password mismatch, attempt auto-registration
-    if (requestedRole === "Admin" && (cleanEmail === "shaktipeeth96@gmail.com" || cleanEmail.includes("admin"))) {
+    if (requestedRole === "Admin" && isAuthorizedAdmin) {
       const { data: signUpData, error: signUpError } = await client.auth.signUp({
         email: cleanEmail,
         password,
@@ -700,13 +717,14 @@ export async function signIn(email: string, password: string, requestedRole: Rol
     authUser = data.user;
   }
 
-  const appRole = String(authUser?.app_metadata?.role ?? "");
-  const userRole = String(authUser?.user_metadata?.role ?? "");
-  const role = appRole || userRole || "Patient";
+  const rawAppRole = String(authUser?.app_metadata?.role ?? "");
+  const rawUserRole = String(authUser?.user_metadata?.role ?? "");
+  const normalizedAppRole = rawAppRole === "Investigator" ? "Doctor" : rawAppRole;
+  const normalizedUserRole = rawUserRole === "Investigator" ? "Doctor" : rawUserRole;
+  const role = normalizedAppRole || normalizedUserRole || "Patient";
 
   if (requestedRole === "Admin") {
-    const isWhitelisted = cleanEmail === "shaktipeeth96@gmail.com" || cleanEmail === "admin@gmail.com" || cleanEmail === "newadmin@gmail.com" || cleanEmail === "superadmin@gmail.com";
-    if (!isWhitelisted && role.toLowerCase() !== "admin") {
+    if (!isAuthorizedAdmin || role.toLowerCase() !== "admin") {
       await client.auth.signOut();
       throw new Error("This account is not configured as an Admin in Supabase Auth app_metadata.");
     }
@@ -772,30 +790,65 @@ export async function uploadAnonymousDocument(file: File, bucket = 'documents') 
   return pubData?.publicUrl || data.path;
 }
 
-export async function getDocumentUrl(path: string, bucket = 'documents'): Promise<string | null> {
+export function extractStoragePath(pathOrUrl: string, bucket = 'documents'): string {
+  if (!pathOrUrl) return '';
+  const bucketMarker = `/${bucket}/`;
+  const idx = pathOrUrl.indexOf(bucketMarker);
+  if (idx !== -1) {
+    let clean = pathOrUrl.substring(idx + bucketMarker.length);
+    const qIdx = clean.indexOf('?');
+    if (qIdx !== -1) clean = clean.substring(0, qIdx);
+    return clean;
+  }
+  return pathOrUrl;
+}
+
+export async function getDocumentUrl(pathOrUrl: string, bucket = 'documents'): Promise<string | null> {
   try {
+    if (!pathOrUrl) return null;
+    if (pathOrUrl.startsWith("data:")) return pathOrUrl;
     const client = assertSupabase();
-    const { data: signedData, error: signedErr } = await client.storage.from(bucket).createSignedUrl(path, 3600);
+    const cleanPath = extractStoragePath(pathOrUrl, bucket);
+
+    // If it's an external web URL (not in Supabase storage), return as-is
+    if ((cleanPath.startsWith("http://") || cleanPath.startsWith("https://")) && !cleanPath.includes(bucket)) {
+      return cleanPath;
+    }
+
+    const { data: signedData, error: signedErr } = await client.storage.from(bucket).createSignedUrl(cleanPath, 3600);
     if (!signedErr && signedData?.signedUrl) {
       return signedData.signedUrl;
     }
-    const { data: pubData } = client.storage.from(bucket).getPublicUrl(path);
+    const { data: pubData } = client.storage.from(bucket).getPublicUrl(cleanPath);
     if (pubData?.publicUrl) {
       return pubData.publicUrl;
     }
-    return null;
+    return pathOrUrl;
   } catch (e) {
     console.warn("Could not get storage URL:", e);
-    return null;
+    return pathOrUrl;
   }
 }
 
-export async function downloadDocumentBlob(path: string, bucket = 'documents'): Promise<Blob | null> {
+export async function downloadDocumentBlob(pathOrUrl: string, bucket = 'documents'): Promise<Blob | null> {
   try {
+    if (!pathOrUrl) return null;
+    if (pathOrUrl.startsWith("data:")) {
+      const res = await fetch(pathOrUrl);
+      return await res.blob();
+    }
     const client = assertSupabase();
-    const { data, error } = await client.storage.from(bucket).download(path);
-    if (error) throw error;
-    return data;
+    const cleanPath = extractStoragePath(pathOrUrl, bucket);
+    const { data, error } = await client.storage.from(bucket).download(cleanPath);
+    if (!error && data) return data;
+
+    // Fallback: try signed URL or direct fetch
+    const signedUrl = await getDocumentUrl(cleanPath, bucket);
+    if (signedUrl) {
+      const res = await fetch(signedUrl);
+      if (res.ok) return await res.blob();
+    }
+    return null;
   } catch (e) {
     console.warn("Could not download storage blob:", e);
     return null;
@@ -971,9 +1024,11 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
     return null;
   }
 
-  const appRole = String(data.user.app_metadata?.role ?? "");
-  const userRole = String(data.user.user_metadata?.role ?? "");
-  const validRoles = ["Patient", "Investigator", "Patient Advocate", "CRO", "Pharma Company", "Admin"];
+  const rawAppRole = String(data.user.app_metadata?.role ?? "");
+  const rawUserRole = String(data.user.user_metadata?.role ?? "");
+  const appRole = rawAppRole === "Investigator" ? "Doctor" : rawAppRole;
+  const userRole = rawUserRole === "Investigator" ? "Doctor" : rawUserRole;
+  const validRoles = ["Patient", "Doctor", "Patient Advocate", "CRO", "Pharma Company", "Admin"];
   const role: Role = appRole.toLowerCase() === "admin" || userRole.toLowerCase() === "admin" 
     ? "Admin" 
     : validRoles.includes(userRole) 
@@ -1502,14 +1557,38 @@ export async function fetchPatientDoctorConnectionsForPatient(patientEmail: stri
       console.warn("fetchPatientDoctorConnectionsForPatient warning:", error.message);
       return [];
     }
-    // Enrich with doctor details from stakeholder_verifications
+    // Enrich with doctor details from doctor_verifications
     const enrichedData = await Promise.all((data || []).map(async (d) => {
-      const { data: sv } = await client.from("stakeholder_verifications").select("full_name, organization").ilike("email", d.doctor_email).maybeSingle();
+      let doctorName = d.doctor_email;
+      let organization = "";
+      try {
+        const { data: doc } = await client
+          .from("doctor_verifications")
+          .select("doctor_name, hospital_name")
+          .ilike("email", d.doctor_email)
+          .maybeSingle();
+        if (doc) {
+          doctorName = doc.doctor_name || doctorName;
+          organization = doc.hospital_name || organization;
+        } else {
+          const { data: sv } = await client
+            .from("stakeholder_verifications")
+            .select("full_name, organization")
+            .ilike("email", d.doctor_email)
+            .maybeSingle();
+          if (sv) {
+            doctorName = sv.full_name || doctorName;
+            organization = sv.organization || organization;
+          }
+        }
+      } catch (e) {
+        // Fallback to email if verification lookup fails
+      }
       return {
         id: d.id,
         doctorEmail: d.doctor_email,
-        doctorName: sv?.full_name || d.doctor_email,
-        organization: sv?.organization || "",
+        doctorName,
+        organization,
         status: d.status,
         createdAt: d.created_at,
         consentExpiresAt: d.consent_expires_at
@@ -1903,17 +1982,12 @@ export async function fetchPatientMedicalDocuments(patientEmail: string) {
 
   const results: any[] = [];
 
-  // Helper: get a signed URL for a storage path
+  // Helper: get a signed URL for a storage path or URL
   async function toSignedUrl(storagePath: string): Promise<string> {
     if (!storagePath) return "";
-    // Already a full URL
-    if (storagePath.startsWith("http") || storagePath.startsWith("blob:") || storagePath.startsWith("data:")) return storagePath;
-    try {
-      const { data } = await client.storage.from("documents").createSignedUrl(storagePath, 3600);
-      return data?.signedUrl || "";
-    } catch {
-      return "";
-    }
+    if (storagePath.startsWith("blob:") || storagePath.startsWith("data:")) return storagePath;
+    const url = await getDocumentUrl(storagePath);
+    return url || storagePath;
   }
 
   // Add main profile document if exists
@@ -2135,19 +2209,16 @@ export async function fetchAdvocatePatientConnections(advocateEmail: string) {
         }
       } catch (e) {}
 
-      // ALWAYS exposed fields (if PA connection exists)
-      const diagnosis = isAccepted ? (pickValidValue(prof?.diagnosis, reg?.diagnosis, localProfile?.diagnosis) || "Not specified") : "Restricted";
-      const cancerStage = isAccepted ? (pickValidValue(reg?.cancer_stage, prof?.cancer_stage, localProfile?.cancerStage) || "Unknown") : "Restricted";
-      const city = isAccepted ? (reg?.city || "") : "";
+      // Exposed patient details for connection requests
+      const patientName = pickValidValue(prof?.full_name, reg?.name) || (cleanEmail ? cleanEmail.split("@")[0] : "Patient");
+      const diagnosis = pickValidValue(prof?.diagnosis, reg?.diagnosis, localProfile?.diagnosis) || "Not specified";
+      const cancerStage = pickValidValue(reg?.cancer_stage, prof?.cancer_stage, localProfile?.cancerStage) || "Not specified";
+      const city = reg?.city || prof?.city || localProfile?.city || "";
 
-      // CONDITIONALLY exposed fields
-      let patientName = "Anonymous Patient";
-      let patientContact = "Restricted";
+      // Contact details: available upon acceptance
+      const patientContact = isAccepted ? (pickValidValue(reg?.contact) || "Not specified") : "Available upon acceptance";
 
       if (isAccepted) {
-        patientName = pickValidValue(prof?.full_name, reg?.name) || cleanEmail.split("@")[0];
-        patientContact = pickValidValue(reg?.contact) || "Not specified";
-        
         // Log that PA accessed PII data
         await logAuditEvent("PA_DATA_ACCESS", advocateEmail.trim(), cleanEmail, { connectionId: d.id });
       }
@@ -2160,7 +2231,6 @@ export async function fetchAdvocatePatientConnections(advocateEmail: string) {
         consentExpiresAt: d.consent_expires_at,
         createdAt: d.created_at,
         
-        // Data masking applied:
         patientName,
         patientContact,
         diagnosis,
@@ -2227,12 +2297,25 @@ export async function sendDoctorRecommendation(payload: {
   // Look up doctor name if not provided
   let doctorName = payload.doctorName || "";
   if (!doctorName) {
-    const { data: sv } = await client
-      .from("stakeholder_verifications")
-      .select("full_name")
-      .ilike("email", docData.doctor_email)
-      .maybeSingle();
-    doctorName = sv?.full_name || docData.doctor_email;
+    try {
+      const { data: doc } = await client
+        .from("doctor_verifications")
+        .select("doctor_name")
+        .ilike("email", docData.doctor_email)
+        .maybeSingle();
+      if (doc?.doctor_name) {
+        doctorName = doc.doctor_name;
+      } else {
+        const { data: sv } = await client
+          .from("stakeholder_verifications")
+          .select("full_name")
+          .ilike("email", docData.doctor_email)
+          .maybeSingle();
+        doctorName = sv?.full_name || docData.doctor_email;
+      }
+    } catch {
+      doctorName = docData.doctor_email;
+    }
   }
 
   // Check not already recommended
@@ -2355,17 +2438,35 @@ export async function fetchCroPharmaCollaborations(userEmail: string, role: "CRO
   const client = assertSupabase();
   const column = role === "CRO" ? "cro_email" : "pharma_email";
   
-  const { data, error } = await client
-    .from("cro_pharma_collaboration_details")
-    .select("*")
+  try {
+    const { data, error } = await client
+      .from("cro_pharma_collaboration_details")
+      .select("*")
+      .ilike(column, userEmail)
+      .order("created_at", { ascending: false });
+      
+    if (!error && data) return data;
+  } catch {
+    // Fall back to table query if view is unavailable
+  }
+
+  const { data: raw, error: rawError } = await client
+    .from("cro_pharma_collaborations")
+    .select("*, pharma_drugs(drug_name, target_indication, phase, company_name)")
     .ilike(column, userEmail)
     .order("created_at", { ascending: false });
-    
-  if (error) {
-    console.error("fetchCroPharmaCollaborations error:", error);
+
+  if (rawError) {
+    console.error("fetchCroPharmaCollaborations error:", rawError);
     return [];
   }
-  return data || [];
+  return (raw || []).map((c: any) => ({
+    ...c,
+    drug_name: c.pharma_drugs?.drug_name || "Unknown Drug",
+    target_indication: c.pharma_drugs?.target_indication || "",
+    phase: c.pharma_drugs?.phase || "",
+    company_name: c.pharma_drugs?.company_name || ""
+  }));
 }
 
 export async function requestCollaboration(payload: { croEmail: string; pharmaEmail: string; drugId: string; initiatedBy: "CRO" | "Pharma Company"; message: string; numberOfDoctors: number; totalBudget: string; }) {
@@ -2412,9 +2513,127 @@ export async function assignDoctorsToResearch(collaborationId: string, assignedD
 
 export async function updateCollaborationStatus(id: string, status: "Accepted" | "Rejected") {
   const client = assertSupabase();
-  const { error } = await client.from("cro_pharma_collaborations").update({ status }).eq("id", id);
+  if (status === "Accepted") {
+    const { data: current, error: fetchErr } = await client.from("cro_pharma_collaborations").select("drug_id").eq("id", id).maybeSingle();
+    if (fetchErr) throw fetchErr;
+
+    const { error } = await client.from("cro_pharma_collaborations").update({ status: "Accepted" }).eq("id", id);
+    if (error) throw error;
+
+    // Auto-reject any other pending bids for the same drug
+    if (current?.drug_id) {
+      const { error: rejectErr } = await client
+        .from("cro_pharma_collaborations")
+        .update({ status: "Rejected" })
+        .eq("drug_id", current.drug_id)
+        .neq("id", id)
+        .eq("status", "Pending");
+      if (rejectErr) console.warn("Failed to auto-reject competing bids:", rejectErr);
+    }
+  } else {
+    const { error } = await client.from("cro_pharma_collaborations").update({ status }).eq("id", id);
+    if (error) throw error;
+  }
+}
+
+export async function fetchDoctorResearchOpportunities() {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("doctor_research_opportunities")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.error("fetchDoctorResearchOpportunities error:", error);
+    throw error;
+  }
+  return data || [];
+}
+
+export async function applyToResearchCollaboration(payload: {
+  collaborationId: string;
+  doctorEmail: string;
+  doctorName: string;
+  specialization?: string;
+  hospitalName?: string;
+  notes: string;
+}) {
+  const client = assertSupabase();
+  const { error } = await client.from("cro_research_applications").insert({
+    collaboration_id: payload.collaborationId,
+    doctor_email: payload.doctorEmail,
+    doctor_name: payload.doctorName,
+    specialization: payload.specialization || null,
+    hospital_name: payload.hospitalName || null,
+    notes: payload.notes,
+    status: "Pending",
+  });
   if (error) throw error;
 }
+
+export async function fetchDoctorResearchApplications(doctorEmail: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("cro_research_applications")
+    .select("*")
+    .ilike("doctor_email", doctorEmail);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchCroResearchApplicants(collaborationId: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("cro_research_applications")
+    .select("*")
+    .eq("collaboration_id", collaborationId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function decideResearchApplicant(
+  applicationId: string,
+  collaborationId: string,
+  status: "Accepted" | "Rejected"
+) {
+  const client = assertSupabase();
+  const { error } = await client
+    .from("cro_research_applications")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", applicationId);
+  if (error) throw error;
+
+  if (status === "Accepted") {
+    // Re-compute all accepted doctors and update cro_pharma_collaborations.assigned_doctors
+    const { data: acceptedApps, error: appsErr } = await client
+      .from("cro_research_applications")
+      .select("doctor_name, doctor_email")
+      .eq("collaboration_id", collaborationId)
+      .eq("status", "Accepted");
+    if (appsErr) console.warn("Could not query accepted applications:", appsErr);
+
+    const names = (acceptedApps || [])
+      .map((a: any) => a.doctor_name || a.doctor_email)
+      .filter(Boolean);
+
+    await client
+      .from("cro_pharma_collaborations")
+      .update({ assigned_doctors: names.join(", ") })
+      .eq("id", collaborationId);
+  }
+}
+
+export async function fetchDoctorNotifications(email: string) {
+  const client = assertSupabase();
+  const { data, error } = await client
+    .from("notifications")
+    .select("*")
+    .ilike("recipient_email", email)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
 
 export async function approveTrial(id: string) {
   const client = assertSupabase();

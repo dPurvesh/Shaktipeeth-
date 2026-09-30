@@ -2,11 +2,21 @@ import { FlaskConical, Link2, Plus, Users, UserRoundCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-<<<<<<< HEAD
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus, proposeDrugForResearch } from "../lib/supabaseApi";
-=======
-import { fetchStakeholderVerificationStatus, fetchPharmaDrugs, createPharmaDrug, fetchCroPharmaCollaborations, updateCollaborationStatus, proposeTrial, fetchPharmaTrials, fetchPharmaApplications, updateApplicationStatus, fetchCroRecruitmentRequests, decideCroRecruitmentRequest } from "../lib/supabaseApi";
->>>>>>> origin/main
+import {
+  fetchStakeholderVerificationStatus,
+  fetchPharmaDrugs,
+  createPharmaDrug,
+  fetchCroPharmaCollaborations,
+  updateCollaborationStatus,
+  proposeTrial,
+  fetchPharmaTrials,
+  fetchPharmaApplications,
+  updateApplicationStatus,
+  proposeDrugForResearch,
+  fetchCroRecruitmentRequests,
+  decideCroRecruitmentRequest,
+} from "../lib/supabaseApi";
+import { CANCER_TYPES, OTHER_CANCER_LABEL, parseDiagnosisValue, formatDiagnosisForStorage } from "../constants/cancerTypes";
 
 type TabId = "drugs" | "collaborations" | "requests" | "proposals" | "enrollments" | "cro-recruitment";
 
@@ -24,6 +34,7 @@ export function PharmaDashboard() {
   const [proposedTrials, setProposedTrials] = useState<any[]>([]);
   const [showProposeForm, setShowProposeForm] = useState(false);
   const [trialForm, setTrialForm] = useState({ title: "", area: "", phase: "Phase I", location: "", state: "", description: "", eligibility: "", needsCroRecruitment: false, targetInvestigatorSpecialty: "", targetInvestigatorCount: "" });
+  const [trialAreaFilter, setTrialAreaFilter] = useState("All");
 
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [croRecruitmentRequests, setCroRecruitmentRequests] = useState<any[]>([]);
@@ -52,6 +63,14 @@ export function PharmaDashboard() {
     fetchPharmaApplications(user.email).then(setEnrollments).catch(console.error);
     fetchCroRecruitmentRequests(user.email).then(setCroRecruitmentRequests).catch(console.error);
   }, [user]);
+
+  // Re-fetch collaborations whenever Pharma opens research or requests tabs
+  useEffect(() => {
+    if (!user) return;
+    if (activeTab === "collaborations" || activeTab === "requests") {
+      fetchCroPharmaCollaborations(user.email, "Pharma Company").then(setCollaborations).catch(console.error);
+    }
+  }, [user, activeTab]);
 
   const handleAddDrug = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +104,10 @@ export function PharmaDashboard() {
       location: "",
       state: "",
       description: d.description,
-      eligibility: ""
+      eligibility: "",
+      needsCroRecruitment: false,
+      targetInvestigatorSpecialty: "",
+      targetInvestigatorCount: "",
     });
     setActiveTab("proposals");
     setShowProposeForm(true);
@@ -175,29 +197,25 @@ export function PharmaDashboard() {
   if (!user) return null;
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
+    <div className="flex flex-col min-h-screen bg-[#F6F3EC]">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 flex h-20 w-full items-center justify-between border-b border-white/10 bg-gradient-to-r from-navy to-[#0e3a5e] px-4 sm:px-6 shadow-md">
+      <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-[#DED8CB] bg-[#FCFAF6] px-4 sm:px-6 shadow-xs">
         <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate("/")}>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20 transition-transform group-hover:scale-105">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-6 w-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M2 17l10 5 10-5" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M2 12l10 5 10-5" />
-            </svg>
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEEAE0] text-[#52685A] transition-colors group-hover:bg-[#52685A] group-hover:text-[#FCFAF6]">
+            <FlaskConical className="h-5 w-5 stroke-[1.75]" />
           </div>
           <div className="hidden sm:block">
-            <span className="block text-xl font-extrabold text-white leading-none">Shaktipeeth</span>
-            <span className="block text-[10px] font-bold uppercase tracking-widest text-emerald-300">Clinical Trial Consortium</span>
+            <span className="block font-serif text-base font-medium text-[#242522] leading-tight">Shaktipeeth</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#52685A]">Biopharma Sponsor Portal</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-5">
+        <div className="flex items-center gap-4">
           <div className="text-right hidden sm:block">
-            <p className="text-sm font-bold text-white">{user.name}</p>
-            <p className="text-xs text-slate-300 font-medium">{user.email}</p>
+            <p className="text-xs font-medium text-[#242522]">{user.name}</p>
+            <p className="text-[11px] text-[#6F7068]">{user.email}</p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-teal to-emerald-500 text-lg font-extrabold text-white shadow-lg ring-2 ring-white/20">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEEAE0] text-xs font-medium text-[#242522] border border-[#DED8CB]">
             {user.name.charAt(0)}
           </div>
         </div>
@@ -205,59 +223,173 @@ export function PharmaDashboard() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <aside className="w-72 border-r border-slate-200 bg-white hidden lg:flex lg:flex-col shrink-0 shadow-sm relative z-10">
-          <div className="flex items-center px-6 py-8 border-b border-slate-100">
-            <div className="h-10 w-10 rounded-xl bg-teal/10 flex items-center justify-center mr-3 text-teal">
-              <FlaskConical className="h-5 w-5" />
+        <aside className="w-64 border-r border-[#DED8CB] bg-[#FCFAF6] hidden lg:flex lg:flex-col shrink-0 relative z-10">
+          <div className="flex items-center px-5 py-5 border-b border-[#DED8CB]/60">
+            <div className="h-8 w-8 rounded-lg bg-[#EEEAE0] flex items-center justify-center mr-2.5 text-[#52685A]">
+              <FlaskConical className="h-4 w-4 stroke-[1.75]" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-navy leading-tight">Pharma</h2>
-              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">Portal</p>
+              <h2 className="text-xs font-semibold text-[#242522] leading-tight">Biopharma Sponsor</h2>
+              <p className="text-[10px] text-[#6F7068]">Therapeutic Pipeline</p>
             </div>
           </div>
-          <nav className="flex-1 space-y-2 px-4 py-6 overflow-y-auto">
-            <button onClick={() => setActiveTab("drugs")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "drugs" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <FlaskConical className="h-5 w-5" /> My Drugs
+          <nav className="flex-1 space-y-1 px-3 py-4 overflow-y-auto">
+            <button
+              onClick={() => setActiveTab("drugs")}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "drugs"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <FlaskConical className={`h-4 w-4 stroke-[1.75] ${activeTab === "drugs" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+              My Drugs
             </button>
-            <button onClick={() => setActiveTab("collaborations")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "collaborations" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <Link2 className="h-5 w-5" /> Active Research
+            <button
+              onClick={() => setActiveTab("collaborations")}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "collaborations"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <Link2 className={`h-4 w-4 stroke-[1.75] ${activeTab === "collaborations" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+              Active Research
             </button>
-            <button onClick={() => setActiveTab("requests")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "requests" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Requests</div>
-              {pendingRequests.length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{pendingRequests.length}</span>}
+            <button
+              onClick={() => setActiveTab("requests")}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "requests"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Users className={`h-4 w-4 stroke-[1.75] ${activeTab === "requests" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+                <span>Inbound Requests</span>
+              </div>
+              {pendingRequests.length > 0 && (
+                <span className="rounded-full bg-[#EEEAE0] px-2 py-0.5 text-[10px] font-medium text-[#242522]">
+                  {pendingRequests.length}
+                </span>
+              )}
             </button>
-            <button onClick={() => setActiveTab("proposals")} className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "proposals" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <Plus className="h-5 w-5" /> Trial Proposals
+            <button
+              onClick={() => setActiveTab("proposals")}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "proposals"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <Plus className={`h-4 w-4 stroke-[1.75] ${activeTab === "proposals" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+              Trial Proposals
             </button>
-            <button onClick={() => setActiveTab("cro-recruitment")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "cro-recruitment" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <div className="flex items-center gap-3"><UserRoundCheck className="h-5 w-5" /> CRO Recruitment</div>
-              {croRecruitmentRequests.filter(r => r.status === "Requested").length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{croRecruitmentRequests.filter(r => r.status === "Requested").length}</span>}
+            <button
+              onClick={() => setActiveTab("cro-recruitment")}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "cro-recruitment"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <UserRoundCheck className={`h-4 w-4 stroke-[1.75] ${activeTab === "cro-recruitment" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+                <span>CRO Recruitment</span>
+              </div>
+              {croRecruitmentRequests.filter(r => r.status === "Requested").length > 0 && (
+                <span className="rounded-full bg-[#EEEAE0] px-2 py-0.5 text-[10px] font-medium text-[#242522]">
+                  {croRecruitmentRequests.filter(r => r.status === "Requested").length}
+                </span>
+              )}
             </button>
-            <button onClick={() => setActiveTab("enrollments")} className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold transition-all ${activeTab === "enrollments" ? "bg-teal/10 text-teal translate-x-1" : "text-slate-500 hover:bg-slate-50 hover:text-navy"}`}>
-              <div className="flex items-center gap-3"><Users className="h-5 w-5" /> Patient Enrollments</div>
-              {enrollments.filter(e => e.status === "Pending").length > 0 && <span className="rounded-full bg-teal px-2 py-0.5 text-xs text-white">{enrollments.filter(e => e.status === "Pending").length}</span>}
+            <button
+              onClick={() => setActiveTab("enrollments")}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                activeTab === "enrollments"
+                  ? "bg-[#FAF8F5] border border-[#DED8CB] text-[#242522] shadow-xs"
+                  : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <Users className={`h-4 w-4 stroke-[1.75] ${activeTab === "enrollments" ? "text-[#52685A]" : "text-[#6F7068]"}`} />
+                <span>Patient Enrollments</span>
+              </div>
+              {enrollments.filter(e => e.status === "Pending").length > 0 && (
+                <span className="rounded-full bg-[#EEEAE0] px-2 py-0.5 text-[10px] font-medium text-[#242522]">
+                  {enrollments.filter(e => e.status === "Pending").length}
+                </span>
+              )}
             </button>
           </nav>
         </aside>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 lg:p-10 bg-slate-50 relative">
-          <header className="mb-10 flex items-center justify-between border-b border-slate-200/60 pb-6">
-            <h1 className="text-3xl font-extrabold text-navy tracking-tight flex items-center gap-3">
-              {activeTab === "drugs" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><FlaskConical className="h-6 w-6" /></span> Drug Portfolio</>}
-              {activeTab === "collaborations" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Link2 className="h-6 w-6" /></span> Active Research</>}
-              {activeTab === "requests" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Inbound CRO Requests</>}
-              {activeTab === "proposals" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Plus className="h-6 w-6" /></span> Trial Proposals</>}
-              {activeTab === "enrollments" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><Users className="h-6 w-6" /></span> Patient Enrollments</>}
-              {activeTab === "cro-recruitment" && <><span className="text-teal bg-teal/10 p-2 rounded-lg"><UserRoundCheck className="h-6 w-6" /></span> CRO Recruitment Requests</>}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8 bg-[#F6F3EC] relative">
+          <header className="mb-6 flex items-center justify-between border-b border-[#DED8CB]/60 pb-4">
+            <h1 className="font-serif text-2xl font-medium text-[#242522] tracking-tight flex items-center gap-2.5">
+              {activeTab === "drugs" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <FlaskConical className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  Drug Development Portfolio
+                </>
+              )}
+              {activeTab === "collaborations" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <Link2 className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  Active Research Collaborations
+                </>
+              )}
+              {activeTab === "requests" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <Users className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  Inbound CRO Expressions of Interest
+                </>
+              )}
+              {activeTab === "proposals" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <Plus className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  Clinical Trial Protocols & Proposals
+                </>
+              )}
+              {activeTab === "enrollments" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <Users className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  Patient Enrollment Applications
+                </>
+              )}
+              {activeTab === "cro-recruitment" && (
+                <>
+                  <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+                    <UserRoundCheck className="h-4 w-4 stroke-[1.75]" />
+                  </span>
+                  CRO Site & Investigator Recruitment
+                </>
+              )}
             </h1>
             {activeTab === "drugs" && (
-              <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowAddForm(!showAddForm)}>
-                <Plus className="mr-2 h-5 w-5" /> Add Drug
+              <button
+                className="flex items-center gap-1.5 rounded-xl bg-[#242522] px-4 py-2 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors"
+                onClick={() => setShowAddForm(!showAddForm)}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Drug Candidate
               </button>
             )}
             {activeTab === "proposals" && (
-              <button className="flex items-center rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-5 py-2.5 font-bold text-white shadow-lg shadow-teal/20 hover:shadow-xl hover:-translate-y-0.5 transition-all" onClick={() => setShowProposeForm(!showProposeForm)}>
-                <Plus className="mr-2 h-5 w-5" /> Propose Trial
+              <button
+                className="flex items-center gap-1.5 rounded-xl bg-[#242522] px-4 py-2 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors"
+                onClick={() => setShowProposeForm(!showProposeForm)}
+              >
+                <Plus className="h-3.5 w-3.5" /> Propose Trial
               </button>
             )}
           </header>
@@ -272,8 +404,51 @@ export function PharmaDashboard() {
                     <input required className="form-field" value={drugForm.drugName} onChange={e => setDrugForm({...drugForm, drugName: e.target.value})} />
                   </label>
                   <div className="grid grid-cols-2 gap-4 block">
-                    <label className="block"><span className="form-label">Therapeutic Area</span>
-                      <input required className="form-field" placeholder="e.g. Oncology" value={drugForm.therapeuticArea} onChange={e => setDrugForm({...drugForm, therapeuticArea: e.target.value})} />
+                    <label className="block">
+                      <span className="form-label">Therapeutic Area</span>
+                      {(() => {
+                        const parsed = parseDiagnosisValue(drugForm.therapeuticArea);
+                        return (
+                          <>
+                            <select
+                              required
+                              className="form-field"
+                              value={parsed.selectedOption}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setDrugForm({
+                                  ...drugForm,
+                                  therapeuticArea: formatDiagnosisForStorage(val, parsed.customText),
+                                });
+                              }}
+                            >
+                              <option value="">Select Cancer Type</option>
+                              {parsed.isLegacy && (
+                                <option value={parsed.selectedOption}>
+                                  {parsed.selectedOption} (Custom)
+                                </option>
+                              )}
+                              {CANCER_TYPES.map((item) => (
+                                <option key={item} value={item}>{item}</option>
+                              ))}
+                            </select>
+                            {parsed.isOther && (
+                              <input
+                                type="text"
+                                className="form-field mt-2 text-sm"
+                                placeholder="Please specify cancer type..."
+                                value={parsed.customText}
+                                onChange={(e) => {
+                                  setDrugForm({
+                                    ...drugForm,
+                                    therapeuticArea: formatDiagnosisForStorage(OTHER_CANCER_LABEL, e.target.value),
+                                  });
+                                }}
+                              />
+                            )}
+                          </>
+                        );
+                      })()}
                     </label>
                     <label className="block"><span className="form-label">Target Indication (Optional)</span>
                       <input className="form-field" placeholder="e.g. NSCLC" value={drugForm.targetIndication} onChange={e => setDrugForm({...drugForm, targetIndication: e.target.value})} />
@@ -333,7 +508,7 @@ export function PharmaDashboard() {
                             </button>
                           )}
                           
-                          {d.status === "Internal" ? (
+                          {d.status !== "Pending Approval" && d.status !== "Approved for Research" ? (
                             <button onClick={() => handleProposeForResearch(d.id)} className="block w-full text-center text-xs font-bold text-white bg-navy hover:bg-navy/90 px-3 py-1.5 rounded-md transition-colors">
                               Propose for Research (CROs)
                             </button>
@@ -354,25 +529,90 @@ export function PharmaDashboard() {
         )}
 
         {activeTab === "requests" && (
-          <div className="space-y-4">
-            {pendingRequests.map(r => (
-              <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div>
-                  <h4 className="font-bold text-navy">CRO Request for {r.drug_name}</h4>
-                  <p className="text-sm text-slate-600">From: {r.cro_email}</p>
-                  <p className="mt-2 text-sm italic text-slate-500">"{r.message}"</p>
-                  <div className="mt-3 flex gap-3 text-xs font-bold text-slate-600">
-                    <span className="bg-slate-100 px-2 py-1 rounded">Doctors: {r.number_of_doctors || 1}</span>
-                    <span className="bg-slate-100 px-2 py-1 rounded">Budget: {r.proposed_budget || "Not specified"}</span>
+          <div className="space-y-6">
+            {(() => {
+              const groupedRequests = pendingRequests.reduce((acc: Record<string, any[]>, curr: any) => {
+                const key = curr.drug_name || "Investigational Drug";
+                if (!acc[key]) acc[key] = [];
+                acc[key].push(curr);
+                return acc;
+              }, {});
+
+              const drugKeys = Object.keys(groupedRequests);
+
+              if (drugKeys.length === 0) {
+                return <div className="py-12 text-center text-slate-500">No pending CRO requests.</div>;
+              }
+
+              return drugKeys.map((drugName) => {
+                const bids = groupedRequests[drugName];
+                return (
+                  <div key={drugName} className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-xs">
+                    <div className="flex items-center justify-between border-b border-[#DED8CB]/60 pb-3 mb-4">
+                      <div>
+                        <h3 className="font-serif text-lg font-medium text-[#242522]">{drugName}</h3>
+                        <p className="text-xs text-[#52685A] font-medium">
+                          {bids.length} competing CRO proposal{bids.length > 1 ? "s" : ""} awaiting your selection
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-[#EEEAE0] px-3 py-1 text-xs font-semibold text-[#242522]">
+                        Comparing {bids.length} Bid{bids.length > 1 ? "s" : ""}
+                      </span>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {bids.map((r: any) => (
+                        <div key={r.id} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h4 className="font-bold text-navy text-sm">{r.cro_company_name || r.company_name || r.cro_email}</h4>
+                                <p className="text-xs text-slate-500">{r.cro_email}</p>
+                              </div>
+                              <span className="rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-bold">
+                                Pending
+                              </span>
+                            </div>
+
+                            <p className="mt-3 text-xs italic text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                              "{r.message}"
+                            </p>
+
+                            <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-bold text-slate-700">
+                              <div className="bg-[#FAF8F5] p-2 rounded border border-[#DED8CB]/60">
+                                <span className="block text-[10px] text-slate-400 uppercase font-semibold">Doctors</span>
+                                <span>{r.number_of_doctors || 1} Investigators</span>
+                              </div>
+                              <div className="bg-[#FAF8F5] p-2 rounded border border-[#DED8CB]/60">
+                                <span className="block text-[10px] text-slate-400 uppercase font-semibold">Proposed Budget</span>
+                                <span className="text-[#52685A]">{r.proposed_budget || "Not specified"}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 flex gap-2 pt-3 border-t border-slate-100">
+                            <button
+                              type="button"
+                              className="flex-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50 transition-colors"
+                              onClick={() => handleStatus(r.id, "Rejected")}
+                            >
+                              Reject Bid
+                            </button>
+                            <button
+                              type="button"
+                              className="flex-1 rounded-lg bg-teal px-3 py-1.5 text-xs font-bold text-white hover:bg-teal/90 transition-colors shadow-xs"
+                              onClick={() => handleStatus(r.id, "Accepted")}
+                            >
+                              Accept Bid
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <div className="flex gap-2">
-                  <button className="rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:bg-slate-100" onClick={() => handleStatus(r.id, "Rejected")}>Reject</button>
-                  <button className="rounded-md bg-teal px-4 py-2 font-bold text-white hover:bg-teal/90" onClick={() => handleStatus(r.id, "Accepted")}>Approve</button>
-                </div>
-              </div>
-            ))}
-            {pendingRequests.length === 0 && <div className="py-12 text-center text-slate-500">No pending requests.</div>}
+                );
+              });
+            })()}
           </div>
         )}
 
@@ -414,8 +654,51 @@ export function PharmaDashboard() {
                   <label className="block"><span className="form-label">Trial Title</span>
                     <input required className="form-field" value={trialForm.title} onChange={e => setTrialForm({...trialForm, title: e.target.value})} />
                   </label>
-                  <label className="block"><span className="form-label">Therapeutic Area</span>
-                    <input required className="form-field" placeholder="e.g. Oncology" value={trialForm.area} onChange={e => setTrialForm({...trialForm, area: e.target.value})} />
+                  <label className="block">
+                    <span className="form-label">Therapeutic Area</span>
+                    {(() => {
+                      const parsed = parseDiagnosisValue(trialForm.area);
+                      return (
+                        <>
+                          <select
+                            required
+                            className="form-field"
+                            value={parsed.selectedOption}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTrialForm({
+                                ...trialForm,
+                                area: formatDiagnosisForStorage(val, parsed.customText),
+                              });
+                            }}
+                          >
+                            <option value="">Select Cancer Type</option>
+                            {parsed.isLegacy && (
+                              <option value={parsed.selectedOption}>
+                                {parsed.selectedOption} (Custom)
+                              </option>
+                            )}
+                            {CANCER_TYPES.map((item) => (
+                              <option key={item} value={item}>{item}</option>
+                            ))}
+                          </select>
+                          {parsed.isOther && (
+                            <input
+                              type="text"
+                              className="form-field mt-2 text-sm"
+                              placeholder="Please specify cancer type..."
+                              value={parsed.customText}
+                              onChange={(e) => {
+                                setTrialForm({
+                                  ...trialForm,
+                                  area: formatDiagnosisForStorage(OTHER_CANCER_LABEL, e.target.value),
+                                });
+                              }}
+                            />
+                          )}
+                        </>
+                      );
+                    })()}
                   </label>
                   <label className="block"><span className="form-label">Trial Phase</span>
                     <select className="form-field" value={trialForm.phase} onChange={e => setTrialForm({...trialForm, phase: e.target.value})}>
@@ -450,8 +733,29 @@ export function PharmaDashboard() {
               </form>
             )}
 
+            <div className="flex items-center justify-between gap-4 flex-wrap bg-white p-4 rounded-xl border border-slate-200">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-navy">Filter by Area:</span>
+                <select
+                  value={trialAreaFilter}
+                  onChange={(e) => setTrialAreaFilter(e.target.value)}
+                  className="form-field max-w-xs py-1.5 text-sm"
+                >
+                  <option value="All">All Therapeutic Areas</option>
+                  {CANCER_TYPES.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-slate-500 font-medium">
+                Showing {proposedTrials.filter(t => trialAreaFilter === "All" || t.area === trialAreaFilter).length} of {proposedTrials.length} trials
+              </p>
+            </div>
+
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {proposedTrials.map(t => (
+              {proposedTrials
+                .filter(t => trialAreaFilter === "All" || t.area === trialAreaFilter)
+                .map(t => (
                 <div key={t.id} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="flex items-start justify-between">
                     <div>

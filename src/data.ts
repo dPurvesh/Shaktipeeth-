@@ -36,52 +36,55 @@ export const vision =
 
 export const navItems: NavItem[] = [
   { label: "Home", href: "/" },
+  { label: "Clinical Trials", href: "/clinical-trials" },
   { label: "About", href: "/about" },
+  { label: "Resources", href: "/resources" },
+  { label: "News & Events", href: "/news-events" },
   { label: "Contact", href: "/contact" },
 ];
 
 export const stats = [
-  { label: "Active and planned trials", value: "42" },
-  { label: "Network hospitals", value: "28" },
-  { label: "Patients enrolled", value: "3,800+" },
-  { label: "States covered", value: "16" },
+  { label: "Recruiting Trials", value: "Actively Enrolling", description: "Open studies in oncology and rare conditions" },
+  { label: "Patient Access", value: "Zero Cost for Patients", description: "No fees for trial search or navigator guidance" },
+  { label: "Ethical Standards", value: "IEC Approved", description: "Every protocol reviewed for patient safety" },
+  { label: "Privacy Protection", value: "DPDP 2023", description: "Medical records encrypted and confidential" },
 ];
 
 export const whatWeDo: IconCardItem[] = [
   {
-    title: "Stakeholder Collaboration",
+    title: "Patient & Family Guidance",
     description:
-      "Connecting investigators, hospitals, sponsors, CROs, patient advocates, and policy makers to encourage coordinated clinical research.",
+      "Clear explanations of medical studies, personal navigator help, and assistance finding trials close to home.",
     icon: Handshake,
   },
   {
-    title: "Knowledge Exchange",
+    title: "Support for Treating Doctors",
     description:
-      "Facilitating discussion, shared learning, research governance, and best practice exchange across trial-ready institutions.",
+      "A verified directory of recruiting studies to help oncologists connect patients with advanced therapy options.",
     icon: BookOpen,
   },
   {
-    title: "Clinical Trial Awareness",
+    title: "Hospital Site Readiness",
     description:
-      "Promoting clear understanding of ethical research among clinicians, institutions, patients, caregivers, and communities.",
+      "Practical standard operating procedures (SOPs) and checklists to help regional centers conduct ethical trials.",
     icon: Megaphone,
   },
   {
-    title: "Policy Dialogue",
+    title: "Transparent Trial Operations",
     description:
-      "Encouraging constructive engagement between research leaders and policy makers to support responsible trial development.",
+      "Connecting biopharma sponsors and CROs with qualified research sites for compliant multi-center studies in India.",
     icon: Landmark,
   },
 ];
 
 export const focusAreas = [
-  { title: "Medical Oncology", icon: Stethoscope },
-  { title: "Precision Oncology", icon: Dna },
-  { title: "Rare Diseases", icon: HeartPulse },
-  { title: "Cellular Therapeutics", icon: FlaskConical },
-  { title: "Immunotherapy", icon: ShieldCheck },
-  { title: "ADCs", icon: Syringe },
-  { title: "Early-phase Drug Development", icon: Pill },
+  { title: "Lung Cancer (Targeted & Advanced)", icon: Stethoscope },
+  { title: "Breast Oncology (HER2+ & Triple Negative)", icon: Dna },
+  { title: "Head, Neck & Oral Cancers", icon: HeartPulse },
+  { title: "Blood & Lymph Cancers (Leukemia & Lymphoma)", icon: Pill },
+  { title: "Digestive & Gastrointestinal Cancers", icon: Syringe },
+  { title: "Rare Diseases & Specialized Conditions", icon: FlaskConical },
+  { title: "Immunotherapy & Cell Therapies", icon: ShieldCheck },
 ];
 
 export const stakeholders: IconCardItem[] = [
@@ -242,26 +245,15 @@ export const timeline = [
 ];
 
 export const partnerCategories = [
-  "Academic Cancer Centers",
-  "Hospital Networks",
-  "Biotechnology Innovators",
-  "Clinical Operations Partners",
-  "Patient Advocacy Groups",
-  "Policy and Public Health Forums",
+  "Academic Medical Centers",
+  "Regional Cancer Hospitals",
+  "Biotechnology & Trial Sponsors",
+  "Clinical Operations (CROs)",
+  "Patient Advocacy Organizations",
+  "Ethics & Regulatory Bodies",
 ];
 
-export const partnerLogos = [
-  "TMC",
-  "AIIMS",
-  "ACTREC",
-  "CMC",
-  "NH",
-  "KIDWAI",
-  "RGCIRC",
-  "WIA",
-  "TMCK",
-  "PUNE",
-];
+export const partnerLogos: string[] = [];
 
 export const adminTrialAreaData = [
   { area: "Oncology", trials: 18 },

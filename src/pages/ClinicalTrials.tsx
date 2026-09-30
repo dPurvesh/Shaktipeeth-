@@ -1,10 +1,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Search, Send, FileSearch, FilterX } from "lucide-react";
+import { Search, Send, FileSearch, FilterX, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { DataNotice } from "../components/DataNotice";
-import { EmptyState } from "../components/EmptyState";
 import { TrialCard } from "../components/TrialCard";
 import { useApp } from "../context/AppContext";
 import { indianStates } from "../constants/indianStates";
@@ -117,186 +116,222 @@ export function ClinicalTrials() {
   };
 
   return (
-    <>
-      {/* Hero */}
-      <section className="relative overflow-hidden bg-navy py-20">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-        <div className="absolute top-10 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-        <div className="container-page relative z-10 max-w-2xl">
-          <p className="text-sm font-bold uppercase tracking-widest text-emerald-300">Clinical Trials</p>
-          <h1 className="mt-4 text-4xl font-extrabold text-white sm:text-5xl leading-tight">Search Active Studies</h1>
-          <p className="mt-4 text-lg text-slate-300">
-            Explore trial opportunities across Indian hospitals and research networks.
+    <div className="space-y-12 sm:space-y-16 pb-20">
+      {/* ── Page Header ── */}
+      <section className="pt-8 sm:pt-12 border-b border-[#E2DDD3] pb-10">
+        <div className="container-page max-w-4xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+            Research Registry & Discovery
+          </p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+            Active Clinical Trials Catalog
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed">
+            Search authorized oncology and rare disease trial protocols recruiting across Indian medical centers, verified under CDSCO and institutional ethics standards.
           </p>
         </div>
       </section>
 
-      {/* Search & Filters */}
-      <section className="py-12 bg-slate-50 border-b border-slate-100">
-        <div className="container-page">
-          <div className="rounded-3xl border border-slate-100 bg-white p-6 md:p-8 shadow-xl shadow-navy/5">
-            <div className="space-y-6">
-              <label className="block">
-                <span className="form-label text-slate-700">Search keywords</span>
-                <span className="relative block mt-2">
-                  <Search
-                    className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="form-field h-14 pl-12 rounded-xl border-slate-200 bg-slate-50 focus:bg-white text-lg transition-colors"
-                    placeholder="Trial title, diagnosis, or city"
-                    aria-label="Search clinical trials"
-                  />
+      {/* ── Search & Filter Controls ── */}
+      <section className="container-page">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle">
+          <div className="space-y-6">
+            <label className="block">
+              <span className="form-label">Search registry</span>
+              <div className="relative mt-1.5">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C9087]"
+                  aria-hidden="true"
+                />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="form-field pl-10 h-11 text-sm bg-[#FCFAF6]"
+                  placeholder="Filter by drug name, cancer diagnosis, city, or investigator..."
+                  aria-label="Search clinical trials"
+                />
+                {isLiveSearching && (
+                  <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#52685A]" />
+                )}
+              </div>
+            </label>
+            
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+              <label>
+                <span className="form-label">Therapeutic Area</span>
+                <select
+                  value={area}
+                  onChange={(event) => setArea(event.target.value)}
+                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                >
+                  <option>All</option>
+                  {areas.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className="form-label">Phase</span>
+                <select
+                  value={phase}
+                  onChange={(event) => setPhase(event.target.value as TrialPhase | "All")}
+                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                >
+                  {['All', 'Phase I', 'Phase II', 'Phase III', 'Phase IV'].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className="form-label">State</span>
+                <select
+                  value={location}
+                  onChange={(event) => setLocation(event.target.value)}
+                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                >
+                  <option>All</option>
+                  {states.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className="form-label">Recruitment Status</span>
+                <select
+                  value={status}
+                  onChange={(event) => setStatus(event.target.value as TrialStatus | "All")}
+                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                >
+                  {['All', 'Recruiting', 'Active', 'Completed'].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span className="form-label">Sponsor Type</span>
+                <select
+                  value={sponsorType}
+                  onChange={(event) => setSponsorType(event.target.value as SponsorType | "All")}
+                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                >
+                  {['All', 'Academic', 'Pharma/Biotech', 'Government', 'CRO'].map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            
+            <div className="flex items-center justify-between pt-4 border-t border-[#EEEAE0]">
+              <p className="text-xs text-[#6F7068]">
+                Displaying <span className="font-semibold text-[#242522]">{filteredTrials.length}</span> matching protocols
+              </p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="focus-ring inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#6F7068] transition-colors hover:bg-[#EEEAE0] hover:text-[#242522]"
+              >
+                <FilterX className="h-3.5 w-3.5" />
+                <span>Reset Filters</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Results Grid ── */}
+      <section className="container-page">
+        <div className="grid gap-5 md:grid-cols-2">
+          {filteredTrials.map((trial) => (
+            <TrialCard key={trial.id} trial={trial} />
+          ))}
+        </div>
+
+        {filteredTrials.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#F6F3EC] border border-[#DED8CB]">
+              <FileSearch className="h-6 w-6 text-[#8C9087]" />
+            </div>
+            <h3 className="mt-3.5 text-base font-bold text-[#242522]">No matching protocols found</h3>
+            <p className="mt-1 text-xs text-[#6F7068] max-w-md mx-auto">
+              No clinical trials matched your specific criteria. Try clearing some filters or register below for patient navigation assistance.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* ── Patient Navigation Assistance Form ── */}
+      <section className="container-page">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 sm:p-10 shadow-subtle">
+          <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+                Intake & Patient Navigation
+              </p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">
+                Need guidance locating a study?
+              </h2>
+              <p className="mt-3 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+                Provide your basic diagnostic details and a Shaktipeeth coordinator will review active trial feasibility and site readiness on your behalf.
+              </p>
+              <div className="mt-6">
+                <DataNotice />
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label>
+                  <span className="form-label">Full Name</span>
+                  <input className="form-field" placeholder="e.g. Ramesh Kumar" {...register("name")} />
+                  {errors.name && <p className="form-error">{errors.name.message}</p>}
+                </label>
+                <label>
+                  <span className="form-label">Email Address</span>
+                  <input className="form-field" type="email" placeholder="ramesh@example.com" {...register("email")} />
+                  {errors.email && <p className="form-error">{errors.email.message}</p>}
+                </label>
+                <label>
+                  <span className="form-label">Cancer Diagnosis / Area</span>
+                  <input className="form-field" placeholder="e.g. NSCLC Stage IIIB" {...register("diagnosis")} />
+                  {errors.diagnosis && <p className="form-error">{errors.diagnosis.message}</p>}
+                </label>
+                <label>
+                  <span className="form-label">City of Residence</span>
+                  <input className="form-field" placeholder="e.g. Bengaluru" {...register("city")} />
+                  {errors.city && <p className="form-error">{errors.city.message}</p>}
+                </label>
+              </div>
+
+              <label className="flex items-start gap-2.5 pt-2 text-xs text-[#55564F]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                  {...register("consent")}
+                />
+                <span className="leading-relaxed">
+                  I consent to confidential communication regarding clinical trial opportunities from Shaktipeeth consortium coordinators.
                 </span>
               </label>
-              
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                <label>
-                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Therapeutic Area</span>
-                  <select value={area} onChange={(event) => setArea(event.target.value)} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
-                    <option>All</option>
-                    {areas.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Phase</span>
-                  <select value={phase} onChange={(event) => setPhase(event.target.value as TrialPhase | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
-                    {['All', 'Phase I', 'Phase II', 'Phase III', 'Phase IV'].map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">State</span>
-                  <select value={location} onChange={(event) => setLocation(event.target.value)} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
-                    <option>All</option>
-                    {states.map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Status</span>
-                  <select value={status} onChange={(event) => setStatus(event.target.value as TrialStatus | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
-                    {['All', 'Recruiting', 'Active', 'Completed'].map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span className="form-label text-xs uppercase tracking-wider text-slate-500 mb-1 block">Sponsor</span>
-                  <select value={sponsorType} onChange={(event) => setSponsorType(event.target.value as SponsorType | "All")} className="form-field h-12 rounded-lg bg-slate-50 focus:bg-white transition-colors">
-                    {['All', 'Academic', 'Pharma/Biotech', 'Government', 'CRO'].map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              
-              <div className="flex justify-end pt-2 border-t border-slate-100">
+              {errors.consent && <p className="form-error">{errors.consent.message}</p>}
+
+              <div className="pt-2">
                 <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="focus-ring flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy"
+                  type="submit"
+                  disabled={submitting}
+                  className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
                 >
-                  <FilterX className="h-4 w-4" />
-                  Reset Filters
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{submitting ? "Submitting Inquiry..." : "Submit Inquiry"}</span>
                 </button>
               </div>
-            </div>
+            </form>
           </div>
         </div>
       </section>
-
-      {/* Results */}
-      <section className="py-12 bg-white">
-        <div className="container-page">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-xl font-bold text-navy flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal/10 text-teal">
-                {filteredTrials.length}
-              </span>
-              Trials Found
-            </h2>
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            {filteredTrials.map((trial) => (
-              <TrialCard key={trial.id} trial={trial} />
-            ))}
-          </div>
-
-          {filteredTrials.length === 0 && (
-            <div className="mt-8 rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-50">
-                <FileSearch className="h-8 w-8 text-slate-400" />
-              </div>
-              <h3 className="mt-4 text-lg font-bold text-navy">No matching trials found</h3>
-              <p className="mt-2 text-slate-500">
-                Try adjusting the filters or share your details below so our navigation team can help.
-              </p>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Navigation Help */}
-      <section className="py-20 bg-slate-50 border-t border-slate-100">
-        <div className="container-page grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">Patient Navigation</p>
-            <h2 className="mt-3 text-3xl font-extrabold text-navy">Need Help Finding a Trial?</h2>
-            <p className="mt-4 text-slate-600 leading-relaxed">
-              Share a few details and the Shaktipeeth patient navigation team can guide you toward relevant clinical trial information.
-            </p>
-            <div className="mt-8">
-              <DataNotice />
-            </div>
-          </div>
-          <form onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm" noValidate>
-            <div className="grid gap-5 md:grid-cols-2">
-              <label>
-                <span className="form-label">Name</span>
-                <input className="form-field rounded-xl" {...register("name")} />
-                {errors.name && <p className="form-error">{errors.name.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Email</span>
-                <input className="form-field rounded-xl" type="email" {...register("email")} />
-                {errors.email && <p className="form-error">{errors.email.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">Diagnosis or area of interest</span>
-                <input className="form-field rounded-xl" {...register("diagnosis")} />
-                {errors.diagnosis && <p className="form-error">{errors.diagnosis.message}</p>}
-              </label>
-              <label>
-                <span className="form-label">City</span>
-                <input className="form-field rounded-xl" {...register("city")} />
-                {errors.city && <p className="form-error">{errors.city.message}</p>}
-              </label>
-            </div>
-            <label className="mt-6 flex gap-3 text-sm font-medium text-slate-700">
-              <input type="checkbox" className="mt-1 h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" {...register("consent")} />
-              <span className="leading-relaxed">I consent to be contacted by Shaktipeeth for clinical trial matching and understand my information will be handled confidentially.</span>
-            </label>
-            {errors.consent && <p className="form-error">{errors.consent.message}</p>}
-            <button
-              type="submit"
-              disabled={submitting}
-              className="focus-ring mt-8 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-6 py-3.5 font-bold text-white shadow-md shadow-teal/20 transition-all hover:shadow-lg hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              {submitting ? "Submitting..." : "Contact Patient Navigation"}
-            </button>
-          </form>
-        </div>
-      </section>
-    </>
+    </div>
   );
 }

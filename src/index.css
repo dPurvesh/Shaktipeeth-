@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  color: #0f172a;
-  background: #ffffff;
+  color: #242522;
+  background-color: #F6F3EC;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -13,15 +13,28 @@
 
 html {
   scroll-behavior: smooth;
+  background-color: #F6F3EC;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  font-size: 16px;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
   line-height: 1.6;
-  background: #ffffff;
+  color: #242522;
+  background-color: #F6F3EC;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  text-wrap: balance;
+  color: #242522;
+  letter-spacing: -0.02em;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 button,
@@ -32,19 +45,24 @@ textarea {
 }
 
 ::selection {
-  background: rgba(13, 148, 136, 0.22);
+  background: rgba(82, 104, 90, 0.2);
+  color: #242522;
 }
 
+/* Accessible Skip Link */
 .skip-link {
   position: absolute;
   left: 1rem;
   top: -4rem;
   z-index: 100;
-  border-radius: 6px;
-  background: #0a2342;
-  color: #ffffff;
-  padding: 0.75rem 1rem;
-  transition: top 160ms ease;
+  border-radius: 8px;
+  background: #242522;
+  color: #FCFAF6;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  transition: top 180ms ease;
 }
 
 .skip-link:focus {
@@ -52,64 +70,63 @@ textarea {
 }
 
 .focus-ring {
-  @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal;
+  @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#52685A];
 }
 
 .container-page {
   @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
 }
 
+/* Unified Form Controls */
 .form-field {
-  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-900 shadow-sm transition focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/30;
+  @apply w-full rounded-xl border border-[#DED8CB] bg-[#FCFAF6] px-3.5 py-2.5 text-sm text-[#242522] placeholder:text-[#9A9B93] shadow-none transition-all duration-150 focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/20;
 }
 
 .form-label {
-  @apply mb-1.5 block text-sm font-semibold text-slate-800;
+  @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#242522];
 }
 
 .form-error {
-  @apply mt-1 text-sm font-medium text-red-700;
+  @apply mt-1.5 text-xs font-medium text-[#A64B44];
 }
 
+/* Card Primitives */
+.card-warm {
+  @apply rounded-xl border border-[#DED8CB] bg-[#FCFAF6] transition-all duration-200;
+  box-shadow: 0 1px 3px rgba(36, 37, 34, 0.05), 0 1px 2px rgba(36, 37, 34, 0.03);
+}
+
+.card-warm-hover {
+  @apply rounded-xl border border-[#DED8CB] bg-[#FCFAF6] transition-all duration-200 hover:border-[#CFC7B7] hover:-translate-y-0.5;
+  box-shadow: 0 1px 3px rgba(36, 37, 34, 0.05), 0 1px 2px rgba(36, 37, 34, 0.03);
+}
+.card-warm-hover:hover {
+  box-shadow: 0 2px 8px -2px rgba(36, 37, 34, 0.04), 0 1px 3px rgba(36, 37, 34, 0.03);
+}
+
+/* High Contrast Mode Overrides */
 .high-contrast body {
   color: #ffffff;
-  background: #050505;
+  background: #000000;
 }
 
 .high-contrast .contrast-surface {
-  background: #050505 !important;
+  background: #000000 !important;
   color: #ffffff !important;
 }
 
 .high-contrast .contrast-panel {
-  background: #111111 !important;
+  background: #0f0f0f !important;
   color: #ffffff !important;
   border-color: #ffffff !important;
 }
 
 .high-contrast .contrast-muted {
-  color: #f8fafc !important;
+  color: #d1d5db !important;
 }
 
 .high-contrast .contrast-link {
-  color: #facc15 !important;
-}
-
-.high-contrast .contrast-surface .text-navy,
-.high-contrast .contrast-surface .text-slate-800,
-.high-contrast .contrast-panel .text-navy,
-.high-contrast .contrast-panel .text-slate-800,
-.high-contrast .contrast-panel .text-slate-900 {
-  color: #ffffff !important;
-}
-
-.high-contrast .contrast-surface .text-slate-500,
-.high-contrast .contrast-surface .text-slate-600,
-.high-contrast .contrast-surface .text-slate-700,
-.high-contrast .contrast-panel .text-slate-500,
-.high-contrast .contrast-panel .text-slate-600,
-.high-contrast .contrast-panel .text-slate-700 {
-  color: #e2e8f0 !important;
+  color: #93c5fd !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

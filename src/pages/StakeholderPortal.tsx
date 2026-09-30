@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, UsersRound, ArrowRight } from "lucide-react";
+import { Building2, ClipboardCheck, UsersRound, ArrowRight, ShieldCheck, Microscope } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { useEffect } from "react";
@@ -8,82 +8,123 @@ export function StakeholderPortal() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user?.role === "Investigator") {
+    if (user?.role === "Doctor") {
       navigate("/stakeholder-dashboard", { replace: true });
     }
   }, [user?.role, navigate]);
 
   return (
-    <>
-      <section className="relative overflow-hidden bg-navy min-h-[85vh] flex items-center">
-        <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/20" />
-        <div className="absolute top-20 right-1/4 w-96 h-96 bg-gold/10 rounded-full blur-[120px]" />
-        
-        <div className="container-page relative z-10 grid gap-12 py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-          <div className="max-w-2xl">
-            <p className="text-sm font-bold uppercase tracking-widest text-gold mb-4">Stakeholder Portal</p>
-            <h1 className="text-4xl font-extrabold text-white sm:text-5xl leading-tight">
-              Trial Collaboration Workspace
-            </h1>
-            <p className="mt-6 text-lg text-slate-300 leading-relaxed">
-              Submit trial proposals, review recruitment readiness, track operational progress, and coordinate stakeholder responsibilities through a single consortium-facing portal.
-            </p>
-            
-            <div className="mt-10 flex flex-col gap-4 sm:flex-row">
-              <Link
-                to="/stakeholder-portal/login"
-                className="group focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal to-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-lg shadow-teal/25 transition-all hover:shadow-xl hover:shadow-teal/30 hover:-translate-y-0.5"
-              >
-                Login
-                <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-              </Link>
-              <Link
-                to="/stakeholder-portal/verify"
-                className="focus-ring inline-flex items-center justify-center rounded-xl border border-white/20 bg-white/5 backdrop-blur-sm px-8 py-4 text-lg font-bold text-white transition-all hover:bg-white/10 hover:border-white/30"
-              >
-                Apply for Verification
-              </Link>
-            </div>
-          </div>
-          
-          <div className="hidden lg:grid grid-cols-2 gap-4">
-            <div className="space-y-4">
-              <div className="overflow-hidden rounded-3xl shadow-2xl">
-                <img src="https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=600&q=80" alt="Laboratory" className="h-64 w-full object-cover opacity-90 transition-transform duration-700 hover:scale-110 hover:opacity-100" loading="lazy" />
+    <div className="space-y-16 sm:space-y-20 pb-20">
+      {/* ── Page Hero ── */}
+      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-14">
+        <div className="container-page">
+          <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+            <div className="max-w-xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#DED8CB] bg-[#FCFAF6] px-3.5 py-1 text-xs font-semibold text-[#52685A] shadow-subtle mb-6">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#52685A]" />
+                <span>Investigators, CROs & Sponsors</span>
+              </div>
+
+              <h1 className="text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl lg:text-5xl leading-tight">
+                Stakeholder & Research Collaboration Portal
+              </h1>
+
+              <p className="mt-4 text-sm sm:text-base text-[#55564F] leading-relaxed">
+                Submit multicenter trial proposals, review institutional recruitment readiness, track operational milestones, and coordinate investigator feasibility.
+              </p>
+              
+              <div className="mt-8 flex flex-col sm:flex-row gap-3">
+                <Link
+                  to="/stakeholder-portal/login"
+                  className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632]"
+                >
+                  <span>Stakeholder Sign In</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/stakeholder-portal/verify"
+                  className="focus-ring inline-flex items-center justify-center rounded-xl border border-[#DED8CB] bg-[#FCFAF6] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#242522] transition-all duration-150 hover:bg-[#EEEAE0]"
+                >
+                  <span>Apply for Credential Verification</span>
+                </Link>
+              </div>
+
+              <div className="mt-8 pt-6 border-t border-[#E2DDD3] flex items-center gap-6 text-xs text-[#6F7068]">
+                <div className="flex items-center gap-1.5">
+                  <ShieldCheck className="h-4 w-4 text-[#52685A]" />
+                  <span>NMR & GCP Verified Access</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Microscope className="h-4 w-4 text-[#52685A]" />
+                  <span>CDSCO Aligned Studies</span>
+                </div>
               </div>
             </div>
-            <div className="mt-12 space-y-4">
-              <div className="overflow-hidden rounded-3xl shadow-2xl">
-                <img src="https://images.unsplash.com/photo-1581093458791-9f3c3250a8b0?auto=format&fit=crop&w=600&q=80" alt="Medical team" className="h-64 w-full object-cover opacity-90 transition-transform duration-700 hover:scale-110 hover:opacity-100" loading="lazy" />
+
+            <div className="hidden lg:grid grid-cols-2 gap-4">
+              <div className="overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-subtle">
+                <img
+                  src="https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=600&q=80"
+                  alt="Medical research facility"
+                  className="h-64 w-full object-cover rounded-xl"
+                  loading="lazy"
+                />
+              </div>
+              <div className="mt-8 overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-subtle">
+                <img
+                  src="https://images.unsplash.com/photo-1581093458791-9f3c3250a8b0?auto=format&fit=crop&w=600&q=80"
+                  alt="Clinical investigator team"
+                  className="h-64 w-full object-cover rounded-xl"
+                  loading="lazy"
+                />
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="py-24 bg-gradient-to-b from-slate-50 to-white">
-        <div className="container-page">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <p className="text-sm font-bold uppercase tracking-widest text-teal">Capabilities</p>
-            <h2 className="mt-3 text-4xl font-extrabold text-navy">Streamlined Trial Operations</h2>
-          </div>
-          <div className="grid gap-6 md:grid-cols-3">
-            {[
-              { title: "Site readiness", text: "Track SOPs, ethics committee readiness, investigator training, and feasibility inputs.", icon: Building2 },
-              { title: "Recruitment planning", text: "Monitor target enrollment, patient awareness activities, and referral pathways.", icon: UsersRound },
-              { title: "Progress reporting", text: "Review consortium status, bottlenecks, and next-step actions for trial activation.", icon: ClipboardCheck },
-            ].map(({ title, text, icon: Icon }) => (
-              <article key={title} className="group rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:border-teal/30">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-navy to-[#0e3a5e] shadow-md transition-transform group-hover:scale-110 group-hover:from-teal group-hover:to-emerald-500">
-                  <Icon className="h-7 w-7 text-gold group-hover:text-white transition-colors" aria-hidden="true" />
+      {/* ── Capabilities Grid ── */}
+      <section className="container-page">
+        <div className="max-w-2xl mb-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Consortium Operations</p>
+          <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#242522]">
+            Streamlined Trial Governance
+          </h2>
+          <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+            Essential operational capabilities available to verified investigators, clinical sites, and industry partners.
+          </p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-3">
+          {[
+            {
+              title: "Site Readiness & GCP SOPs",
+              text: "Track ethics review board approvals, site readiness metrics, investigator training certifications, and protocol feasibility data.",
+              icon: Building2,
+            },
+            {
+              title: "Recruitment Coordination",
+              text: "Monitor target recruitment curves, patient navigation referrals, site onboarding, and enrollment pacing across states.",
+              icon: UsersRound,
+            },
+            {
+              title: "Regulatory Progress Tracking",
+              text: "Review milestone reviews, interim progress reports, safety monitoring escalation, and CDSCO compliance documentation.",
+              icon: ClipboardCheck,
+            },
+          ].map(({ title, text, icon: Icon }) => (
+            <article key={title} className="card-warm-hover p-6 sm:p-7 flex flex-col justify-between">
+              <div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-4">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <h3 className="mt-6 text-xl font-extrabold text-navy">{title}</h3>
-                <p className="mt-3 leading-relaxed text-slate-600">{text}</p>
-              </article>
-            ))}
-          </div>
+                <h3 className="text-base font-bold text-[#242522]">{title}</h3>
+                <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">{text}</p>
+              </div>
+            </article>
+          ))}
         </div>
       </section>
-    </>
+    </div>
   );
 }

@@ -58,28 +58,41 @@ export function PatientConnections() {
   return (
     <div className="space-y-8">
       <section>
-        <div className="flex items-center gap-3 border-b border-slate-200 pb-4 mb-4">
-          <LinkIcon className="h-6 w-6 text-orange-500" />
-          <h2 className="text-xl font-bold text-navy">Pending Requests ({pending.length})</h2>
+        <div className="flex items-center gap-3 border-b border-[#DED8CB] pb-4 mb-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#B88648]/10 text-[#B88648]">
+            <LinkIcon className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-xl font-serif font-semibold text-[#242522]">Pending Requests ({pending.length})</h2>
+            <p className="text-xs text-[#6F7068]">Patients who entered your doctor code to connect records</p>
+          </div>
         </div>
 
         {pending.length === 0 ? (
-          <p className="text-slate-500 bg-white p-6 border border-slate-200 rounded-md text-center">No pending patient connection requests.</p>
+          <div className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-8 text-center">
+            <p className="text-sm text-[#6F7068]">No pending patient connection requests.</p>
+          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {pending.map(req => (
-              <div key={req.id} className="contrast-panel bg-white p-4 border border-orange-200 rounded-md shadow-sm">
+              <div key={req.id} className="rounded-xl border border-[#B88648]/30 bg-[#FCFAF6] p-5 shadow-sm">
                 {/* Bug #5 fix: show name derived from email + email as subtitle */}
-                <p className="font-bold text-navy">{displayName(req.patientEmail)}</p>
-                <p className="text-sm text-slate-500">{req.patientEmail}</p>
-                <p className="text-xs text-slate-400 mt-1">Requested: {new Date(req.createdAt).toLocaleDateString()}</p>
+                <p className="font-serif font-semibold text-[#242522]">{displayName(req.patientEmail)}</p>
+                <p className="text-xs text-[#6F7068] mt-0.5">{req.patientEmail}</p>
+                <p className="text-[11px] text-[#6F7068]/60 mt-1">Requested: {new Date(req.createdAt).toLocaleDateString()}</p>
 
-                <div className="mt-4 flex gap-3">
-                  <button onClick={() => void handleStatus(req.id, "Approved")} className="flex-1 flex justify-center items-center gap-2 bg-teal text-white py-2 rounded text-sm font-bold hover:bg-teal/90">
-                    <Check className="h-4 w-4" /> Accept
+                <div className="mt-4 flex gap-2.5">
+                  <button
+                    onClick={() => void handleStatus(req.id, "Approved")}
+                    className="flex-1 inline-flex justify-center items-center gap-1.5 bg-[#52685A] text-white py-2 rounded-lg text-xs font-semibold hover:bg-[#43554A] transition-colors"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Accept
                   </button>
-                  <button onClick={() => void handleStatus(req.id, "Rejected")} className="flex-1 flex justify-center items-center gap-2 bg-white border border-slate-300 text-slate-700 py-2 rounded text-sm font-bold hover:bg-slate-50">
-                    <X className="h-4 w-4" /> Reject
+                  <button
+                    onClick={() => void handleStatus(req.id, "Rejected")}
+                    className="flex-1 inline-flex justify-center items-center gap-1.5 bg-[#FAF8F5] border border-[#DED8CB] text-[#6F7068] py-2 rounded-lg text-xs font-semibold hover:bg-[#EEEAE0] transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" /> Reject
                   </button>
                 </div>
               </div>
@@ -89,26 +102,33 @@ export function PatientConnections() {
       </section>
 
       <section>
-        <div className="flex items-center gap-3 border-b border-slate-200 pb-4 mb-4">
-          <Check className="h-6 w-6 text-teal" />
-          <h2 className="text-xl font-bold text-navy">Active Connections ({approved.length})</h2>
+        <div className="flex items-center gap-3 border-b border-[#DED8CB] pb-4 mb-5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#52685A]/10 text-[#52685A]">
+            <Check className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-xl font-serif font-semibold text-[#242522]">Active Connections ({approved.length})</h2>
+            <p className="text-xs text-[#6F7068]">Authorized patient records linked to your clinical portal</p>
+          </div>
         </div>
 
         {approved.length === 0 ? (
-          <p className="text-slate-500 bg-white p-6 border border-slate-200 rounded-md text-center">No active patient connections.</p>
+          <div className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-8 text-center">
+            <p className="text-sm text-[#6F7068]">No active patient connections.</p>
+          </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {approved.map(req => {
               const isExpiringSoon = req.consentExpiresAt && new Date(req.consentExpiresAt).getTime() - new Date().getTime() < 7 * 24 * 60 * 60 * 1000;
               return (
-                <div key={req.id} className="contrast-panel bg-white p-4 border border-slate-200 rounded-md shadow-sm flex flex-col gap-3">
+                <div key={req.id} className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-sm flex flex-col justify-between gap-3">
                   <div>
                     {/* Bug #5 fix: show readable name */}
-                    <p className="font-bold text-navy">{displayName(req.patientEmail)}</p>
-                    <p className="text-xs text-slate-500 truncate">{req.patientEmail}</p>
-                    <div className="mt-2 text-xs text-slate-600 space-y-1">
+                    <p className="font-serif font-semibold text-[#242522]">{displayName(req.patientEmail)}</p>
+                    <p className="text-xs text-[#6F7068] truncate mt-0.5">{req.patientEmail}</p>
+                    <div className="mt-3 text-xs text-[#6F7068] space-y-1">
                       <p>Connected: {new Date(req.createdAt).toLocaleDateString()}</p>
-                      <p className={isExpiringSoon ? "text-orange-600 font-bold" : "text-teal"}>
+                      <p className={isExpiringSoon ? "text-[#B88648] font-semibold" : "text-[#52685A]"}>
                         Consent Expires: {req.consentExpiresAt ? new Date(req.consentExpiresAt).toLocaleDateString() : 'N/A'}
                       </p>
                     </div>
@@ -116,7 +136,7 @@ export function PatientConnections() {
                   {/* Bug #6 fix: disconnect button */}
                   <button
                     onClick={() => void handleDisconnect(req.id, req.patientEmail)}
-                    className="mt-auto flex items-center justify-center gap-1.5 w-full rounded border border-red-200 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 transition"
+                    className="mt-3 flex items-center justify-center gap-1.5 w-full rounded-lg border border-[#A64B44]/30 bg-[#A64B44]/5 py-1.5 text-xs font-semibold text-[#A64B44] hover:bg-[#A64B44]/10 transition-colors"
                   >
                     <UserMinus className="h-3.5 w-3.5" /> Disconnect
                   </button>

@@ -165,7 +165,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, role: Role) => {
       try {
         const authenticatedUser = await signIn(email, password, role);
-        if (["Investigator", "Patient Advocate", "CRO", "Pharma Company"].includes(role)) {
+        if (["Doctor", "Patient Advocate", "CRO", "Pharma Company"].includes(role)) {
           const verificationStatus = await fetchStakeholderVerificationStatus(email).catch((error) => {
             console.error(error);
             return null;
@@ -213,7 +213,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.error(error);
         const message = error instanceof Error ? error.message : "";
         const hint = message.toLowerCase().includes("trial_applications") || message.toLowerCase().includes("permission")
-          ? " Check that supabase-schema.sql is applied and RLS policies allow inserts."
+          ? " Check that 0001_baseline_snapshot.sql is applied and RLS policies allow inserts."
           : "";
         showToast(`Could not save your trial application.${hint}`, "error");
         return false;

@@ -11,7 +11,7 @@ import type { Role } from "../types";
 const stakeholderLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
   password: z.string().min(6, "Password must be at least 6 characters."),
-  role: z.enum(["Investigator", "Patient Advocate", "Pharma Company", "CRO"]),
+  role: z.enum(["Doctor", "Patient Advocate", "Pharma Company", "CRO"]),
 });
 
 type StakeholderLoginValues = z.infer<typeof stakeholderLoginSchema>;
@@ -26,7 +26,7 @@ export function StakeholderLogin() {
   });
 
   useEffect(() => {
-    if (user?.role === "Investigator") {
+    if (user?.role === "Doctor") {
       navigate("/doctor-dashboard", { replace: true });
     } else if (user?.role === "Patient Advocate") {
       navigate("/advocate-dashboard", { replace: true });
@@ -44,54 +44,109 @@ export function StakeholderLogin() {
   };
 
   return (
-    <section className="relative min-h-[85vh] flex items-center justify-center py-20 bg-slate-50">
-      <div className="absolute inset-0 bg-gradient-to-br from-navy via-[#0e3a5e] to-teal/30" />
-      <div className="absolute top-10 right-1/4 w-80 h-80 bg-teal/15 rounded-full blur-[100px]" />
-      
-      <div className="w-full max-w-md px-4 relative z-10">
-        <Link to="/stakeholder-portal" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white transition-colors">
-          <ArrowLeft className="h-4 w-4" /> Back to Portal
+    <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F6F3EC]">
+      <div className="w-full max-w-md">
+        <Link
+          to="/stakeholder-portal"
+          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-[#6F7068] hover:text-[#242522] transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Back to Stakeholder Portal
         </Link>
-        <form onSubmit={loginForm.handleSubmit(onLogin)} className="rounded-3xl border border-white/10 bg-white/95 backdrop-blur-xl p-8 md:p-10 shadow-2xl" noValidate>
-          <div className="flex flex-col items-center gap-4 text-center">
-            <div className="grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-teal to-emerald-500 text-white shadow-lg shadow-teal/20">
-              <LogIn className="h-8 w-8" aria-hidden="true" />
+
+        <form
+          onSubmit={loginForm.handleSubmit(onLogin)}
+          className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+          noValidate
+        >
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+              <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-2xl font-extrabold text-navy">Stakeholder Login</h1>
-              <p className="mt-2 text-sm text-slate-500 font-medium">Access your collaborative workspace.</p>
+              <h1 className="font-serif text-2xl font-medium tracking-tight text-[#242522]">
+                Stakeholder Sign In
+              </h1>
+              <p className="mt-1 text-xs text-[#6F7068]">
+                Access your institutional oncology trial workspace
+              </p>
             </div>
           </div>
-          
-          <div className="mt-8 grid gap-5">
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Login As</span>
-              <select className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" defaultValue="Investigator" {...loginForm.register("role")}>
-                <option value="Investigator">Doctor / Investigator</option>
-                <option value="Pharma Company">Pharma Company</option>
-                <option value="CRO">CRO</option>
-                <option value="Patient Advocate">Patient Advocate</option>
+
+          <div className="mt-8 grid gap-4">
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                Stakeholder Role
+              </label>
+              <select
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                defaultValue="Doctor"
+                {...loginForm.register("role")}
+              >
+                <option value="Doctor">Principal Investigator / Oncologist</option>
+                <option value="Pharma Company">Biopharma Sponsor</option>
+                <option value="CRO">Contract Research Organization (CRO)</option>
+                <option value="Patient Advocate">Patient Advocate / Navigator</option>
               </select>
-              {loginForm.formState.errors.role && <p className="form-error">{loginForm.formState.errors.role.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Email</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" type="email" placeholder="name@organization.com" {...loginForm.register("email")} />
-              {loginForm.formState.errors.email && <p className="form-error">{loginForm.formState.errors.email.message}</p>}
-            </label>
-            <label>
-              <span className="form-label text-xs uppercase tracking-widest text-slate-400">Password</span>
-              <input className="form-field rounded-xl bg-slate-50 border-slate-200 focus:bg-white" type="password" autoComplete="current-password" placeholder="Enter password" {...loginForm.register("password")} />
-              {loginForm.formState.errors.password && <p className="form-error">{loginForm.formState.errors.password.message}</p>}
-              {import.meta.env.DEV && (
-                <p className="mt-3 text-center text-xs font-semibold text-teal bg-teal/10 py-1.5 rounded-lg border border-teal/20">Default Password: 123456</p>
+              {loginForm.formState.errors.role && (
+                <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.role.message}</p>
               )}
-            </label>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                Institutional Email Address
+              </label>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#6F7068]/60 focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                type="email"
+                placeholder="investigator@institution.org"
+                {...loginForm.register("email")}
+              />
+              {loginForm.formState.errors.email && (
+                <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.email.message}</p>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-medium text-[#242522]">
+                  Password
+                </label>
+              </div>
+              <input
+                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#6F7068]/60 focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your security credential"
+                {...loginForm.register("password")}
+              />
+              {loginForm.formState.errors.password && (
+                <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
+              )}
+              {import.meta.env.DEV && (
+                <p className="mt-2.5 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
+                  Dev Environment Default Password: <span className="font-mono font-medium">123456</span>
+                </p>
+              )}
+            </div>
           </div>
-          
-          <button type="submit" disabled={loginLoading} className="focus-ring mt-8 w-full rounded-xl bg-navy px-5 py-4 font-bold text-white shadow-lg transition-all hover:bg-teal hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-70">
-            {loginLoading ? "Signing in..." : "Login to Workspace"}
+
+          <button
+            type="submit"
+            disabled={loginLoading}
+            className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+          >
+            {loginLoading ? "Authenticating Session..." : "Access Workspace"}
           </button>
+
+          <div className="mt-6 border-t border-[#DED8CB]/60 pt-4 text-center">
+            <p className="text-xs text-[#6F7068]">
+              New institutional collaborator?{" "}
+              <Link to="/stakeholder-verify" className="font-medium text-[#52685A] hover:underline">
+                Apply for Verification
+              </Link>
+            </p>
+          </div>
         </form>
       </div>
     </section>
