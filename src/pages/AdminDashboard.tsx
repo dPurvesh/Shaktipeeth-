@@ -37,6 +37,15 @@ import {
   forceCloseCroAssignment,
   getDocumentUrl,
   downloadDocumentBlob,
+  fetchNewsItems,
+  fetchConsortiumEvents,
+  uploadNewsEventImage,
+  createCmsNewsItem,
+  updateCmsNewsItem,
+  deleteCmsNewsItem,
+  createConsortiumEvent,
+  updateConsortiumEvent,
+  deleteConsortiumEvent,
   type AdminSubmissionSummary,
 } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
@@ -74,7 +83,7 @@ const trialSchema = z.object({
 type AdminLoginValues = z.infer<typeof adminLoginSchema>;
 type TrialValues = z.infer<typeof trialSchema>;
 
-const chartColors = ["#52685A", "#242522", "#B88648", "#6F7068", "#7D9D8B"];
+const chartColors = ["#00A7A0", "#0B2E59", "#E99B12", "#5B7083", "#32C1B8"];
 
 const VERIFICATION_CHECKLISTS: Record<string, string[]> = {
   "Doctor / Investigator": [
@@ -129,7 +138,15 @@ export function AdminDashboard() {
   const [adminDataLoading, setAdminDataLoading] = useState(false);
   const [finalApprovals, setFinalApprovals] = useState<Record<string, boolean>>({});
   const [checklistTicks, setChecklistTicks] = useState<Record<string, Record<number, boolean>>>({});
-  const [contentItems, setContentItems] = useState<Array<{ id: string; title: string; type: string; status: string }>>([]);
+  const [cmsNews, setCmsNews] = useState<any[]>([]);
+  const [cmsEvents, setCmsEvents] = useState<any[]>([]);
+  const [contentSaving, setContentSaving] = useState(false);
+  const [editingNewsId, setEditingNewsId] = useState<string | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [newsImage, setNewsImage] = useState<File | null>(null);
+  const [eventImage, setEventImage] = useState<File | null>(null);
+  const [newsForm, setNewsForm] = useState({ title: "", tagline: "", description: "", imageUrl: "", date: "", category: "Consortium update" });
+  const [eventForm, setEventForm] = useState({ title: "", tagline: "", description: "", imageUrl: "", eventDate: "" });
   const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
   const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
   const [pendingResearchDrugs, setPendingResearchDrugs] = useState<any[]>([]);
@@ -197,6 +214,21 @@ export function AdminDashboard() {
     }
 
     void refreshAdminSummary();
+  }, [user?.role]);
+
+  const refreshCmsContent = async () => {
+    try {
+      const [news, events] = await Promise.all([fetchNewsItems(), fetchConsortiumEvents()]);
+      setCmsNews(news);
+      setCmsEvents(events);
+    } catch (error) {
+      console.error(error);
+      showToast("Could not load news and events.", "error");
+    }
+  };
+
+  useEffect(() => {
+    if (user?.role === "Admin") void refreshCmsContent();
   }, [user?.role]);
 
   const dashboardCounts = useMemo(
@@ -404,18 +436,74 @@ export function AdminDashboard() {
     }
   };
 
-  const cycleContentStatus = (id: string) => {
-    setContentItems((current) =>
-      current.map((item) => {
-        if (item.id !== id) {
-          return item;
-        }
+  const resetNewsEditor = () => {
+    setEditingNewsId(null);
+    setNewsImage(null);
+    setNewsForm({ title: "", tagline: "", description: "", imageUrl: "", date: "", category: "Consortium update" });
+  };
 
-        const next = item.status === "Draft" ? "Review" : item.status === "Review" ? "Published" : "Draft";
-        showToast(`${item.title} moved to ${next}.`, "success");
-        return { ...item, status: next };
-      }),
-    );
+  const resetEventEditor = () => {
+    setEditingEventId(null);
+    setEventImage(null);
+    setEventForm({ title: "", tagline: "", description: "", imageUrl: "", eventDate: "" });
+  };
+
+  const saveNews = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!newsForm.title.trim() || !newsForm.tagline.trim() || !newsForm.description.trim()) {
+      showToast("Add a title, tagline, and detailed description.", "error");
+      return;
+    }
+    if (!editingNewsId && !newsImage) {
+      showToast("Please upload a photo for the news item.", "error");
+      return;
+    }
+    if (!editingNewsId && cmsNews.filter((item) => item.status === "published").length >= 3) {
+      showToast("Only three published news items can be shown at once. Edit or remove one first.", "error");
+      return;
+    }
+    setContentSaving(true);
+    try {
+      const imageUrl = newsImage ? await uploadNewsEventImage(newsImage) : newsForm.imageUrl;
+      const payload = { ...newsForm, imageUrl, status: "published" as const };
+      if (editingNewsId) await updateCmsNewsItem(editingNewsId, payload);
+      else await createCmsNewsItem(payload);
+      showToast(editingNewsId ? "News item updated." : "News item published.", "success");
+      resetNewsEditor();
+      await refreshCmsContent();
+    } catch (error: any) {
+      console.error(error);
+      showToast(error?.message || "Could not save the news item.", "error");
+    } finally {
+      setContentSaving(false);
+    }
+  };
+
+  const saveEvent = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!eventForm.title.trim() || !eventForm.tagline.trim() || !eventForm.description.trim() || !eventForm.eventDate) {
+      showToast("Complete the event title, tagline, description, and date.", "error");
+      return;
+    }
+    if (!editingEventId && !eventImage) {
+      showToast("Please upload a photo for the event.", "error");
+      return;
+    }
+    setContentSaving(true);
+    try {
+      const imageUrl = eventImage ? await uploadNewsEventImage(eventImage) : eventForm.imageUrl;
+      const payload = { ...eventForm, imageUrl, status: "published" as const };
+      if (editingEventId) await updateConsortiumEvent(editingEventId, payload);
+      else await createConsortiumEvent(payload);
+      showToast(editingEventId ? "Event updated." : "Event published.", "success");
+      resetEventEditor();
+      await refreshCmsContent();
+    } catch (error: any) {
+      console.error(error);
+      showToast(error?.message || "Could not save the event.", "error");
+    } finally {
+      setContentSaving(false);
+    }
   };
 
   const handleApproveResearchDrug = async (id: string, status: "Approved for Research" | "Rejected") => {
@@ -1501,40 +1589,38 @@ export function AdminDashboard() {
           <div className="animate-in fade-in duration-300 pt-8">
             <section className="py-8">
               <div className="container-page">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-4xl mx-auto">
-                  <h2 className="text-2xl font-bold text-navy">Content Management</h2>
-            <div className="mt-6 grid gap-4">
-              {contentItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => cycleContentStatus(item.id)}
-                  className="focus-ring flex items-center justify-between rounded-md border border-slate-200 bg-mist p-4 text-left font-bold text-navy hover:border-teal"
-                >
-                  <span className="flex items-center gap-3">
-                    <Newspaper className="h-5 w-5 text-teal" aria-hidden="true" />
-                    <span>
-                      <span className="block">{item.title}</span>
-                      <span className="text-sm font-semibold text-slate-600">{item.type}</span>
-                    </span>
-                  </span>
-                  <span className="rounded-full bg-white px-3 py-1 text-sm text-slate-700 ring-1 ring-slate-200">{item.status}</span>
-                </button>
-              ))}
-              {contentItems.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No content drafts created yet.</p>}
-              <button
-                type="button"
-                onClick={() => {
-                  const id = `c-${Date.now()}`;
-                  setContentItems((current) => [{ id, title: "New consortium update", type: "News", status: "Draft" }, ...current]);
-                  showToast("New draft content item created.", "success");
-                }}
-                className="focus-ring rounded-md bg-navy px-4 py-3 text-left font-bold text-white hover:bg-teal"
-              >
-                Add Draft Content
-              </button>
-            </div>
-            
+                <div className="mx-auto max-w-6xl space-y-8">
+                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                    <h2 className="text-2xl font-bold text-navy">News & Events Management</h2>
+                    <p className="mt-2 text-sm text-slate-600">Only administrators can create, edit, or remove public content. The public news page displays a maximum of three published updates.</p>
+                  </div>
+
+                  <div className="grid gap-8 xl:grid-cols-2">
+                    <form onSubmit={saveNews} className="rounded-md border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                      <div className="flex items-center justify-between gap-3"><h3 className="text-lg font-bold text-navy">{editingNewsId ? "Edit news" : "Publish news"}</h3><span className="rounded-full bg-mist px-3 py-1 text-xs font-bold text-slate-700">{cmsNews.filter((item) => item.status === "published").length}/3 published</span></div>
+                      <input value={newsForm.title} onChange={(e) => setNewsForm({ ...newsForm, title: e.target.value })} className="form-field" placeholder="News headline" aria-label="News headline" />
+                      <input value={newsForm.tagline} onChange={(e) => setNewsForm({ ...newsForm, tagline: e.target.value })} className="form-field" placeholder="Short tagline" aria-label="News tagline" />
+                      <textarea value={newsForm.description} onChange={(e) => setNewsForm({ ...newsForm, description: e.target.value })} className="form-field min-h-28" placeholder="Detailed description shown on hover" aria-label="News detailed description" />
+                      <div className="grid gap-4 sm:grid-cols-2"><input value={newsForm.category} onChange={(e) => setNewsForm({ ...newsForm, category: e.target.value })} className="form-field" placeholder="Category" aria-label="News category" /><input value={newsForm.date} onChange={(e) => setNewsForm({ ...newsForm, date: e.target.value })} className="form-field" placeholder="Display date (optional)" aria-label="News display date" /></div>
+                      <label className="block text-sm font-semibold text-slate-700">Photo <input type="file" accept="image/*" onChange={(e) => setNewsImage(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" /></label>
+                      <div className="flex gap-3"><button disabled={contentSaving} className="focus-ring rounded-md bg-navy px-4 py-2.5 text-sm font-bold text-white hover:bg-teal disabled:opacity-60">{contentSaving ? "Saving..." : editingNewsId ? "Save news" : "Publish news"}</button>{editingNewsId && <button type="button" onClick={resetNewsEditor} className="focus-ring rounded-md border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">Cancel</button>}</div>
+                    </form>
+
+                    <form onSubmit={saveEvent} className="rounded-md border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+                      <h3 className="text-lg font-bold text-navy">{editingEventId ? "Edit event" : "Publish event"}</h3>
+                      <input value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} className="form-field" placeholder="Event title" aria-label="Event title" />
+                      <input value={eventForm.tagline} onChange={(e) => setEventForm({ ...eventForm, tagline: e.target.value })} className="form-field" placeholder="Short event tagline" aria-label="Event tagline" />
+                      <textarea value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} className="form-field min-h-28" placeholder="Event description" aria-label="Event description" />
+                      <input type="datetime-local" value={eventForm.eventDate} onChange={(e) => setEventForm({ ...eventForm, eventDate: e.target.value })} className="form-field" aria-label="Event date and time" />
+                      <label className="block text-sm font-semibold text-slate-700">Photo <input type="file" accept="image/*" onChange={(e) => setEventImage(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" /></label>
+                      <div className="flex gap-3"><button disabled={contentSaving} className="focus-ring rounded-md bg-navy px-4 py-2.5 text-sm font-bold text-white hover:bg-teal disabled:opacity-60">{contentSaving ? "Saving..." : editingEventId ? "Save event" : "Publish event"}</button>{editingEventId && <button type="button" onClick={resetEventEditor} className="focus-ring rounded-md border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">Cancel</button>}</div>
+                    </form>
+                  </div>
+
+                  <div className="grid gap-8 xl:grid-cols-2">
+                    <div className="rounded-md border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-bold text-navy">Published news</h3><div className="mt-4 space-y-3">{cmsNews.map((item) => <div key={item.id} className="rounded-md border border-slate-200 p-4"><p className="font-bold text-navy">{item.title}</p><p className="mt-1 text-sm text-slate-600">{item.tagline}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => { setEditingNewsId(item.id); setNewsImage(null); setNewsForm({ title: item.title, tagline: item.tagline || "", description: item.description || "", imageUrl: item.imageUrl || "", date: item.date || "", category: item.category || "Consortium update" }); }} className="text-sm font-bold text-teal hover:underline">Edit</button><button type="button" onClick={async () => { try { await deleteCmsNewsItem(item.id); showToast("News item removed.", "success"); await refreshCmsContent(); } catch { showToast("Could not remove news item.", "error"); } }} className="text-sm font-bold text-red-700 hover:underline">Remove</button></div></div>)}{cmsNews.length === 0 && <p className="text-sm text-slate-600">No news published yet.</p>}</div></div>
+                    <div className="rounded-md border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-bold text-navy">Published events</h3><div className="mt-4 space-y-3">{cmsEvents.map((item) => <div key={item.id} className="rounded-md border border-slate-200 p-4"><p className="font-bold text-navy">{item.title}</p><p className="mt-1 text-sm text-slate-600">{item.tagline}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => { setEditingEventId(item.id); setEventImage(null); setEventForm({ title: item.title, tagline: item.tagline || "", description: item.description || "", imageUrl: item.image_url || "", eventDate: item.event_date ? item.event_date.slice(0, 16) : "" }); }} className="text-sm font-bold text-teal hover:underline">Edit</button><button type="button" onClick={async () => { try { await deleteConsortiumEvent(item.id); showToast("Event removed.", "success"); await refreshCmsContent(); } catch { showToast("Could not remove event.", "error"); } }} className="text-sm font-bold text-red-700 hover:underline">Remove</button></div></div>)}{cmsEvents.length === 0 && <p className="text-sm text-slate-600">No events published yet.</p>}</div></div>
+                  </div>
                 </div>
               </div>
             </section>

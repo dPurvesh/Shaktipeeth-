@@ -1,5 +1,5 @@
 import { Menu, X, Languages, LogOut, ChevronDown, LayoutDashboard, Settings } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { navItems } from "../data";
@@ -23,10 +23,12 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false);
   
   const [showMemberDropdown, setShowMemberDropdown] = useState(false);
+  const [showResourceDropdown, setShowResourceDropdown] = useState(false);
   const [showLoginDropdown, setShowLoginDropdown] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
 
   const memberRef = useRef<HTMLDivElement>(null);
+  const resourceRef = useRef<HTMLDivElement>(null);
   const loginRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
@@ -37,6 +39,7 @@ export function Header() {
   useEffect(() => {
     setOpen(false);
     setShowMemberDropdown(false);
+    setShowResourceDropdown(false);
     setShowLoginDropdown(false);
     setShowUserDropdown(false);
   }, [location.pathname]);
@@ -59,6 +62,7 @@ export function Header() {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node;
       if (memberRef.current && !memberRef.current.contains(target)) setShowMemberDropdown(false);
+      if (resourceRef.current && !resourceRef.current.contains(target)) setShowResourceDropdown(false);
       if (loginRef.current && !loginRef.current.contains(target)) setShowLoginDropdown(false);
       if (userRef.current && !userRef.current.contains(target)) setShowUserDropdown(false);
     }
@@ -79,6 +83,8 @@ export function Header() {
     }`;
 
   const labelFor = (label: string) => (language === "Hindi" ? compactHindiLabels[label] ?? label : label);
+  const visibleNavItems = navItems.filter((item) => item.href !== "/clinical-trials" || Boolean(user));
+  const primaryNavItems = visibleNavItems.filter((item) => item.href !== "/resources");
 
   const getDashboardRoute = () => {
     if (!user) return "/";
@@ -107,10 +113,45 @@ export function Header() {
         {/* Desktop Navigation */}
         {!location.pathname.startsWith("/admin") && (
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
-            {navItems.map((item) => (
-              <NavLink key={item.href} to={item.href} className={desktopLinkClass}>
-                {labelFor(item.label)}
-              </NavLink>
+            {primaryNavItems.map((item) => (
+              <Fragment key={item.href}>
+                <NavLink to={item.href} className={desktopLinkClass}>
+                  {labelFor(item.label)}
+                </NavLink>
+                {item.href === "/about" && (
+                  <div className="relative" ref={resourceRef}>
+                    <button
+                      type="button"
+                      onClick={() => setShowResourceDropdown(!showResourceDropdown)}
+                      aria-expanded={showResourceDropdown}
+                      className={`focus-ring flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
+                        showResourceDropdown || location.pathname === "/resources"
+                          ? "text-[#242522] font-semibold"
+                          : "text-[#6F7068] hover:text-[#242522]"
+                      }`}
+                    >
+                      <span>{language === "Hindi" ? "संसाधन" : "Resources"}</span>
+                      <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showResourceDropdown ? "rotate-180" : ""}`} />
+                    </button>
+                    {showResourceDropdown && (
+                      <div className="absolute left-0 mt-2 w-72 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
+                        <NavLink to="/resources?audience=patients" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                          <span className="block font-semibold text-[#242522]">For Patients & Families</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed">Trial basics, consent, rights, safety and screening guidance.</span>
+                        </NavLink>
+                        <NavLink to="/resources?audience=investigators" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                          <span className="block font-semibold text-[#242522]">For Doctors & Investigators</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed">GCP, safety reporting, site readiness and feasibility tools.</span>
+                        </NavLink>
+                        <NavLink to="/resources?audience=organizations" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                          <span className="block font-semibold text-[#242522]">For Hospitals, Sponsors & CROs</span>
+                          <span className="mt-0.5 block text-[11px] leading-relaxed">Regulatory, quality, data and partnership resources.</span>
+                        </NavLink>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Fragment>
             ))}
             
             {/* Membership & Partners Dropdown */}
@@ -284,11 +325,29 @@ export function Header() {
             <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
               {!location.pathname.startsWith("/admin") && (
                 <>
-                  {navItems.map((item) => (
+                  {primaryNavItems.map((item) => (
                     <NavLink key={item.href} to={item.href} className={mobileLinkClass} onClick={() => setOpen(false)}>
                       {labelFor(item.label)}
                     </NavLink>
                   ))}
+                  <div className="rounded-xl border border-[#DED8CB] p-1">
+                    <button
+                      type="button"
+                      className="focus-ring flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-[#55564F]"
+                      onClick={() => setShowResourceDropdown(!showResourceDropdown)}
+                      aria-expanded={showResourceDropdown}
+                    >
+                      <span>{language === "Hindi" ? "संसाधन" : "Resources"}</span>
+                      <ChevronDown className={`h-4 w-4 transition-transform ${showResourceDropdown ? "rotate-180" : ""}`} />
+                    </button>
+                    {showResourceDropdown && (
+                      <div className="space-y-1 border-t border-[#EEEAE0] px-1 pt-1">
+                        <NavLink to="/resources?audience=patients" className="focus-ring block rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] hover:bg-[#F2EFE7]" onClick={() => { setShowResourceDropdown(false); setOpen(false); }}>For Patients & Families</NavLink>
+                        <NavLink to="/resources?audience=investigators" className="focus-ring block rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] hover:bg-[#F2EFE7]" onClick={() => { setShowResourceDropdown(false); setOpen(false); }}>For Doctors & Investigators</NavLink>
+                        <NavLink to="/resources?audience=organizations" className="focus-ring block rounded-lg px-3 py-2 text-xs font-medium text-[#55564F] hover:bg-[#F2EFE7]" onClick={() => { setShowResourceDropdown(false); setOpen(false); }}>For Hospitals, Sponsors & CROs</NavLink>
+                      </div>
+                    )}
+                  </div>
                   <NavLink to="/membership" className={mobileLinkClass} onClick={() => setOpen(false)}>
                     {language === "Hindi" ? "सदस्यता" : "Membership"}
                   </NavLink>

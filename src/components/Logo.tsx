@@ -10,13 +10,13 @@ export function Logo({ compact = false, inverse = false }: { compact?: boolean; 
           {/* Minimalist medical consortium emblem: intersecting leaves/crests of scientific care */}
           <path
             d="M20 6C13.5 12 11 18.5 12 25C15 25.5 18 24 20 20C22 24 25 25.5 28 25C29 18.5 26.5 12 20 6Z"
-            fill={inverse ? "#EAEFEA" : "#52685A"}
+            fill={inverse ? "#D8F5F1" : "#00A7A0"}
           />
           <path
             d="M20 20C17 25 14 29 15 34C18 34 20 31 20 27C20 31 22 34 25 34C26 29 23 25 20 20Z"
-            fill={inverse ? "#B88648" : "#8C6A3C"}
+            fill={inverse ? "#FBCB4F" : "#C97A09"}
           />
-          <circle cx="20" cy="19" r="1.75" fill={inverse ? "#FCFAF6" : "#242522"} />
+          <circle cx="20" cy="19" r="1.75" fill={inverse ? "#FFFFFF" : "#0B2E59"} />
         </svg>
       </span>
       {!compact && (

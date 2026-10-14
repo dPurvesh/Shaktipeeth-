@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarDays, Send, Loader2, Newspaper } from "lucide-react";
+import { CalendarDays, Send, Loader2, Newspaper, ImageOff } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -15,22 +15,16 @@ const webinarSchema = z.object({
 
 type WebinarValues = z.infer<typeof webinarSchema>;
 
-const events = [
-  "Rare cancer and rare disease trial design workshop",
-  "Patient awareness webinar: understanding clinical trials",
-  "Clinical trial site readiness bootcamp",
-];
-
 export function NewsEvents() {
   const { submitEventRegistration } = useApp();
   const [loading, setLoading] = useState(false);
   const [newsItems, setNewsItems] = useState<any[]>([]);
+  const [events, setEvents] = useState<any[]>([]);
 
   useEffect(() => {
-    import("../lib/supabaseApi").then(({ fetchNewsItems }) => {
-      fetchNewsItems().then((items) => {
-        setNewsItems(items);
-      });
+    import("../lib/supabaseApi").then(({ fetchNewsItems, fetchConsortiumEvents }) => {
+      void fetchNewsItems().then(setNewsItems);
+      void fetchConsortiumEvents().then(setEvents);
     });
   }, []);
 
@@ -91,35 +85,35 @@ export function NewsEvents() {
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-3">
-            {newsItems.map((item) => (
+            {newsItems.slice(0, 3).map((item) => (
               <article
                 key={item.id}
-                className="card-warm-hover overflow-hidden flex flex-col justify-between"
+                className="group relative min-h-[18rem] overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#242522] shadow-subtle"
               >
-                <div>
-                  <div className="overflow-hidden border-b border-[#EEEAE0]">
+                {item.imageUrl ? (
+                  <div className="absolute inset-0">
                     <img
-                      src={item.image}
+                      src={item.imageUrl}
                       alt={item.title}
-                      className="h-44 w-full object-cover"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       loading="lazy"
                     />
                   </div>
-                  <div className="p-5">
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="rounded-full border border-[#C8D6CC] bg-[#EAEFEA] px-2.5 py-0.5 font-semibold text-[#3B4F42]">
-                        {item.category}
-                      </span>
-                      <span className="text-[#8C9087] font-medium">{item.date}</span>
-                    </div>
-                    <h2 className="mt-2.5 text-sm font-bold text-[#242522] leading-snug">
-                      {item.title}
-                    </h2>
-                    {item.summary && (
-                      <p className="mt-2 text-xs text-[#55564F] leading-relaxed line-clamp-3">
-                        {item.summary}
-                      </p>
-                    )}
+                ) : (
+                  <div className="absolute inset-0 grid place-items-center bg-[#EAEFEA] text-[#52685A]">
+                    <ImageOff className="h-8 w-8" aria-hidden="true" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-[#142A47]/95 via-[#142A47]/45 to-[#142A47]/10" />
+                <div className="relative flex h-full min-h-[18rem] flex-col justify-end p-5 text-white">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="rounded-full border border-white/25 bg-white/15 px-2.5 py-1 font-semibold backdrop-blur-sm">{item.category}</span>
+                    <span className="font-medium text-white/80">{item.date}</span>
+                  </div>
+                  <h2 className="mt-3 text-base font-bold leading-snug">{item.title}</h2>
+                  <p className="mt-2 text-xs leading-relaxed text-white/90">{item.tagline}</p>
+                  <div className="grid grid-rows-[0fr] opacity-0 transition-all duration-300 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100">
+                    <p className="overflow-hidden pt-0 text-xs leading-relaxed text-white/90 group-hover:pt-3 group-focus-within:pt-3">{item.description}</p>
                   </div>
                 </div>
               </article>
@@ -136,9 +130,11 @@ export function NewsEvents() {
             <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#242522]">Upcoming Workshops</h2>
             
             <div className="mt-6 space-y-3.5">
-              {events.map((event, index) => (
+              {events.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-6 text-sm text-[#55564F]">New educational sessions will be announced soon.</div>
+              ) : events.map((event) => (
                 <article
-                  key={event}
+                  key={event.id}
                   className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-4 sm:p-5 shadow-subtle"
                 >
                   <div className="flex items-start gap-3.5">
@@ -147,11 +143,11 @@ export function NewsEvents() {
                     </div>
                     <div>
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8C6A3C]">
-                        {index === 0 ? "Upcoming Workshop" : index === 1 ? "Upcoming Webinar" : "Upcoming Bootcamp"}
+                        {new Date(event.event_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                       </span>
-                      <h3 className="mt-0.5 text-xs sm:text-sm font-bold text-[#242522] leading-snug">{event}</h3>
+                      <h3 className="mt-0.5 text-xs sm:text-sm font-bold text-[#242522] leading-snug">{event.title}</h3>
                       <p className="mt-1 text-xs text-[#55564F] leading-relaxed">
-                        Online clinical research session with interactive Q&A and practical guidance.
+                        {event.tagline}
                       </p>
                     </div>
                   </div>
@@ -192,8 +188,8 @@ export function NewsEvents() {
                 <select className="form-field h-10 text-xs bg-[#FCFAF6]" {...register("event")}>
                   <option value="">Choose an upcoming event</option>
                   {events.map((event) => (
-                    <option key={event} value={event}>
-                      {event}
+                    <option key={event.id} value={event.title}>
+                      {event.title}
                     </option>
                   ))}
                 </select>

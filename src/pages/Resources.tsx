@@ -1,10 +1,64 @@
 import { Download, FileText, Filter, Mail } from "lucide-react";
 import { useMemo, useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+
+type AudienceKey = "patients" | "investigators" | "organizations";
+
+const audienceResources: Record<AudienceKey, {
+  label: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  topics: { title: string; description: string }[];
+}> = {
+  patients: {
+    label: "Patients & Families",
+    eyebrow: "Patient & family guidance",
+    title: "Take part in research with clarity and confidence",
+    description: "Plain-language information to help you understand clinical trials, ask informed questions, and prepare for each step of the process.",
+    topics: [
+      { title: "Understanding clinical trials", description: "Learn what a clinical trial is, why studies are conducted, and what participation may involve." },
+      { title: "Your rights, consent & privacy", description: "Participation is voluntary. Review informed consent, safety oversight, privacy, and your right to withdraw at any time." },
+      { title: "Preparing for screening", description: "Bring relevant medical summaries, treatment history, test reports, and questions for the study team. Screening does not guarantee enrolment." },
+    ],
+  },
+  investigators: {
+    label: "Doctors & Investigators",
+    eyebrow: "Investigator toolkit",
+    title: "Deliver high-quality, patient-centred research",
+    description: "Practical reference material for study teams planning, opening, and conducting trials responsibly at their sites.",
+    topics: [
+      { title: "GCP & protocol delivery", description: "Use protocol, delegation, training, source-documentation, and participant-protection checklists to support consistent study conduct." },
+      { title: "Safety & adverse-event reporting", description: "Keep safety assessment, documentation, escalation, and sponsor or IEC reporting processes timely and traceable." },
+      { title: "Site readiness & feasibility", description: "Assess facilities, recruitment pathways, staffing, patient availability, and operational feasibility before study activation." },
+    ],
+  },
+  organizations: {
+    label: "Hospitals, Sponsors & CROs",
+    eyebrow: "Organization & partnership guidance",
+    title: "Build capable, compliant research partnerships",
+    description: "Guidance for institutions and study partners working together on ethical oversight, quality systems, data practices, and site collaboration.",
+    topics: [
+      { title: "Regulatory & ethics readiness", description: "Review applicable CDSCO, IEC, and institutional requirements before activation. Always confirm the current requirements with qualified teams." },
+      { title: "Quality systems & data management", description: "Strengthen SOPs, data integrity, privacy safeguards, monitoring readiness, and clear accountability across study partners." },
+      { title: "Partnership & site collaboration", description: "Prepare capability profiles, multidisciplinary contacts, and practical operating expectations for effective research partnerships." },
+    ],
+  },
+};
+
+const audienceOrder: AudienceKey[] = ["patients", "investigators", "organizations"];
+
+function isAudienceKey(value: string | null): value is AudienceKey {
+  return value === "patients" || value === "investigators" || value === "organizations";
+}
 
 export function Resources() {
   const [category, setCategory] = useState("All");
   const [resources, setResources] = useState<any[]>([]);
+  const [searchParams] = useSearchParams();
+  const requestedAudience = searchParams.get("audience");
+  const activeAudience = isAudienceKey(requestedAudience) ? requestedAudience : null;
+  const audience = activeAudience ? audienceResources[activeAudience] : null;
 
   useEffect(() => {
     import("../lib/supabaseApi").then(({ fetchResources }) => {
@@ -23,18 +77,70 @@ export function Resources() {
       <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
         <div className="container-page max-w-4xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
-            Knowledge Base & SOPs
+            {audience?.eyebrow ?? "Knowledge Base & SOPs"}
           </p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
-            Publications, SOPs & Training
+            {audience?.title ?? "Publications, SOPs & Training"}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
-            Consortium standard operating procedures, patient education guides, feasibility templates, and regulatory compliance materials.
+            {audience?.description ?? "Consortium standard operating procedures, patient education guides, feasibility templates, and regulatory compliance materials."}
           </p>
         </div>
       </section>
 
       {/* ── Resources Directory ── */}
+      <section className="container-page">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-subtle sm:p-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Browse by audience</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {audienceOrder.map((key) => (
+              <Link
+                key={key}
+                to={`/resources?audience=${key}`}
+                className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
+                  activeAudience === key
+                    ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
+                    : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
+                }`}
+              >
+                {audienceResources[key].label}
+              </Link>
+            ))}
+            <Link
+              to="/resources"
+              className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
+                !activeAudience
+                  ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
+                  : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
+              }`}
+            >
+              All resources
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {audience && (
+        <section className="container-page">
+          <div className="rounded-2xl border border-[#D3E1DF] bg-[#F1F7F6] p-6 sm:p-8">
+            <div className="max-w-3xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#177A7A]">Start here</p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">Essential information for {audience.label}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#55564F]">These summaries are a helpful starting point. Use the shared library below for published documents, and contact the Secretariat for material that is not yet available.</p>
+            </div>
+            <div className="mt-6 grid gap-4 md:grid-cols-3">
+              {audience.topics.map((topic, index) => (
+                <article key={topic.title} className="rounded-xl border border-[#D3E1DF] bg-[#FCFAF6] p-5">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#D9EFEC] text-xs font-bold text-[#177A7A]">{index + 1}</span>
+                  <h3 className="mt-4 text-sm font-bold text-[#242522]">{topic.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#55564F]">{topic.description}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="container-page">
         <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-subtle mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6F7068]">

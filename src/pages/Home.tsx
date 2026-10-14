@@ -38,16 +38,10 @@ export function Home() {
   return (
     <div className="space-y-16 sm:space-y-24 pb-20">
       {/* ── 1. Hero Section ── */}
-      <section className="relative pt-8 sm:pt-14 pb-12 sm:pb-20 border-b border-[#E2DDD3]">
+      <section className="site-hero relative border-b border-white/10 py-12 sm:py-20 lg:py-24">
         <div className="container-page">
           <div className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
             <div>
-              {/* Plain-language reassurance pill */}
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#DED8CB] bg-[#FCFAF6] px-3.5 py-1 text-xs font-semibold text-[#52685A] shadow-subtle mb-6">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#52685A]" />
-                <span>Free & Confidential • No Referral Required</span>
-              </div>
-
               {/* Main Heading */}
               <h1 className="text-4xl font-bold tracking-tight text-[#242522] sm:text-5xl lg:text-6xl leading-[1.15]">
                 Find a clinical trial that could help you or your family —{" "}
@@ -55,7 +49,7 @@ export function Home() {
               </h1>
 
               {/* Subheading */}
-              <p className="mt-5 max-w-xl text-base sm:text-lg text-[#55564F] leading-relaxed">
+              <p className="hero-copy mt-5 max-w-xl text-base leading-relaxed sm:text-lg">
                 Clinical trials are medical studies testing promising new treatments. We help patients across India find active cancer and rare disease trials, check if they qualify, and connect with research doctors — completely free of charge.
               </p>
 
@@ -63,35 +57,35 @@ export function Home() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
                   to={user ? ctaRoute : "/clinical-trials"}
-                  className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-sm font-semibold text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] hover:-translate-y-0.5"
+                  className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl bg-teal px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_28px_rgba(0,167,160,0.3)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-teal-600"
                 >
                   <span>{user ? "Go to Dashboard" : "Search Active Trials Directory"}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link
                   to={user ? "/clinical-trials" : "/patient-portal"}
-                  className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] px-6 py-3.5 text-sm font-semibold text-[#242522] transition-all duration-150 hover:bg-[#EEEAE0] hover:border-[#CFC7B7]"
+                  className="focus-ring inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white transition-all duration-200 hover:bg-white/15"
                 >
                   <span>{user ? "Browse Trials Directory" : "Free Patient Navigator Support"}</span>
                 </Link>
               </div>
 
               {/* Quick credential signal */}
-              <div className="mt-8 pt-6 border-t border-[#E2DDD3] flex flex-wrap items-center gap-6 text-xs text-[#6F7068]">
+              <div className="mt-8 flex flex-wrap items-center gap-6 border-t border-white/15 pt-6 text-xs text-white/75">
                 <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-[#52685A]" />
+                  <ShieldCheck className="h-4 w-4 text-[#67DDD1]" />
                   <span>Institutional Ethics Committee (IEC) Reviewed</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <Stethoscope className="h-4 w-4 text-[#52685A]" />
+                  <Stethoscope className="h-4 w-4 text-[#67DDD1]" />
                   <span>Doctor & Researcher Collaborative Network</span>
                 </div>
               </div>
 
               {/* Professional pathway link */}
-              <p className="mt-4 text-xs text-[#6F7068]">
+              <p className="mt-4 text-xs text-white/75">
                 Are you a doctor, researcher, or trial sponsor?{" "}
-                <Link to="/membership" className="font-semibold text-[#52685A] underline hover:text-[#242522]">
+                <Link to="/membership" className="font-semibold text-[#67DDD1] underline decoration-white/30 underline-offset-4 hover:text-white">
                   Explore investigator & site partnerships &rarr;
                 </Link>
               </p>
@@ -101,7 +95,7 @@ export function Home() {
             <div className="relative">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-4">
-                  <div className="overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-subtle">
+                  <div className="site-hero-card overflow-hidden rounded-2xl border p-1.5">
                     <img
                       src={HERO_IMAGES[0]}
                       alt="Clinical research team at work"
@@ -109,7 +103,7 @@ export function Home() {
                       loading="lazy"
                     />
                   </div>
-                  <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-subtle">
+                  <div className="site-hero-card rounded-2xl border p-5">
                     <p className="text-xl font-bold text-[#242522] tracking-tight">100% Free</p>
                     <p className="mt-1 text-xs font-medium text-[#6F7068] uppercase tracking-wider">
                       Patient Search & Guidance
@@ -118,8 +112,8 @@ export function Home() {
                 </div>
 
                 <div className="mt-6 space-y-4">
-                  <div className="rounded-2xl border border-[#DED8CB] bg-[#EEEAE0] p-5 shadow-subtle">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-3">
+                  <div className="site-hero-card rounded-2xl border p-5">
+                    <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-[#67DDD1]">
                       <HeartHandshake className="h-5 w-5" />
                     </div>
                     <p className="text-sm font-bold text-[#242522]">Personal Guidance</p>
@@ -127,7 +121,7 @@ export function Home() {
                       Compassionate help understanding reports and trial eligibility.
                     </p>
                   </div>
-                  <div className="overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-subtle">
+                  <div className="site-hero-card overflow-hidden rounded-2xl border p-1.5">
                     <img
                       src={HERO_IMAGES[1]}
                       alt="Medical laboratory testing"
