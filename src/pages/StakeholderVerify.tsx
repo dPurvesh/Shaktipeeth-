@@ -225,10 +225,10 @@ export function StakeholderVerify() {
               </label>
               <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                 {[
-                  { id: "Doctor / Investigator", label: "Principal Investigator", icon: Stethoscope },
-                  { id: "Pharma Company", label: "Biopharma Sponsor", icon: FlaskConical },
-                  { id: "CRO", label: "Contract Research (CRO)", icon: Building2 },
-                  { id: "Patient Advocate", label: "Patient Advocate / Org", icon: HeartHandshake },
+                  { id: "Doctor / Investigator", label: "Doctor / Researcher", icon: Stethoscope },
+                  { id: "Pharma Company", label: "Pharma Company", icon: FlaskConical },
+                  { id: "CRO", label: "CRO", icon: Building2 },
+                  { id: "Patient Advocate", label: "Patient Advocate", icon: HeartHandshake },
                 ].map(({ id, label, icon: Icon }) => (
                   <label
                     key={id}

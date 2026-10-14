@@ -82,10 +82,10 @@ export function StakeholderLogin() {
                 defaultValue="Doctor"
                 {...loginForm.register("role")}
               >
-                <option value="Doctor">Principal Investigator / Oncologist</option>
-                <option value="Pharma Company">Biopharma Sponsor</option>
-                <option value="CRO">Contract Research Organization (CRO)</option>
-                <option value="Patient Advocate">Patient Advocate / Navigator</option>
+                <option value="Doctor">Doctor / Researcher</option>
+                <option value="Pharma Company">Pharma Company</option>
+                <option value="CRO">CRO</option>
+                <option value="Patient Advocate">Patient Advocate</option>
               </select>
               {loginForm.formState.errors.role && (
                 <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.role.message}</p>
