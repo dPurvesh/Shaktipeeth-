@@ -487,15 +487,28 @@ export async function fetchApplicantSubmissions(email: string, _type?: string) {
 
 export async function fetchPharmaApplications(email: string) {
   const client = assertSupabase();
-  const { data, error } = await client
-    .from("trial_applications")
-    // Pharma reviewers receive only the minimum patient data needed to assess
-    // eligibility. Medical documents, contact numbers, and treatment history
-    // remain available to the Admin review team only.
-    .select("id, trial_id, trial_title, patient_name, patient_email, doctor_name, applicant_email, cancer_type, cancer_stage, status, rejection_reason, created_at")
-    .eq("pharma_email", email)
+  const cleanEmail = email.trim().toLowerCase();
+
+  // Try secure blinded view first (migration 0005)
+  const { data: viewData, error: viewError } = await client
+    .from("pharma_trial_applications_view")
+    .select("*")
+    .ilike("pharma_email", cleanEmail)
     .in("status", ["Pending Pharma Acceptance", "Accepted", "Rejected by Pharma", "Withdrawn"])
     .order("created_at", { ascending: false });
+
+  if (!viewError && viewData) {
+    return viewData.map(mapDbAppToModel);
+  }
+
+  // Fallback to base table if view not yet created
+  const { data, error } = await client
+    .from("trial_applications")
+    .select("id, trial_id, trial_title, patient_name, patient_email, doctor_name, applicant_email, cancer_type, cancer_stage, status, rejection_reason, created_at")
+    .ilike("pharma_email", cleanEmail)
+    .in("status", ["Pending Pharma Acceptance", "Accepted", "Rejected by Pharma", "Withdrawn"])
+    .order("created_at", { ascending: false });
+
   if (error) throw error;
   return data.map(mapDbAppToModel);
 }
@@ -875,7 +888,10 @@ export async function changeUserPassword(newPassword: string) {
 export async function uploadDocument(file: File, bucket = 'documents') {
   const client = assertSupabase();
   const { data: userData } = await client.auth.getUser();
-  if (!userData.user) throw new Error("Must be logged in to upload documents.");
+  if (!userData?.user) {
+    // Graceful fallback for onboarding / pre-auth uploads to use the allowed verifications/ folder
+    return uploadAnonymousDocument(file, bucket);
+  }
   
   const fileExt = file.name.split('.').pop();
   const fileName = `${userData.user.id}/${Math.random().toString(36).substring(2)}.${fileExt}`;
@@ -904,8 +920,7 @@ export async function uploadAnonymousDocument(file: File, bucket = 'documents') 
     });
   }
   
-  const { data: pubData } = client.storage.from(bucket).getPublicUrl(data.path);
-  return pubData?.publicUrl || data.path;
+  return data.path;
 }
 
 export function extractStoragePath(pathOrUrl: string, bucket = 'documents'): string {
@@ -1748,19 +1763,29 @@ export async function inviteDoctorByCode(patientEmail: string, doctorCode: strin
   const cleanCode = doctorCode.trim().toUpperCase();
   const cleanPatientEmail = patientEmail.trim();
 
-  const { data, error: codeErr } = await client
-    .from("doctor_codes")
-    .select("doctor_email")
-    .ilike("doctor_code", cleanCode)
-    .maybeSingle();
+  let targetDoctorEmail = "";
 
-  if (codeErr || !data) throw new Error("Invalid Doctor Code. Please check and try again.");
+  // 1. Try secure RPC lookup first
+  const { data: rpcData, error: rpcErr } = await client.rpc("lookup_doctor_code", { p_code: cleanCode });
+  if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0 && rpcData[0]?.doctor_email) {
+    targetDoctorEmail = rpcData[0].doctor_email;
+  } else {
+    // 2. Fallback to direct query if migration 0005 is pending
+    const { data, error: codeErr } = await client
+      .from("doctor_codes")
+      .select("doctor_email")
+      .ilike("doctor_code", cleanCode)
+      .maybeSingle();
+
+    if (codeErr || !data) throw new Error("Invalid Doctor Code. Please check and try again.");
+    targetDoctorEmail = data.doctor_email;
+  }
 
   const { data: existing } = await client
     .from("patient_doctor_connections")
     .select("id")
     .ilike("patient_email", cleanPatientEmail)
-    .ilike("doctor_email", data.doctor_email)
+    .ilike("doctor_email", targetDoctorEmail)
     .maybeSingle();
 
   if (existing) {
@@ -1769,7 +1794,7 @@ export async function inviteDoctorByCode(patientEmail: string, doctorCode: strin
 
   const { error } = await client.from("patient_doctor_connections").insert({
     patient_email: cleanPatientEmail,
-    doctor_email: data.doctor_email,
+    doctor_email: targetDoctorEmail,
     status: "Pending"
   });
   if (error) throw error;
@@ -2243,19 +2268,29 @@ export async function inviteAdvocateByCode(patientEmail: string, advocateCode: s
   const cleanCode = advocateCode.trim().toUpperCase();
   const cleanPatientEmail = patientEmail.trim();
 
-  const { data, error: codeErr } = await client
-    .from("patient_advocate_codes")
-    .select("advocate_email")
-    .ilike("advocate_code", cleanCode)
-    .maybeSingle();
+  let targetAdvocateEmail = "";
 
-  if (codeErr || !data) throw new Error("Invalid Advocate Code. Please check and try again.");
+  // 1. Try secure RPC lookup first
+  const { data: rpcData, error: rpcErr } = await client.rpc("lookup_advocate_code", { p_code: cleanCode });
+  if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0 && rpcData[0]?.advocate_email) {
+    targetAdvocateEmail = rpcData[0].advocate_email;
+  } else {
+    // 2. Fallback to direct query if migration 0005 is pending
+    const { data, error: codeErr } = await client
+      .from("patient_advocate_codes")
+      .select("advocate_email")
+      .ilike("advocate_code", cleanCode)
+      .maybeSingle();
+
+    if (codeErr || !data) throw new Error("Invalid Advocate Code. Please check and try again.");
+    targetAdvocateEmail = data.advocate_email;
+  }
 
   const { data: existing } = await client
     .from("patient_advocate_connections")
     .select("id")
     .ilike("patient_email", cleanPatientEmail)
-    .ilike("advocate_email", data.advocate_email)
+    .ilike("advocate_email", targetAdvocateEmail)
     .maybeSingle();
 
   if (existing) {
@@ -2264,12 +2299,12 @@ export async function inviteAdvocateByCode(patientEmail: string, advocateCode: s
 
   const { error } = await client.from("patient_advocate_connections").insert({
     patient_email: cleanPatientEmail,
-    advocate_email: data.advocate_email,
+    advocate_email: targetAdvocateEmail,
     status: "Pending",
   });
   if (error) throw error;
   
-  await logAuditEvent("PA_CONNECTION_REQUEST", cleanPatientEmail, data.advocate_email, { status: "Pending" });
+  await logAuditEvent("PA_CONNECTION_REQUEST", cleanPatientEmail, targetAdvocateEmail, { status: "Pending" });
 }
 
 export async function fetchAdvocatePatientConnections(advocateEmail: string) {
@@ -2404,35 +2439,44 @@ export async function sendDoctorRecommendation(payload: {
   const client = assertSupabase();
   const cleanCode = payload.doctorCode.trim().toUpperCase();
 
-  // Validate the doctor code exists
-  const { data: docData, error: codeErr } = await client
-    .from("doctor_codes")
-    .select("doctor_email")
-    .ilike("doctor_code", cleanCode)
-    .maybeSingle();
-  if (codeErr || !docData) throw new Error("Invalid Doctor Code. Please check and try again.");
-
-  // Look up doctor name if not provided
+  let targetDoctorEmail = "";
   let doctorName = payload.doctorName || "";
-  if (!doctorName) {
-    try {
-      const { data: doc } = await client
-        .from("doctor_verifications")
-        .select("doctor_name")
-        .ilike("email", docData.doctor_email)
-        .maybeSingle();
-      if (doc?.doctor_name) {
-        doctorName = doc.doctor_name;
-      } else {
-        const { data: sv } = await client
-          .from("stakeholder_verifications")
-          .select("full_name")
-          .ilike("email", docData.doctor_email)
+
+  // 1. Try secure RPC lookup first
+  const { data: rpcData, error: rpcErr } = await client.rpc("lookup_doctor_code", { p_code: cleanCode });
+  if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0 && rpcData[0]?.doctor_email) {
+    targetDoctorEmail = rpcData[0].doctor_email;
+    if (!doctorName) doctorName = rpcData[0].doctor_name;
+  } else {
+    // 2. Fallback to direct query if migration 0005 is pending
+    const { data: docData, error: codeErr } = await client
+      .from("doctor_codes")
+      .select("doctor_email")
+      .ilike("doctor_code", cleanCode)
+      .maybeSingle();
+    if (codeErr || !docData) throw new Error("Invalid Doctor Code. Please check and try again.");
+    targetDoctorEmail = docData.doctor_email;
+
+    if (!doctorName) {
+      try {
+        const { data: doc } = await client
+          .from("doctor_verifications")
+          .select("doctor_name")
+          .ilike("email", targetDoctorEmail)
           .maybeSingle();
-        doctorName = sv?.full_name || docData.doctor_email;
+        if (doc?.doctor_name) {
+          doctorName = doc.doctor_name;
+        } else {
+          const { data: sv } = await client
+            .from("stakeholder_verifications")
+            .select("full_name")
+            .ilike("email", targetDoctorEmail)
+            .maybeSingle();
+          doctorName = sv?.full_name || targetDoctorEmail;
+        }
+      } catch {
+        doctorName = targetDoctorEmail;
       }
-    } catch {
-      doctorName = docData.doctor_email;
     }
   }
 

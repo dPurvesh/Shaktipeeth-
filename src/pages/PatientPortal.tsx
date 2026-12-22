@@ -2241,11 +2241,9 @@ Generated on: ${new Date().toLocaleString()}
                       {loginForm.formState.errors.password && (
                         <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
                       )}
-                      {import.meta.env.DEV && (
-                        <p className="mt-2 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
-                          Dev Default Password: <span className="font-mono font-medium">123456</span>
-                        </p>
-                      )}
+                      <p className="mt-2 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
+                        Demo Default Password: <span className="font-mono font-medium">123456</span>
+                      </p>
                     </div>
                   </div>
 

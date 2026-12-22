@@ -9,9 +9,11 @@ import { useApp } from "../context/AppContext";
 export function TrialDetail() {
   const { trialId } = useParams();
   const navigate = useNavigate();
-  const { trials, applyToTrial, user, showToast } = useApp();
+  const { trials, user, showToast } = useApp();
   const [documentName, setDocumentName] = useState("");
   const trial = trials.find((item) => item.id === trialId);
+
+  const isDoctor = user?.role === "Doctor";
 
   if (!trial) {
     return (
@@ -202,27 +204,41 @@ export function TrialDetail() {
                 </div>
               )}
               
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!user) {
-                    navigate("/patient-portal");
-                  } else if (user.role === "Patient") {
-                    try {
-                      await toggleTrialBookmark(trial.id, true);
-                      showToast("Trial protocol bookmarked to your portal.", "success");
-                    } catch (e) {
-                      showToast("Failed to save trial.", "error");
-                    }
-                  } else {
-                    applyToTrial(trial);
-                  }
-                }}
-                className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#242522] px-5 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632]"
-              >
-                <Bookmark className="h-4 w-4" aria-hidden="true" />
-                <span>{user?.role === "Patient" ? "Bookmark Protocol" : "Submit Investigator Application"}</span>
-              </button>
+              {isDoctor ? (
+                <button
+                  type="button"
+                  onClick={() => navigate("/stakeholder-dashboard")}
+                  className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#52685A] px-5 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#3D4F43]"
+                >
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  <span>Enroll Connected Patient (Doctor Portal)</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!user) {
+                        navigate("/patient-portal");
+                      } else {
+                        try {
+                          await toggleTrialBookmark(trial.id, true);
+                          showToast("Trial protocol bookmarked to your portal.", "success");
+                        } catch (e) {
+                          showToast("Failed to save trial.", "error");
+                        }
+                      }
+                    }}
+                    className="focus-ring mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#242522] px-5 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632]"
+                  >
+                    <Bookmark className="h-4 w-4" aria-hidden="true" />
+                    <span>Bookmark Protocol</span>
+                  </button>
+                  <p className="mt-3 text-[11px] leading-relaxed text-[#6F7068] text-center">
+                    Clinical trial applications must be submitted by your connected oncologist. Bookmark this protocol to discuss it during consultation.
+                  </p>
+                </>
+              )}
             </div>
             
             <DataNotice />
