@@ -1,9 +1,10 @@
-import { ArrowRight, HeartHandshake, ShieldCheck, Stethoscope, Search, FileCheck2, UserCheck } from "lucide-react";
+import { ArrowRight, HeartHandshake, ShieldCheck, Stethoscope, Search, FileCheck2, UserCheck, ImageOff } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import {
   focusAreas,
-  newsItems,
+  newsItems as fallbackNewsItems,
   stats,
   whatWeDo,
 } from "../data";
@@ -22,6 +23,41 @@ const FEATURE_IMAGES = [
 
 export function Home() {
   const { user } = useApp();
+  const [liveNews, setLiveNews] = useState<Array<{
+    id: string;
+    title: string;
+    category: string;
+    date: string;
+    summary: string;
+    image?: string;
+  }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    import("../lib/supabaseApi")
+      .then(({ fetchNewsItems }) => fetchNewsItems())
+      .then((items) => {
+        if (!active || !Array.isArray(items) || items.length === 0) return;
+        setLiveNews(
+          items.slice(0, 3).map((item: any) => ({
+            id: item.id,
+            title: item.title,
+            category: item.category || "Update",
+            date: item.date || "",
+            summary: item.tagline || item.description || item.excerpt || item.summary || "",
+            image: item.imageUrl || item.image || "",
+          })),
+        );
+      })
+      .catch(() => {
+        // Keep fallback news items if backend is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayedNews = liveNews.length > 0 ? liveNews : fallbackNewsItems;
 
   const getDashboardRoute = () => {
     if (!user) return "/patient-portal";
@@ -303,18 +339,24 @@ export function Home() {
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {newsItems.map((item) => (
+          {displayedNews.map((item) => (
             <article
               key={item.id}
               className="card-warm-hover overflow-hidden flex flex-col"
             >
               <div className="overflow-hidden border-b border-[#EEEAE0]">
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  className="h-44 w-full object-cover"
-                  loading="lazy"
-                />
+                {item.image ? (
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    className="h-44 w-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="h-44 w-full grid place-items-center bg-[#EAEFEA] text-[#52685A]">
+                    <ImageOff className="h-7 w-7" aria-hidden="true" />
+                  </div>
+                )}
               </div>
               <div className="p-5 flex-1 flex flex-col justify-between">
                 <div>

@@ -1,9 +1,10 @@
 import { Menu, X, Languages, LogOut, ChevronDown, LayoutDashboard, Settings } from "lucide-react";
-import { Fragment, useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { navItems } from "../data";
 import { Logo } from "./Logo";
+import { ADMIN_PATH } from "../constants/routes";
 
 const compactHindiLabels: Record<string, string> = {
   Home: "होम",
@@ -71,9 +72,16 @@ export function Header() {
   }, []);
 
   const desktopLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `focus-ring relative px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
+    `focus-ring relative inline-flex h-9 items-center px-3 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
       isActive
-        ? "text-[#242522] font-semibold after:absolute after:bottom-[-2px] after:left-3 after:right-3 after:h-[1.5px] after:bg-[#52685A] after:rounded-full"
+        ? "text-[#242522] font-semibold after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[1.5px] after:bg-[#52685A] after:rounded-full"
+        : "text-[#6F7068] hover:text-[#242522]"
+    }`;
+
+  const desktopDropdownClass = (active: boolean) =>
+    `focus-ring relative inline-flex h-9 items-center gap-1 px-3 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
+      active
+        ? "text-[#242522] font-semibold after:absolute after:bottom-0 after:left-3 after:right-3 after:h-[1.5px] after:bg-[#52685A] after:rounded-full"
         : "text-[#6F7068] hover:text-[#242522]"
     }`;
 
@@ -88,7 +96,7 @@ export function Header() {
 
   const getDashboardRoute = () => {
     if (!user) return "/";
-    if (user.role === "Admin") return "/admin";
+    if (user.role === "Admin") return ADMIN_PATH;
     if (user.role === "Doctor") return "/doctor-dashboard";
     if (user.role === "Patient Advocate") return "/advocate-dashboard";
     if (user.role === "CRO") return "/cro-dashboard";
@@ -110,65 +118,67 @@ export function Header() {
       <div className="container-page flex h-18 min-h-[4.5rem] items-center justify-between gap-6 py-2">
         <Logo />
         
-        {/* Desktop Navigation */}
-        {!location.pathname.startsWith("/admin") && (
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 xl:flex">
+        {/* Desktop Navigation — plain links grouped together, dropdowns grouped together */}
+        {!location.pathname.startsWith(ADMIN_PATH) && (
+          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
             {primaryNavItems.map((item) => (
-              <Fragment key={item.href}>
-                <NavLink to={item.href} className={desktopLinkClass}>
-                  {labelFor(item.label)}
-                </NavLink>
-                {item.href === "/about" && (
-                  <div className="relative" ref={resourceRef}>
-                    <button
-                      type="button"
-                      onClick={() => setShowResourceDropdown(!showResourceDropdown)}
-                      aria-expanded={showResourceDropdown}
-                      className={`focus-ring flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
-                        showResourceDropdown || location.pathname === "/resources"
-                          ? "text-[#242522] font-semibold"
-                          : "text-[#6F7068] hover:text-[#242522]"
-                      }`}
-                    >
-                      <span>{language === "Hindi" ? "संसाधन" : "Resources"}</span>
-                      <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showResourceDropdown ? "rotate-180" : ""}`} />
-                    </button>
-                    {showResourceDropdown && (
-                      <div className="absolute left-0 mt-2 w-72 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
-                        <NavLink to="/resources?audience=patients" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
-                          <span className="block font-semibold text-[#242522]">For Patients & Families</span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed">Trial basics, consent, rights, safety and screening guidance.</span>
-                        </NavLink>
-                        <NavLink to="/resources?audience=investigators" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
-                          <span className="block font-semibold text-[#242522]">For Doctors & Investigators</span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed">GCP, safety reporting, site readiness and feasibility tools.</span>
-                        </NavLink>
-                        <NavLink to="/resources?audience=organizations" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
-                          <span className="block font-semibold text-[#242522]">For Hospitals, Sponsors & CROs</span>
-                          <span className="mt-0.5 block text-[11px] leading-relaxed">Regulatory, quality, data and partnership resources.</span>
-                        </NavLink>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </Fragment>
+              <NavLink key={item.href} to={item.href} className={desktopLinkClass}>
+                {labelFor(item.label)}
+              </NavLink>
             ))}
-            
+
+            {/* Resources Dropdown */}
+            <div className="relative" ref={resourceRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowResourceDropdown((prev) => !prev);
+                  setShowMemberDropdown(false);
+                  setShowLoginDropdown(false);
+                }}
+                aria-expanded={showResourceDropdown}
+                className={desktopDropdownClass(showResourceDropdown || location.pathname === "/resources")}
+              >
+                <span>{language === "Hindi" ? "संसाधन" : "Resources"}</span>
+                <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showResourceDropdown ? "rotate-180" : ""}`} />
+              </button>
+              {showResourceDropdown && (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
+                  <NavLink to="/resources?audience=patients" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                    <span className="block font-semibold text-[#242522]">For Patients &amp; Families</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed">Trial basics, consent, rights, safety and screening guidance.</span>
+                  </NavLink>
+                  <NavLink to="/resources?audience=investigators" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                    <span className="block font-semibold text-[#242522]">For Doctors &amp; Investigators</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed">GCP, safety reporting, site readiness and feasibility tools.</span>
+                  </NavLink>
+                  <NavLink to="/resources?audience=organizations" onClick={() => setShowResourceDropdown(false)} className="block rounded-lg px-3.5 py-2.5 text-xs font-medium text-[#55564F] transition-colors hover:bg-[#F2EFE7] hover:text-[#242522]">
+                    <span className="block font-semibold text-[#242522]">For Hospitals, Sponsors &amp; CROs</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed">Regulatory, quality, data and partnership resources.</span>
+                  </NavLink>
+                </div>
+              )}
+            </div>
+
             {/* Membership & Partners Dropdown */}
             <div className="relative" ref={memberRef}>
               <button
-                onClick={() => setShowMemberDropdown(!showMemberDropdown)}
-                className={`focus-ring flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium tracking-normal transition-colors duration-150 ${
-                  showMemberDropdown || location.pathname === "/membership" || location.pathname === "/partners"
-                    ? "text-[#242522] font-semibold"
-                    : "text-[#6F7068] hover:text-[#242522]"
-                }`}
+                type="button"
+                onClick={() => {
+                  setShowMemberDropdown((prev) => !prev);
+                  setShowResourceDropdown(false);
+                  setShowLoginDropdown(false);
+                }}
+                aria-expanded={showMemberDropdown}
+                className={desktopDropdownClass(
+                  showMemberDropdown || location.pathname === "/membership" || location.pathname === "/partners",
+                )}
               >
-                <span>{language === "Hindi" ? "सदस्यता और भागीदार" : "Membership & Partners"}</span>
+                <span>{language === "Hindi" ? "सदस्यता और भागीदार" : "Membership"}</span>
                 <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showMemberDropdown ? "rotate-180" : ""}`} />
               </button>
               {showMemberDropdown && (
-                <div className="absolute left-0 mt-2 w-56 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
                   <NavLink
                     to="/membership"
                     onClick={() => setShowMemberDropdown(false)}
@@ -197,29 +207,31 @@ export function Header() {
           </nav>
         )}
         
-        {/* Right side controls */}
+        {/* Right side controls — matching h-9 rounded-xl height & shape */}
         <div className="hidden items-center gap-2.5 xl:flex">
           <button
             type="button"
-            className="focus-ring grid h-9 w-9 place-items-center rounded-xl border border-[#DED8CB] bg-[#FCFAF6] text-[#55564F] transition-all hover:border-[#CFC7B7] hover:text-[#242522]"
+            className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] px-3.5 text-xs font-semibold text-[#55564F] transition-all hover:border-[#CFC7B7] hover:text-[#242522]"
             onClick={() => setLanguage(language === "English" ? "Hindi" : "English")}
             title="Toggle language"
             aria-label="Toggle language"
           >
-            <Languages className="h-4 w-4" aria-hidden="true" />
+            <Languages className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{language === "English" ? "EN" : "हि"}</span>
           </button>
 
           {user ? (
             <div className="relative" ref={userRef}>
               <button
+                type="button"
                 onClick={() => setShowUserDropdown(!showUserDropdown)}
-                className="focus-ring flex items-center gap-2.5 rounded-full border border-[#DED8CB] bg-[#FCFAF6] p-1 pr-3.5 transition-all hover:border-[#CFC7B7] hover:shadow-subtle"
+                className="focus-ring inline-flex h-9 items-center gap-2 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] pl-1.5 pr-3 transition-all hover:border-[#CFC7B7] hover:shadow-subtle"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EAEFEA] text-xs font-semibold text-[#52685A]">
+                <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EAEFEA] text-[11px] font-semibold text-[#52685A]">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
-                <span className="text-xs font-medium text-[#242522] max-w-[100px] truncate">{user.name}</span>
-                <ChevronDown className={`h-3 w-3 text-[#6F7068] transition-transform duration-200 ${showUserDropdown ? "rotate-180" : ""}`} />
+                <span className="text-xs font-semibold text-[#242522] max-w-[110px] truncate">{user.name}</span>
+                <ChevronDown className={`h-3.5 w-3.5 text-[#6F7068] transition-transform duration-200 ${showUserDropdown ? "rotate-180" : ""}`} />
               </button>
               {showUserDropdown && (
                 <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-dropdown animate-in fade-in slide-in-from-top-1 duration-150">
@@ -266,8 +278,13 @@ export function Header() {
           ) : (
             <div className="relative" ref={loginRef}>
               <button
-                onClick={() => setShowLoginDropdown(!showLoginDropdown)}
-                className="focus-ring flex items-center gap-1.5 rounded-xl bg-[#242522] px-4 py-2 text-xs font-semibold tracking-wide text-[#FCFAF6] transition-all hover:bg-[#343632]"
+                type="button"
+                onClick={() => {
+                  setShowLoginDropdown((prev) => !prev);
+                  setShowResourceDropdown(false);
+                  setShowMemberDropdown(false);
+                }}
+                className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#242522] px-4 text-xs font-semibold tracking-wide text-[#FCFAF6] transition-all hover:bg-[#343632]"
               >
                 <span>{language === "Hindi" ? "लॉगिन" : "Sign In / Portals"}</span>
                 <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${showLoginDropdown ? "rotate-180" : ""}`} />
@@ -323,7 +340,7 @@ export function Header() {
             className="absolute right-0 top-0 bottom-0 w-[85%] max-w-sm flex flex-col bg-[#FCFAF6] px-6 py-20 outline-none shadow-modal overflow-y-auto animate-in slide-in-from-right-full duration-200"
           >
             <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
-              {!location.pathname.startsWith("/admin") && (
+              {!location.pathname.startsWith(ADMIN_PATH) && (
                 <>
                   {primaryNavItems.map((item) => (
                     <NavLink key={item.href} to={item.href} className={mobileLinkClass} onClick={() => setOpen(false)}>

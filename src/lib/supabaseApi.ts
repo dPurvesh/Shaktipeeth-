@@ -754,12 +754,13 @@ export async function deleteTrialRecord(trialId: string) {
   }
 }
 
-export async function signUpPatient(payload: PatientRegistrationPayload) {
+export async function signUpPatient(payload: PatientRegistrationPayload): Promise<{ userId: string | null; needsEmailVerification: boolean }> {
   const client = assertSupabase();
   const { data, error } = await client.auth.signUp({
-    email: payload.email,
+    email: payload.email.trim().toLowerCase(),
     password: payload.password || "123456",
     options: {
+      emailRedirectTo: `${window.location.origin}/verify-email`,
       data: {
         full_name: payload.name,
         role: "Patient",
@@ -770,7 +771,7 @@ export async function signUpPatient(payload: PatientRegistrationPayload) {
   if (error) {
     const message = error.message.toLowerCase();
     if (message.includes("rate limit") || message.includes("too many requests")) {
-      throw new Error("Supabase has rate-limited email signup requests. Wait a minute and try again, or disable email confirmations for local testing.");
+      throw new Error("Supabase has rate-limited email signup requests. Wait a minute and try again, or configure custom SMTP.");
     }
 
     if (message.includes("already registered") || message.includes("user already exists")) {
@@ -780,15 +781,19 @@ export async function signUpPatient(payload: PatientRegistrationPayload) {
     throw error;
   }
 
-  return data.user?.id ?? null;
+  return {
+    userId: data.user?.id ?? null,
+    needsEmailVerification: Boolean(data.user && !data.session),
+  };
 }
 
-export async function signUpStakeholder(payload: StakeholderVerificationPayload) {
+export async function signUpStakeholder(payload: StakeholderVerificationPayload): Promise<{ userId: string | null; needsEmailVerification: boolean }> {
   const client = assertSupabase();
   const { data, error } = await client.auth.signUp({
-    email: payload.email,
+    email: payload.email.trim().toLowerCase(),
     password: payload.password || "123456",
     options: {
+      emailRedirectTo: `${window.location.origin}/verify-email`,
       data: {
         full_name: payload.doctorName || "Stakeholder",
         role: payload.roleType === "Doctor / Investigator" ? "Doctor" : payload.roleType,
@@ -799,7 +804,7 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
   if (error) {
     const message = error.message.toLowerCase();
     if (message.includes("rate limit") || message.includes("too many requests")) {
-      throw new Error("Supabase has rate-limited signup requests. Wait a minute and try again, or disable email confirmations for local testing.");
+      throw new Error("Supabase has rate-limited signup requests. Wait a minute and try again, or configure custom SMTP.");
     }
 
     if (message.includes("already registered") || message.includes("user already exists")) {
@@ -809,7 +814,61 @@ export async function signUpStakeholder(payload: StakeholderVerificationPayload)
     throw error;
   }
 
-  return data.user?.id ?? null;
+  return {
+    userId: data.user?.id ?? null,
+    needsEmailVerification: Boolean(data.user && !data.session),
+  };
+}
+
+export async function verifySignupOtp(email: string, token: string): Promise<AuthenticatedUser> {
+  const client = assertSupabase();
+  const cleanEmail = email.trim().toLowerCase();
+  const { data, error } = await client.auth.verifyOtp({
+    email: cleanEmail,
+    token: token.trim(),
+    type: "signup",
+  });
+
+  if (error) {
+    const message = error.message.toLowerCase();
+    if (message.includes("expired") || message.includes("invalid")) {
+      throw new Error("This verification code is invalid or expired. Please check the code or request a new one.");
+    }
+    throw error;
+  }
+
+  const authUser = data.user;
+  if (!authUser) {
+    throw new Error("Verification completed, but no user session was returned. Please sign in.");
+  }
+
+  const rawRole = String(authUser.app_metadata?.role ?? authUser.user_metadata?.role ?? "Patient");
+  const normalizedRole = (rawRole === "Investigator" ? "Doctor" : rawRole) as Role;
+
+  return {
+    name: String(authUser.user_metadata?.full_name ?? cleanEmail.split("@")[0]),
+    email: authUser.email ?? cleanEmail,
+    role: normalizedRole,
+  };
+}
+
+export async function resendVerificationCode(email: string): Promise<void> {
+  const client = assertSupabase();
+  const { error } = await client.auth.resend({
+    type: "signup",
+    email: email.trim().toLowerCase(),
+    options: {
+      emailRedirectTo: `${window.location.origin}/verify-email`,
+    },
+  });
+
+  if (error) {
+    const message = error.message.toLowerCase();
+    if (message.includes("rate limit") || message.includes("too many requests")) {
+      throw new Error("Please wait a moment before requesting another verification code.");
+    }
+    throw error;
+  }
 }
 
 const AUTHORIZED_ADMIN_EMAIL = "admin@shaktipeeth.com";
@@ -823,27 +882,11 @@ export async function signIn(email: string, password: string, requestedRole: Rol
   const { data, error } = await client.auth.signInWithPassword({ email: cleanEmail, password });
 
   if (error) {
-    // If Admin login fails because user doesn't exist yet in Supabase Auth or password mismatch, attempt auto-registration
-    if (requestedRole === "Admin" && isAuthorizedAdmin) {
-      const { data: signUpData, error: signUpError } = await client.auth.signUp({
-        email: cleanEmail,
-        password,
-        options: {
-          data: {
-            full_name: "Admin Operator",
-            role: "Admin"
-          }
-        }
-      });
-
-      if (!signUpError && signUpData.user) {
-        authUser = signUpData.user;
-      } else {
-        throw error;
-      }
-    } else {
-      throw error;
+    const msg = error.message.toLowerCase();
+    if (msg.includes("email not confirmed")) {
+      throw new Error("EMAIL_NOT_CONFIRMED");
     }
+    throw error;
   } else {
     authUser = data.user;
   }
@@ -2189,12 +2232,13 @@ export async function fetchPatientMedicalDocuments(patientEmail: string) {
 // Mirrors the doctor_codes / patient_doctor_connections pattern
 // ============================================================
 
-export async function signUpAdvocate(payload: AdvocateVerificationPayload) {
+export async function signUpAdvocate(payload: AdvocateVerificationPayload): Promise<{ userId: string | null; needsEmailVerification: boolean }> {
   const client = assertSupabase();
   const { data, error } = await client.auth.signUp({
-    email: payload.email,
+    email: payload.email.trim().toLowerCase(),
     password: payload.password || "123456",
     options: {
+      emailRedirectTo: `${window.location.origin}/verify-email`,
       data: {
         full_name: payload.advocateName || "Patient Advocate",
         role: "Patient Advocate",
@@ -2213,7 +2257,10 @@ export async function signUpAdvocate(payload: AdvocateVerificationPayload) {
     throw error;
   }
 
-  return data.user?.id ?? null;
+  return {
+    userId: data.user?.id ?? null,
+    needsEmailVerification: Boolean(data.user && !data.session),
+  };
 }
 
 export async function getOrGenerateAdvocateCode(email: string): Promise<string> {

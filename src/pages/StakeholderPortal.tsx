@@ -72,7 +72,7 @@ export function StakeholderPortal() {
               </div>
               <div className="mt-8 overflow-hidden rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-1.5 shadow-subtle">
                 <img
-                  src="https://images.unsplash.com/photo-1581093458791-9f3c3250a8b0?auto=format&fit=crop&w=600&q=80"
+                  src="https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=80"
                   alt="Clinical investigator team"
                   className="h-64 w-full object-cover rounded-xl"
                   loading="lazy"

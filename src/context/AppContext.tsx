@@ -11,6 +11,8 @@ import {
   signUpPatient,
   signUpStakeholder,
   signUpAdvocate,
+  verifySignupOtp,
+  resendVerificationCode as resendVerificationCodeApi,
   signOut,
   submitContactMessage as submitContactMessageRecord,
   submitEventRegistration as submitEventRegistrationRecord,
@@ -60,6 +62,7 @@ interface AppContextValue {
   applications: Application[];
   applyToTrial: (trial: Trial) => Promise<boolean>;
   addTrial: (trial: Trial) => Promise<void>;
+  authLoading: boolean;
   deleteTrial: (trialId: string) => Promise<void>;
   dismissToast: (id: string) => void;
   highContrast: boolean;
@@ -72,10 +75,12 @@ interface AppContextValue {
   submitContactMessage: (payload: ContactMessagePayload) => Promise<boolean>;
   submitEventRegistration: (payload: EventRegistrationPayload) => Promise<boolean>;
   submitMembershipApplication: (payload: MembershipApplicationPayload) => Promise<boolean>;
-  submitPatientRegistration: (payload: PatientRegistrationPayload) => Promise<boolean>;
+  submitPatientRegistration: (payload: PatientRegistrationPayload) => Promise<{ ok: boolean; needsEmailVerification: boolean }>;
   submitStakeholderTrialProposal: (payload: StakeholderTrialProposalPayload) => Promise<boolean>;
-  submitStakeholderVerification: (payload: StakeholderVerificationPayload) => Promise<boolean>;
-  submitAdvocateVerification: (payload: AdvocateVerificationPayload) => Promise<boolean>;
+  submitStakeholderVerification: (payload: StakeholderVerificationPayload) => Promise<{ ok: boolean; needsEmailVerification: boolean }>;
+  submitAdvocateVerification: (payload: AdvocateVerificationPayload) => Promise<{ ok: boolean; needsEmailVerification: boolean }>;
+  verifyEmailCode: (email: string, code: string) => Promise<User>;
+  resendVerificationCode: (email: string) => Promise<void>;
   submitTrialInquiry: (payload: TrialInquiryPayload) => Promise<boolean>;
   toasts: Toast[];
   toggleHighContrast: () => void;
@@ -95,6 +100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<"English" | "Hindi">("English");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [applications, setApplications] = useState<Application[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -135,6 +141,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         console.error("Error loading initial app data:", error);
+      } finally {
+        if (active) {
+          setAuthLoading(false);
+        }
       }
     };
 
@@ -180,7 +190,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return true;
       } catch (error) {
         console.error(error);
-        showToast(error instanceof Error ? error.message : "Login failed. Please check your credentials.", "error");
+        const msg = error instanceof Error ? error.message : "";
+        if (msg === "EMAIL_NOT_CONFIRMED") {
+          showToast("Please verify your email with the 6-digit code sent to your inbox before signing in.", "info");
+        } else {
+          showToast(msg || "Login failed. Please check your credentials.", "error");
+        }
         return false;
       }
     },
@@ -288,17 +303,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const submitPatientRegistration = useCallback(
     async (payload: PatientRegistrationPayload) => {
       try {
-        const userId = await signUpPatient(payload);
+        const { userId, needsEmailVerification } = await signUpPatient(payload);
         await submitPatientRegistrationRecord(payload, userId);
+        if (needsEmailVerification) {
+          showToast("We sent a 6-digit verification code to your email.", "info");
+          return { ok: true, needsEmailVerification: true };
+        }
         setUser({ name: payload.name, email: payload.email, role: "Patient" });
         setApplications([]);
         showToast("Patient profile saved in Supabase and consent recorded.", "success");
-        return true;
+        return { ok: true, needsEmailVerification: false };
       } catch (error) {
         console.error(error);
         const message = error instanceof Error ? error.message : "";
         showToast(message || "Patient registration could not be saved.", "error");
-        return false;
+        return { ok: false, needsEmailVerification: false };
       }
     },
     [showToast],
@@ -381,22 +400,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const submitStakeholderVerification = useCallback(
     async (payload: StakeholderVerificationPayload) => {
+      let needsEmailVerification = false;
       try {
-        await signUpStakeholder(payload).catch((error) => {
+        const signupResult = await signUpStakeholder(payload).catch((error) => {
           const message = error instanceof Error ? error.message : "";
           if (!message.toLowerCase().includes("already registered")) {
             throw error;
           }
 
           showToast("Stakeholder login already exists. Saving the verification request anyway.", "info");
+          return null;
         });
+        needsEmailVerification = Boolean(signupResult?.needsEmailVerification);
         await submitStakeholderVerificationRecord(payload);
-        showToast("Verification request submitted. Admin review is required before account activation.", "success");
-        return true;
+        showToast(
+          needsEmailVerification
+            ? "Request saved. Enter the 6-digit code sent to your email to verify your address."
+            : "Verification request submitted. Admin review is required before account activation.",
+          "success",
+        );
+        return { ok: true, needsEmailVerification };
       } catch (error) {
         console.error(error);
         showToast("Could not submit verification request. Please check Supabase policies.", "error");
-        return false;
+        return { ok: false, needsEmailVerification: false };
       }
     },
     [showToast],
@@ -404,22 +431,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const submitAdvocateVerification = useCallback(
     async (payload: AdvocateVerificationPayload) => {
+      let needsEmailVerification = false;
       try {
-        await signUpAdvocate(payload).catch((error) => {
-          const message = error instanceof Error ? error.message : "";
+        const signupResult = await signUpAdvocate(payload).catch((error) => {
+          const message = error.message || "";
           if (!message.toLowerCase().includes("already registered")) {
             throw error;
           }
           showToast("Advocate login already exists. Saving the verification request anyway.", "info");
+          return null;
         });
+        needsEmailVerification = Boolean(signupResult?.needsEmailVerification);
         await submitAdvocateVerificationRecord(payload);
-        showToast("Advocate verification request submitted. Admin review is required before account activation.", "success");
-        return true;
+        showToast(
+          needsEmailVerification
+            ? "Request saved. Enter the 6-digit code sent to your email to verify your address."
+            : "Advocate verification request submitted. Admin review is required before account activation.",
+          "success",
+        );
+        return { ok: true, needsEmailVerification };
       } catch (error) {
         console.error(error);
         showToast("Could not submit advocate verification request. Please check Supabase policies.", "error");
-        return false;
+        return { ok: false, needsEmailVerification: false };
       }
+    },
+    [showToast],
+  );
+
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string) => {
+      const verifiedUser = await verifySignupOtp(email, code);
+      if (verifiedUser.role === "Patient") {
+        setUser(verifiedUser);
+        setApplications([]);
+      }
+      showToast("Email verified successfully.", "success");
+      return verifiedUser;
+    },
+    [showToast],
+  );
+
+  const resendVerificationCode = useCallback(
+    async (email: string) => {
+      await resendVerificationCodeApi(email);
+      showToast("Verification code sent.", "info");
     },
     [showToast],
   );
@@ -429,6 +485,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applications,
       applyToTrial,
       addTrial,
+      authLoading,
       deleteTrial,
       dismissToast,
       highContrast,
@@ -445,6 +502,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       submitStakeholderTrialProposal,
       submitStakeholderVerification,
       submitAdvocateVerification,
+      verifyEmailCode,
+      resendVerificationCode,
       submitTrialInquiry,
       toasts,
       toggleHighContrast: () => setHighContrast((current) => !current),
@@ -457,6 +516,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applications,
       applyToTrial,
       addTrial,
+      authLoading,
       deleteTrial,
       dismissToast,
       highContrast,
@@ -471,6 +531,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       submitStakeholderTrialProposal,
       submitStakeholderVerification,
       submitAdvocateVerification,
+      verifyEmailCode,
+      resendVerificationCode,
       submitTrialInquiry,
       toasts,
       trials,
