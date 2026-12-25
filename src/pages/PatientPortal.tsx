@@ -1,26 +1,32 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Bell,
   Activity,
+  ArrowRight,
+  Bell,
   BookOpen,
   Bookmark,
   CheckCircle2,
   ChevronRight,
   Download,
   Eye,
+  EyeOff,
   FileCheck2,
   FileQuestion,
   FileText,
   HelpCircle,
+  Lock,
   LogIn,
   LogOut,
+  Mail,
   MessageCircle,
+  Phone,
   Search,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
   Upload,
+  User,
   UserCog,
   UserPlus,
   XCircle,
@@ -35,6 +41,16 @@ import { DataNotice } from "../components/DataNotice";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { PasswordStrength } from "../components/PasswordStrength";
+import { EmailOtpVerification } from "../components/EmailOtpVerification";
+import { SearchableSelect } from "../components/SearchableSelect";
+import {
+  citySchema,
+  emailSchema,
+  loginPasswordSchema,
+  nameSchema,
+  phoneSchema,
+  registrationPasswordSchema,
+} from "../utils/validation";
 import { CANCER_TYPES, OTHER_CANCER_LABEL, parseDiagnosisValue, formatDiagnosisForStorage } from "../constants/cancerTypes";
 import { useApp } from "../context/AppContext";
 import {
@@ -91,23 +107,23 @@ const INDIAN_STATES_AND_UTS = [
   "West Bengal"
 ];
 
-const emailField = z.preprocess((value) => String(value).trim().toLowerCase(), z.string().email("Please enter a valid email."));
+const emailField = emailSchema;
 
 const registrationSchema = z.object({
-  name: z.string().min(2, "Please enter your full name."),
+  name: nameSchema("Full name"),
   dateOfBirth: z.string().min(1, "Date of birth is required.").refine(v => !isNaN(Date.parse(v)) && new Date(v) < new Date(), "Date of birth must be in the past").refine(v => { const age = calculateAge(v); return age >= 0 && age <= 120; }, "Age must be realistically under 120"),
   gender: z.string().min(1, "Please select a gender."),
   state: z.string().min(1, "Please select a state."),
-  city: z.string().min(2, "Please enter your city."),
-  contact: z.string().min(10, "Please enter a valid contact number."),
+  city: citySchema,
+  contact: phoneSchema,
   email: emailField,
-  password: z.string().min(6, "Password must be at least 6 characters.").optional().or(z.literal("")),
+  password: registrationPasswordSchema,
   consent: z.boolean().refine(Boolean, "Consent is required to create a patient profile."),
 });
 
 const loginSchema = z.object({
   email: emailField,
-  password: z.string().min(6, "Password must be at least 6 characters."),
+  password: loginPasswordSchema,
 });
 
 const profileSchema = registrationSchema.omit({ consent: true, password: true }).extend({
@@ -138,7 +154,7 @@ type ApplicationValues = z.infer<typeof applicationSchema>;
 
 type PortalTab = "dashboard" | "trials" | "applications" | "active-treatments" | "profile" | "education" | "connections" | "documents" | "settings";
 
-export type BackendApplicationStatus =
+type BackendApplicationStatus =
   | "Submitted"
   | "Pending Admin Approval"
   | "Pending Pharma Acceptance"
@@ -148,7 +164,7 @@ export type BackendApplicationStatus =
   | "Rejected"
   | "Withdrawn";
 
-export const patientStatusDisplayMap: Record<string, string> = {
+const patientStatusDisplayMap: Record<string, string> = {
   "Submitted": "Application Submitted",
   "Pending Admin Approval": "Under Review",
   "Pending Pharma Acceptance": "Sponsor Review",
@@ -159,14 +175,14 @@ export const patientStatusDisplayMap: Record<string, string> = {
   "Withdrawn": "Withdrawn",
 };
 
-export const progressSteps = [
+const progressSteps = [
   "Application Submitted",
   "Under Review",
   "Sponsor Review",
   "Enrolled",
 ];
 
-export function getPatientStatusInfo(status: string) {
+function getPatientStatusInfo(status: string) {
   const displayLabel = patientStatusDisplayMap[status] || status;
   let activeIndex = 0;
   let isTerminal = false;
@@ -307,6 +323,8 @@ export function PatientPortal() {
     setLanguage,
     showToast,
     submitPatientRegistration,
+    verifyEmailCode,
+    resendVerificationCode,
     toggleHighContrast,
     trials,
     user,
@@ -319,6 +337,9 @@ export function PatientPortal() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<PortalTab>("dashboard");
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [bookmarks, setBookmarks] = useState<string[]>([]);
   const [doctorCodeInput, setDoctorCodeInput] = useState("");
   const [doctorConnections, setDoctorConnections] = useState<any[]>([]);
@@ -620,11 +641,15 @@ Generated on: ${new Date().toLocaleString()}
 
   const registrationForm = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
-    defaultValues: { gender: "", consent: false },
+    mode: "onTouched",
+    defaultValues: { gender: "", state: "", consent: false },
   });
 
 
-  const loginForm = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
+  const loginForm = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    mode: "onTouched",
+  });
   const profileForm = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), values: profile });
   const applicationForm = useForm<ApplicationValues>({
     resolver: zodResolver(applicationSchema),
@@ -746,7 +771,7 @@ Generated on: ${new Date().toLocaleString()}
   const onRegister = async (values: RegistrationValues) => {
     setLoading(true);
     const age = calculateAge(values.dateOfBirth);
-    const saved = await submitPatientRegistration({
+    const result = await submitPatientRegistration({
       name: values.name,
       dateOfBirth: values.dateOfBirth,
       gender: values.gender,
@@ -755,10 +780,10 @@ Generated on: ${new Date().toLocaleString()}
       contact: values.contact,
       email: values.email,
       consent: values.consent,
-      password: values.password || "123456",
+      password: values.password,
       age,
     });
-    if (saved) {
+    if (result.ok) {
       const profileValues: ProfileValues = {
         name: values.name,
         dateOfBirth: values.dateOfBirth,
@@ -774,7 +799,13 @@ Generated on: ${new Date().toLocaleString()}
 
       setProfile(profileValues);
       saveProfileToStorage(profileValues);
-      
+
+      if (result.needsEmailVerification) {
+        setPendingVerificationEmail(values.email);
+        setLoading(false);
+        return;
+      }
+
       try {
         await savePatientProfile({
           name: values.name,
@@ -2150,323 +2181,379 @@ Generated on: ${new Date().toLocaleString()}
   }
 
   return (
-    <>
-      <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-12 px-4 text-center">
-        <div className="container-page max-w-3xl mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
-            Patient & Caregiver Access
-          </p>
-          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#242522]">
-            Clinical Oncology Patient Portal
-          </h1>
-          <p className="mt-2 text-xs md:text-sm text-[#6F7068]">
-            Secure registration and authenticated access for clinical trial matching, document vault, protocol status, and investigator communication.
-          </p>
-          <div className="mt-6 mx-auto max-w-lg">
-            <DataNotice />
-          </div>
-        </div>
-      </section>
+    <section className="min-h-[calc(100vh-4.75rem)] bg-[#F6F3EC] py-5 lg:py-6 px-4 flex items-center">
+      <div className="container-page max-w-6xl mx-auto w-full">
+        <div className="grid gap-6 lg:gap-10 lg:grid-cols-12 lg:items-center">
+          {/* Left Column: Clean Info Panel (fixed width across modes to prevent layout shift) */}
+          <div className="lg:col-span-4 order-2 lg:order-1 flex flex-col justify-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+              Patient &amp; Caregiver Access
+            </p>
+            <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-medium tracking-tight leading-tight text-[#242522]">
+              Clinical Oncology Patient Portal
+            </h1>
+            <p className="mt-2.5 text-xs sm:text-sm text-[#6F7068] leading-relaxed">
+              Secure access for trial matching, document vault, protocol status tracking, and investigator communication.
+            </p>
 
-      <section className="py-12 md:py-16 bg-[#F6F3EC]">
-        <div className="container-page max-w-3xl mx-auto flex flex-col items-center">
-          {/* Tab Navigation */}
-          <div className="inline-flex rounded-xl border border-[#DED8CB] bg-[#FAF8F5] p-1 mb-8 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setAuthTab("login")}
-              className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
-                authTab === "login"
-                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
-                  : "text-[#6F7068] hover:text-[#242522]"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthTab("register")}
-              className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
-                authTab === "register"
-                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
-                  : "text-[#6F7068] hover:text-[#242522]"
-              }`}
-            >
-              New Patient Registration
-            </button>
+            <div className="mt-5">
+              <DataNotice />
+            </div>
+
+            <div className="mt-5 pt-5 border-t border-[#DED8CB]/70">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52685A] mb-3">
+                Included Patient Navigation Services
+              </p>
+              <div className="grid gap-2.5">
+                {[
+                  { title: "Trial Discovery & Bookmarks", desc: "Curated matching based on stage & biomarkers", icon: Search },
+                  { title: "Assisted Protocol Applications", desc: "Coordinated submission with specialists", icon: FileCheck2 },
+                  { title: "Status Tracking & Consultations", desc: "Transparent review milestones & schedules", icon: Bell },
+                  { title: "Secure Clinical Vault", desc: "Protected pathology & molecular records", icon: UserCog },
+                ].map((item) => (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-3 rounded-xl border border-[#DED8CB]/80 bg-[#FCFAF6] px-3.5 py-2.5 transition-colors hover:border-[#52685A]/40"
+                  >
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEEAE0] text-[#52685A] mt-0.5">
+                      <item.icon className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-semibold text-[#242522] leading-snug">{item.title}</h3>
+                      <p className="mt-0.5 text-[11px] text-[#6F7068] leading-snug">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* Tab Content Container */}
-          <div className="w-full relative">
-            {/* Login Form */}
-            {authTab === "login" && (
-              <div className="mx-auto max-w-md">
+          {/* Right Column: Auth Form or Email OTP Verification */}
+          <div className="lg:col-span-8 order-1 lg:order-2 flex flex-col justify-center w-full">
+            <div className={`w-full mx-auto ${authTab === "login" || pendingVerificationEmail ? "max-w-md" : "max-w-3xl"}`}>
+              {pendingVerificationEmail ? (
+                <EmailOtpVerification
+                  email={pendingVerificationEmail}
+                  title="Check your email"
+                  subtitle="We sent a confirmation link to activate your patient account:"
+                  onResend={async () => {
+                    await resendVerificationCode(pendingVerificationEmail);
+                  }}
+                  onBack={() => setPendingVerificationEmail(null)}
+                />
+              ) : (
+              <>
+              {/* Login Form */}
+              {authTab === "login" && (
                 <form
                   onSubmit={loginForm.handleSubmit(onLogin)}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-7 shadow-sm w-full"
                   noValidate
                 >
-                  <div className="flex flex-col items-center gap-2.5 text-center mb-6">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
-                      <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+                    <div className="flex items-center gap-3.5 mb-5">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                        <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                          Patient Account Sign In
+                        </h2>
+                        <p className="text-xs text-[#6F7068]">Access your applications and health profile</p>
+                      </div>
                     </div>
-                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
-                      Patient Account Sign In
-                    </h2>
-                    <p className="text-xs text-[#6F7068]">Access your clinical trial applications and health profile</p>
-                  </div>
 
-                  <div className="grid gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="email"
-                        placeholder="patient@email.com"
-                        {...loginForm.register("email")}
-                      />
-                      {loginForm.formState.errors.email && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.email.message}</p>
-                      )}
+                    <div className="grid gap-4">
+                      <div>
+                        <label className="block text-xs font-medium text-[#242522] mb-1">Email Address</label>
+                        <div className="relative">
+                          <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] pl-9 pr-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            type="email"
+                            placeholder="patient@email.com"
+                            {...loginForm.register("email")}
+                          />
+                        </div>
+                        {loginForm.formState.errors.email && (
+                          <p className="mt-1 text-[11px] text-[#A64B44]">{loginForm.formState.errors.email.message}</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#242522] mb-1">Password</label>
+                        <div className="relative">
+                          <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] pl-9 pr-9 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            type={showLoginPassword ? "text" : "password"}
+                            placeholder="Enter your password"
+                            autoComplete="current-password"
+                            {...loginForm.register("password")}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowLoginPassword((prev) => !prev)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6F7068] hover:text-[#242522] transition-colors"
+                            aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                          >
+                            {showLoginPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
+                        {loginForm.formState.errors.password && (
+                          <p className="mt-1 text-[11px] text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
+                        )}
+                        <p className="mt-2.5 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
+                          Demo Default Password: <span className="font-mono font-semibold">123456</span>
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="password"
-                        placeholder="Enter your security credential"
-                        autoComplete="current-password"
-                        {...loginForm.register("password")}
-                      />
-                      {loginForm.formState.errors.password && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
-                      )}
-                      <p className="mt-2 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
-                        Demo Default Password: <span className="font-mono font-medium">123456</span>
-                      </p>
-                    </div>
-                  </div>
 
-                  <button
-                    type="submit"
-                    disabled={loginLoading}
-                    className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
-                  >
-                    {loginLoading ? "Authenticating Session..." : "Access Patient Dashboard"}
-                  </button>
-
-                  <p className="mt-6 text-center text-xs text-[#6F7068]">
-                    New patient or caregiver?{" "}
                     <button
-                      type="button"
-                      onClick={() => setAuthTab("register")}
-                      className="font-medium text-[#52685A] hover:underline"
+                      type="submit"
+                      disabled={loginLoading}
+                      className="mt-5 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-5 py-2.5 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#52685A]/30"
                     >
-                      Create registration profile
+                      <span>{loginLoading ? "Authenticating Session..." : "Access Patient Dashboard"}</span>
+                      {!loginLoading && <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     </button>
-                  </p>
-                </form>
-              </div>
-            )}
 
-            {/* Registration Form */}
-            {authTab === "register" && (
-              <div>
+                    <p className="mt-4 pt-3.5 border-t border-[#DED8CB]/60 text-center text-xs text-[#6F7068]">
+                      New patient or caregiver?{" "}
+                      <button
+                        type="button"
+                        onClick={() => setAuthTab("register")}
+                        className="font-semibold text-[#52685A] hover:underline"
+                      >
+                        Create registration profile
+                      </button>
+                    </p>
+                </form>
+              )}
+
+              {/* Registration Form — structured clinical intake sections */}
+              {authTab === "register" && (
                 <form
                   onSubmit={registrationForm.handleSubmit(onRegister)}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 sm:p-6 shadow-sm w-full"
                   noValidate
                 >
-                  <div className="flex flex-col items-center gap-2.5 text-center mb-8 border-b border-[#DED8CB]/60 pb-6">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
-                      <UserPlus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-                    </div>
-                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
-                      New Patient Registration
-                    </h2>
-                    <p className="text-xs text-[#6F7068]">Create a profile to explore clinical trials matching your oncology diagnosis</p>
-                  </div>
-
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Full Legal Name</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        placeholder="Patient's full legal name"
-                        {...registrationForm.register("name")}
-                      />
-                      {registrationForm.formState.errors.name && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.name.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Date of Birth</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="date"
-                        {...registrationForm.register("dateOfBirth")}
-                      />
-                      {registrationForm.formState.errors.dateOfBirth && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.dateOfBirth.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Gender</label>
-                      <select
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        {...registrationForm.register("gender")}
-                      >
-                        <option value="">Select gender...</option>
-                        <option>Female</option>
-                        <option>Male</option>
-                        <option>Non-binary</option>
-                        <option>Prefer not to say</option>
-                      </select>
-                      {registrationForm.formState.errors.gender && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.gender.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">State / Territory</label>
-                      <select
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        {...registrationForm.register("state")}
-                      >
-                        <option value="">Select State</option>
-                        {INDIAN_STATES_AND_UTS.map((s) => (
-                          <option key={s} value={s}>{s}</option>
-                        ))}
-                      </select>
-                      {registrationForm.formState.errors.state && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.state.message}</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">City / District</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        placeholder="Enter City"
-                        {...registrationForm.register("city")}
-                      />
-                      {registrationForm.formState.errors.city && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.city.message}</p>
-                      )}
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Contact Phone Number</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="tel"
-                        placeholder="+91 98765 43210"
-                        {...registrationForm.register("contact")}
-                      />
-                      {registrationForm.formState.errors.contact && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.contact.message}</p>
-                      )}
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="email"
-                        placeholder="patient@example.com"
-                        {...registrationForm.register("email")}
-                      />
-                      {registrationForm.formState.errors.email && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.email.message}</p>
-                      )}
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
-                      <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
-                        type="password"
-                        placeholder="Create a password (min 6 characters)"
-                        {...registrationForm.register("password")}
-                      />
-                      {registrationForm.formState.errors.password && (
-                        <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.password.message}</p>
-                      )}
-                      <PasswordStrength password={registrationForm.watch("password") || ""} />
+                  <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[#DED8CB]/60">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                        <UserPlus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h2 className="font-serif text-lg font-medium tracking-tight text-[#242522] leading-tight">
+                          New Patient Registration
+                        </h2>
+                        <p className="text-[11px] text-[#6F7068]">Create your profile to explore matching oncology clinical trials</p>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-6">
-                    <label className="flex items-start gap-3 text-xs text-[#6F7068] cursor-pointer">
+                  {/* Section 1: Personal Details */}
+                  <div className="mb-4">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#52685A] mb-2">
+                      01 · Personal Details
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-6">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Full Legal Name</label>
+                        <div className="relative">
+                          <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] pl-8 pr-3 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            placeholder="Patient's full legal name"
+                            {...registrationForm.register("name")}
+                          />
+                        </div>
+                        {registrationForm.formState.errors.name && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.name.message}</p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Date of Birth</label>
+                        <input
+                          className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-2.5 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                          type="date"
+                          max={new Date().toISOString().split("T")[0]}
+                          {...registrationForm.register("dateOfBirth")}
+                        />
+                        {registrationForm.formState.errors.dateOfBirth && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.dateOfBirth.message}</p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Gender</label>
+                        <select
+                          className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-2.5 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                          {...registrationForm.register("gender")}
+                        >
+                          <option value="">Select...</option>
+                          <option>Female</option>
+                          <option>Male</option>
+                          <option>Non-binary</option>
+                          <option>Prefer not to say</option>
+                        </select>
+                        {registrationForm.formState.errors.gender && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.gender.message}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Location & Contact */}
+                  <div className="mb-4 pt-3.5 border-t border-[#DED8CB]/50">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#52685A] mb-2">
+                      02 · Location &amp; Contact
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">State / Territory</label>
+                        <SearchableSelect
+                          options={INDIAN_STATES_AND_UTS}
+                          value={registrationForm.watch("state") || ""}
+                          onChange={(val) =>
+                            registrationForm.setValue("state", val, {
+                              shouldValidate: true,
+                              shouldDirty: true,
+                              shouldTouch: true,
+                            })
+                          }
+                          onBlur={() => void registrationForm.trigger("state")}
+                          placeholder="Select state"
+                          ariaLabel="State or Territory"
+                        />
+                        {registrationForm.formState.errors.state && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.state.message}</p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">City / District</label>
+                        <input
+                          className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                          placeholder="Enter city"
+                          {...registrationForm.register("city")}
+                        />
+                        {registrationForm.formState.errors.city && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.city.message}</p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Contact Phone</label>
+                        <div className="relative">
+                          <Phone className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] pl-8 pr-2.5 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            type="tel"
+                            placeholder="+91 98765 43210"
+                            {...registrationForm.register("contact")}
+                          />
+                        </div>
+                        {registrationForm.formState.errors.contact && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.contact.message}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Section 3: Account Security */}
+                  <div className="mb-3.5 pt-3.5 border-t border-[#DED8CB]/50">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#52685A] mb-2">
+                      03 · Account Security
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-6">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Email Address</label>
+                        <div className="relative">
+                          <Mail className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] pl-8 pr-3 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            type="email"
+                            placeholder="patient@example.com"
+                            {...registrationForm.register("email")}
+                          />
+                        </div>
+                        {registrationForm.formState.errors.email && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.email.message}</p>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-6">
+                        <label className="block text-[11px] font-medium text-[#242522] mb-1">Password</label>
+                        <div className="relative">
+                          <Lock className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#6F7068]/70" aria-hidden="true" />
+                          <input
+                            className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] pl-8 pr-8 py-2 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                            type={showRegPassword ? "text" : "password"}
+                            placeholder="Min 6 characters"
+                            {...registrationForm.register("password")}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRegPassword((prev) => !prev)}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#6F7068] hover:text-[#242522] transition-colors"
+                            aria-label={showRegPassword ? "Hide password" : "Show password"}
+                          >
+                            {showRegPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
+                        {registrationForm.formState.errors.password && (
+                          <p className="mt-0.5 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.password.message}</p>
+                        )}
+                        <PasswordStrength password={registrationForm.watch("password") || ""} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-[#DED8CB]/70 bg-[#FAF8F5] px-3 py-2">
+                    <label className="flex items-start gap-2.5 text-[11px] text-[#6F7068] cursor-pointer">
                       <input
                         type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
                         {...registrationForm.register("consent")}
                       />
-                      <span className="leading-relaxed">
-                        I give explicit consent for Shaktipeeth to process my health details exclusively for trial matching, clinical navigation, and authorized investigator communication under DPDP guidelines.
+                      <span className="leading-snug">
+                        I consent to Shaktipeeth processing my health details for trial matching, clinical navigation, and authorized investigator communication under DPDP guidelines.
                       </span>
                     </label>
                     {registrationForm.formState.errors.consent && (
-                      <p className="mt-1 text-xs text-[#A64B44]">{registrationForm.formState.errors.consent.message}</p>
+                      <p className="mt-1 pl-6 text-[10px] text-[#A64B44]">{registrationForm.formState.errors.consent.message}</p>
                     )}
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="mt-6 w-full rounded-xl bg-[#242522] px-6 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
-                  >
-                    {loading ? "Creating Patient Profile..." : "Register Patient Profile"}
-                  </button>
-
-                  <div className="mt-6 pt-4 border-t border-[#DED8CB]/60 text-center">
-                    <p className="text-xs text-[#6F7068]">
+                  <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3 border-t border-[#DED8CB]/60">
+                    <p className="text-xs text-[#6F7068] text-center sm:text-left">
                       Already registered?{" "}
                       <button
                         type="button"
                         onClick={() => setAuthTab("login")}
-                        className="font-medium text-[#52685A] hover:underline"
+                        className="font-semibold text-[#52685A] hover:underline"
                       >
                         Sign in here
                       </button>
                     </p>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-6 py-2.5 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#52685A]/30"
+                    >
+                      <span>{loading ? "Creating Profile..." : "Register Patient Profile"}</span>
+                      {!loading && <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                    </button>
                   </div>
                 </form>
-              </div>
-            )}
-          </div>
-
-          {/* Feature List */}
-          <div className="w-full mt-16 pt-12 border-t border-[#DED8CB]/60">
-            <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#52685A] mb-6">
-              Included Patient Navigation Services
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 w-full">
-              {[
-                { title: "Trial Discovery & Bookmarks", desc: "Curated matching algorithms based on stage and biomarkers", icon: Search },
-                { title: "Assisted Protocol Applications", desc: "Coordinated application submission with oncology specialists", icon: FileCheck2 },
-                { title: "Status Tracking & Consultations", desc: "Transparent review milestones and appointment schedules", icon: Bell },
-                { title: "Secure Clinical Vault", desc: "Protected electronic pathology and molecular test record repository", icon: UserCog },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-xs transition-colors hover:border-[#52685A]/40"
-                >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A] mb-3">
-                    <item.icon className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-                  </div>
-                  <h3 className="font-serif text-sm font-medium text-[#242522] leading-snug">{item.title}</h3>
-                  <p className="mt-1 text-xs text-[#6F7068] leading-relaxed">{item.desc}</p>
-                </div>
-              ))}
+              )}
+              </>
+              )}
             </div>
           </div>
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 

@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { Route, Routes, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { PageMeta } from "./components/PageMeta";
+import { ADMIN_PATH } from "./constants/routes";
 
 const Home = lazy(() => import("./pages/Home").then((module) => ({ default: module.Home })));
 const About = lazy(() => import("./pages/About").then((module) => ({ default: module.About })));
@@ -24,6 +26,7 @@ const CroDashboard = lazy(() => import("./pages/CroDashboard").then((module) => 
 const PharmaDashboard = lazy(() => import("./pages/PharmaDashboard").then((module) => ({ default: module.PharmaDashboard })));
 const AdvocateDashboard = lazy(() => import("./pages/AdvocateDashboard").then((module) => ({ default: module.AdvocateDashboard })));
 const NotFound = lazy(() => import("./pages/NotFound").then((module) => ({ default: module.NotFound })));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail").then((module) => ({ default: module.VerifyEmail })));
 
 function RouteLoader() {
   return (
@@ -39,6 +42,7 @@ function RouteLoader() {
 export default function App() {
   return (
     <Suspense fallback={<RouteLoader />}>
+      <PageMeta />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
@@ -50,6 +54,8 @@ export default function App() {
           <Route path="/stakeholder-portal" element={<StakeholderPortal />} />
           <Route path="/stakeholder-portal/login" element={<StakeholderLogin />} />
           <Route path="/stakeholder-portal/verify" element={<StakeholderVerify />} />
+          <Route path="/stakeholder-verify" element={<Navigate to="/stakeholder-portal/verify" replace />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/stakeholder-dashboard" element={<StakeholderDashboard />} />
           <Route path="/membership" element={<Membership />} />
           <Route path="/resources" element={<Resources />} />
@@ -59,7 +65,7 @@ export default function App() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/terms-of-use" element={<Navigate to="/terms" replace />} />
-          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path={ADMIN_PATH} element={<AdminDashboard />} />
           <Route path="/cro-dashboard" element={<CroDashboard />} />
           <Route path="/pharma-dashboard" element={<PharmaDashboard />} />
           <Route path="*" element={<NotFound />} />

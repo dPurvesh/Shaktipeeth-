@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#0B2E59"/>
+  <g transform="translate(12, 12)">
+    <path
+      d="M20 6C13.5 12 11 18.5 12 25C15 25.5 18 24 20 20C22 24 25 25.5 28 25C29 18.5 26.5 12 20 6Z"
+      fill="#67DDD1"
+    />
+    <path
+      d="M20 20C17 25 14 29 15 34C18 34 20 31 20 27C20 31 22 34 25 34C26 29 23 25 20 20Z"
+      fill="#FBCB4F"
+    />
+    <circle cx="20" cy="19" r="2" fill="#FFFFFF"/>
+  </g>
+</svg>

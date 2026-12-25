@@ -1,0 +1,67 @@
+# Shaktipeeth: Clinical Trial Consortium India
+
+> Accelerating Clinical Research. Expanding Patient Access. Transforming Cancer Care.
+
+Shaktipeeth: Clinical Trial Consortium India is a collaborative national platform designed to connect cancer and rare disease patients, oncologists, principal investigators, hospitals, pharmaceutical sponsors, contract research organizations (CROs), and patient advocates across India.
+
+## Mission
+To advance clinical research in India by building a collaborative network of key stakeholders that accelerates clinical trials, strengthens research capacity, and expands equitable access to novel therapies — ensuring the right treatment reaches the right patient at the right time.
+
+## Vision
+To establish India as a globally recognized hub for ethical, high-quality, and patient-centered clinical trials through coordinated collaboration and scientific excellence.
+
+## Platform Overview & Capabilities
+- **Live Clinical Trials Discovery:** Searchable registry of oncology and rare disease clinical trials across India with live ClinicalTrials.gov integration, filterable by therapeutic area, phase (Phase I–IV), Indian state/UT, recruitment status, and sponsor type.
+- **Patient Navigation Portal:** Secure registration with email verification, trial matching based on diagnosis and location, trial bookmarking, protected medical document vault, application status tracking, and direct doctor/advocate connections.
+- **Stakeholder & Institutional Onboarding:** Multi-tier credential verification for Doctors / Principal Investigators (State Medical Council / NMR number), Pharma Sponsors (Manufacturing License), CROs (CRO / Clinical Trial Registration ID), and Patient Advocates (Certification / NGO credential).
+- **Role-Based Dashboards:** Dedicated authenticated workspaces for Patients, Doctors, Patient Advocates, Pharma Companies, CROs, and Consortium Administrators.
+- **Consortium CMS & Live Updates:** Admin-managed News & Events publishing system that updates both the landing page and the dedicated News & Events directory in real time.
+- **Bilingual Accessibility:** Instant English / Hindi interface toggle and high-contrast display mode.
+
+## Public Pages & Sitemap
+- [Home](https://shaktipeethtrials.org/): Overview of the consortium, mission, clinical focus areas, ecosystem metrics, and live news updates.
+- [About](https://shaktipeethtrials.org/about): Organizational mission, vision, governance principles, and stakeholder model.
+- [Clinical Trials](https://shaktipeethtrials.org/clinical-trials): Searchable oncology and rare disease trial catalog plus patient navigation inquiry form.
+- [Patient Portal](https://shaktipeethtrials.org/patient-portal): Patient sign-in, registration with 6-digit email OTP verification, and navigation overview.
+- [Stakeholder Portal](https://shaktipeethtrials.org/stakeholder-portal): Collaboration overview for investigators, hospitals, sponsors, CROs, and advocates.
+- [Stakeholder Sign In](https://shaktipeethtrials.org/stakeholder-portal/login): Role-based sign-in for verified institutional collaborators.
+- [Credential Verification](https://shaktipeethtrials.org/stakeholder-portal/verify): Accredited onboarding dossier submission for Doctors, Pharma Companies, CROs, and Patient Advocates.
+- [Membership](https://shaktipeethtrials.org/membership): Consortium membership categories, collaborative benefits, and institutional expression-of-interest form.
+- [Resources](https://shaktipeethtrials.org/resources): Knowledge base, SOPs, GCP checklists, and audience-specific guidance:
+  - [For Patients & Families](https://shaktipeethtrials.org/resources?audience=patients)
+  - [For Doctors & Investigators](https://shaktipeethtrials.org/resources?audience=investigators)
+  - [For Hospitals, Sponsors & CROs](https://shaktipeethtrials.org/resources?audience=organizations)
+- [News & Events](https://shaktipeethtrials.org/news-events): Consortium press releases, regulatory briefings, upcoming workshops, and free educational session registration.
+- [Partners](https://shaktipeethtrials.org/partners): Participating research institutions, hospitals, and collaborative partners.
+- [Contact](https://shaktipeethtrials.org/contact): Consortium Secretariat contact details and inquiry form.
+- [Privacy Policy](https://shaktipeethtrials.org/privacy-policy): Data privacy, consent, and DPDP compliance overview.
+- [Terms of Use](https://shaktipeethtrials.org/terms): Terms governing platform use.
+
+## Stakeholder Ecosystem
+- **Patients & Caregivers:** Discover relevant trials, connect with verified doctors and advocates, upload diagnostic documents securely, and track applications.
+- **Doctors & Principal Investigators:** Manage patient referrals, request informed consents, track treatment logs, and apply to open research opportunities.
+- **Hospitals & Academic Centers:** Demonstrate site readiness, GCP compliance, and multicenter feasibility.
+- **Pharma Sponsors:** Manage investigational drug pipelines, evaluate CRO collaborations, and review blinded trial applications.
+- **CROs:** Coordinate trial recruitment, manage bids on pharma programs, and invite verified investigators.
+- **Patient Advocates:** Support connected patients and recommend verified oncology specialists.
+
+## Security, Privacy & Compliance
+- **Regulatory Alignment:** Workflows are designed around CDSCO, Institutional Ethics Committee (IEC), Good Clinical Practice (GCP), and Indian Digital Personal Data Protection (DPDP) standards.
+- **Access Control:** Strict Row Level Security (RLS) enforced in Postgres; private document storage with file-type (PDF/JPG/PNG) and 10 MB size limits; sensitive admin/dashboard routes are excluded from search indexing via `robots.txt`.
+- **Email Verification:** Uses 6-digit email OTP verification plus disposable-email domain filtering to verify genuine inbox ownership.
+- **Medical Disclaimer:** Information on this platform is provided for educational and clinical trial matching purposes only and does not constitute medical advice, diagnosis, or treatment.
+
+## Technical Notes (for developers & crawlers)
+- Frontend: React, TypeScript, Vite, Tailwind CSS.
+- Backend: Supabase (PostgreSQL with RLS, Auth, Storage).
+- External Registry: ClinicalTrials.gov API (for live disease keyword discovery).
+- Machine-readable files:
+  - Sitemap: https://shaktipeethtrials.org/sitemap.xml
+  - Robots: https://shaktipeethtrials.org/robots.txt
+  - LLM Guide: https://shaktipeethtrials.org/llms.txt
+
+## Contact
+- Organization: Shaktipeeth: Clinical Trial Consortium India
+- Office: Medical Research District, Mumbai, Maharashtra, India
+- Email: contact@shaktipeethtrials.org
+- Telephone: +91 22 4000 1800
