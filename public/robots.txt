@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /doctor-dashboard
+Disallow: /advocate-dashboard
+Disallow: /cro-dashboard
+Disallow: /pharma-dashboard
+Disallow: /stakeholder-dashboard
+Disallow: /patient-dashboard
+
+Sitemap: https://shaktipeethtrials.org/sitemap.xml

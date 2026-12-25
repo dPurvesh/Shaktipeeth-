@@ -1,6 +1,7 @@
 import { Download, FileText, Filter, Mail } from "lucide-react";
-import { useMemo, useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { SearchableSelect } from "../components/SearchableSelect";
 
 type AudienceKey = "patients" | "investigators" | "organizations";
 
@@ -72,32 +73,34 @@ export function Resources() {
   const filtered = useMemo(() => resources.filter((item) => category === "All" || item.category === category), [category, resources]);
 
   return (
-    <div className="space-y-12 sm:space-y-16 pb-20">
+    <div className="space-y-6 sm:space-y-8 pb-16">
       {/* ── Page Header ── */}
-      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
+      <section className="pt-6 sm:pt-9 border-b border-[#E2DDD3] pb-7">
         <div className="container-page max-w-4xl">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
             {audience?.eyebrow ?? "Knowledge Base & SOPs"}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+          <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
             {audience?.title ?? "Publications, SOPs & Training"}
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+          <p className="mt-2.5 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
             {audience?.description ?? "Consortium standard operating procedures, patient education guides, feasibility templates, and regulatory compliance materials."}
           </p>
         </div>
       </section>
 
-      {/* ── Resources Directory ── */}
+      {/* ── Unified Audience & Category Toolbar ── */}
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-subtle sm:p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Browse by audience</p>
-          <div className="mt-4 flex flex-wrap gap-2">
+        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-3.5 sm:p-4 shadow-subtle flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52685A] mr-1">
+              Audience:
+            </span>
             {audienceOrder.map((key) => (
               <Link
                 key={key}
                 to={`/resources?audience=${key}`}
-                className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
+                className={`focus-ring rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
                   activeAudience === key
                     ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
                     : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
@@ -108,7 +111,7 @@ export function Resources() {
             ))}
             <Link
               to="/resources"
-              className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
+              className={`focus-ring rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
                 !activeAudience
                   ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
                   : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
@@ -117,23 +120,35 @@ export function Resources() {
               All resources
             </Link>
           </div>
+
+          <div className="flex items-center gap-2.5 lg:w-64 shrink-0">
+            <Filter className="h-3.5 w-3.5 shrink-0 text-[#52685A]" aria-hidden="true" />
+            <SearchableSelect
+              options={categories}
+              value={category}
+              onChange={(val) => setCategory(val)}
+              placeholder="All categories"
+              searchable={false}
+              ariaLabel="Filter resources by category"
+            />
+          </div>
         </div>
       </section>
 
       {audience && (
         <section className="container-page">
-          <div className="rounded-2xl border border-[#D3E1DF] bg-[#F1F7F6] p-6 sm:p-8">
+          <div className="rounded-2xl border border-[#D3E1DF] bg-[#F1F7F6] p-5 sm:p-6">
             <div className="max-w-3xl">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#177A7A]">Start here</p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">Essential information for {audience.label}</h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#55564F]">These summaries are a helpful starting point. Use the shared library below for published documents, and contact the Secretariat for material that is not yet available.</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#177A7A]">Start here</p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-[#242522]">Essential information for {audience.label}</h2>
+              <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#55564F]">These summaries are a helpful starting point. Use the shared library below for published documents, and contact the Secretariat for material that is not yet available.</p>
             </div>
-            <div className="mt-6 grid gap-4 md:grid-cols-3">
+            <div className="mt-4 grid gap-3.5 md:grid-cols-3">
               {audience.topics.map((topic, index) => (
-                <article key={topic.title} className="rounded-xl border border-[#D3E1DF] bg-[#FCFAF6] p-5">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#D9EFEC] text-xs font-bold text-[#177A7A]">{index + 1}</span>
-                  <h3 className="mt-4 text-sm font-bold text-[#242522]">{topic.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#55564F]">{topic.description}</p>
+                <article key={topic.title} className="rounded-xl border border-[#D3E1DF] bg-[#FCFAF6] p-4">
+                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#D9EFEC] text-[11px] font-bold text-[#177A7A]">{index + 1}</span>
+                  <h3 className="mt-2.5 text-sm font-bold text-[#242522]">{topic.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#55564F]">{topic.description}</p>
                 </article>
               ))}
             </div>
@@ -142,25 +157,8 @@ export function Resources() {
       )}
 
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-subtle mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6F7068]">
-            <Filter className="h-4 w-4 text-[#52685A]" aria-hidden="true" />
-            <span>Filter by Category</span>
-          </div>
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            className="form-field sm:max-w-xs h-10 text-xs bg-[#FCFAF6]"
-            aria-label="Filter resources by category"
-          >
-            {categories.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </div>
-
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-10 text-center max-w-xl mx-auto shadow-subtle">
+          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-8 text-center max-w-xl mx-auto shadow-subtle">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAEFEA] text-[#52685A] mx-auto mb-4">
               <FileText className="h-6 w-6" aria-hidden="true" />
             </div>

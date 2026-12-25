@@ -1,14 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarDays, Send, Loader2, Newspaper, ImageOff } from "lucide-react";
-import { useState, useEffect } from "react";
+import { CalendarDays, ImageOff, Loader2, Newspaper, Send } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { SearchableSelect } from "../components/SearchableSelect";
 import { useApp } from "../context/AppContext";
+import { emailSchema, nameSchema } from "../utils/validation";
 
 const webinarSchema = z.object({
-  name: z.string().min(2, "Please enter your name."),
-  email: z.string().email("Please enter a valid email."),
-  organization: z.string().min(2, "Please enter your organization."),
+  name: nameSchema("Full name"),
+  email: emailSchema,
+  organization: z.string().trim().min(2, "Please enter your organization."),
   event: z.string().min(1, "Please select an event."),
   consent: z.boolean().refine(Boolean, "Consent is required for registration."),
 });
@@ -32,11 +34,18 @@ export function NewsEvents() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
+    trigger,
     formState: { errors },
   } = useForm<WebinarValues>({
     resolver: zodResolver(webinarSchema),
+    mode: "onTouched",
     defaultValues: { event: "", consent: false },
   });
+
+  const selectedEvent = watch("event");
+  const eventTitles = events.map((event) => event.title);
 
   const onSubmit = async (values: WebinarValues) => {
     setLoading(true);
@@ -158,70 +167,119 @@ export function NewsEvents() {
 
           <form
             onSubmit={handleSubmit(onSubmit)}
-            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 lg:p-10 shadow-subtle"
+            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 sm:p-8 shadow-sm"
             noValidate
           >
-            <h2 className="text-xl font-bold text-[#242522]">Register for an Educational Session</h2>
-            <p className="mt-1 text-xs text-[#6F7068]">Free participation for healthcare professionals, patients, and researchers.</p>
+            <div className="pb-4 mb-5 border-b border-[#DED8CB]/60">
+              <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                Register for an Educational Session
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6F7068]">
+                Free participation for healthcare professionals, patients, and researchers.
+              </p>
+            </div>
 
-            <div className="mt-6 space-y-4">
-              <label className="block">
-                <span className="form-label">Full Name</span>
-                <input className="form-field" placeholder="Dr. / Full Name" {...register("name")} />
-                {errors.name && <p className="form-error">{errors.name.message}</p>}
-              </label>
+            {/* Section 01: Participant Details */}
+            <div className="pb-5 border-b border-[#DED8CB]/60">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#52685A] mb-3.5">
+                01 · Participant Details
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-[#242522] mb-1.5">Full Name</label>
+                  <input
+                    className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#8C9087] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                    placeholder="Dr. / Full Name"
+                    {...register("name")}
+                  />
+                  {errors.name && <p className="mt-1 text-[11px] text-[#A64B44]">{errors.name.message}</p>}
+                </div>
 
-              <label className="block">
-                <span className="form-label">Email Address</span>
-                <input className="form-field" type="email" placeholder="name@domain.com" {...register("email")} />
-                {errors.email && <p className="form-error">{errors.email.message}</p>}
-              </label>
+                <div>
+                  <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
+                  <input
+                    className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#8C9087] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                    type="email"
+                    placeholder="name@domain.com"
+                    {...register("email")}
+                  />
+                  {errors.email && <p className="mt-1 text-[11px] text-[#A64B44]">{errors.email.message}</p>}
+                </div>
 
-              <label className="block">
-                <span className="form-label">Organization, Hospital or Affiliation</span>
-                <input className="form-field" placeholder="Institution or write 'Independent'" {...register("organization")} />
-                {errors.organization && <p className="form-error">{errors.organization.message}</p>}
-              </label>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                    Organization, Hospital or Affiliation
+                  </label>
+                  <input
+                    className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#8C9087] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none focus:ring-2 focus:ring-[#52685A]/15 transition-all"
+                    placeholder="Institution or write 'Independent'"
+                    {...register("organization")}
+                  />
+                  {errors.organization && <p className="mt-1 text-[11px] text-[#A64B44]">{errors.organization.message}</p>}
+                </div>
+              </div>
+            </div>
 
-              <label className="block">
-                <span className="form-label">Select Session</span>
-                <select className="form-field h-10 text-xs bg-[#FCFAF6]" {...register("event")}>
-                  <option value="">Choose an upcoming event</option>
-                  {events.map((event) => (
-                    <option key={event.id} value={event.title}>
-                      {event.title}
-                    </option>
-                  ))}
-                </select>
-                {errors.event && <p className="form-error">{errors.event.message}</p>}
-              </label>
+            {/* Section 02: Session Selection */}
+            <div className="pt-5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#52685A] mb-3">
+                02 · Session Selection
+              </p>
+              <div>
+                <label className="block text-xs font-medium text-[#242522] mb-1.5">Select Session</label>
+                <SearchableSelect
+                  options={eventTitles}
+                  value={selectedEvent || ""}
+                  onChange={(val) =>
+                    setValue("event", val, {
+                      shouldValidate: true,
+                      shouldDirty: true,
+                      shouldTouch: true,
+                    })
+                  }
+                  onBlur={() => void trigger("event")}
+                  placeholder={eventTitles.length === 0 ? "No upcoming sessions available" : "Choose an upcoming event"}
+                  searchable={eventTitles.length > 6}
+                  ariaLabel="Select Educational Session"
+                />
+                {errors.event && <p className="mt-1 text-[11px] text-[#A64B44]">{errors.event.message}</p>}
+              </div>
+            </div>
 
-              <label className="flex items-start gap-2.5 text-xs text-[#55564F]">
+            {/* Consent */}
+            <div className="mt-5 rounded-xl border border-[#DED8CB]/70 bg-[#FAF8F5] px-3.5 py-3">
+              <label className="flex items-start gap-2.5 text-[11px] text-[#6F7068] cursor-pointer">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
                   {...register("consent")}
                 />
                 <span className="leading-relaxed">
                   I agree to receive event access links, dial-in credentials, and session study materials.
                 </span>
               </label>
-              {errors.consent && <p className="form-error">{errors.consent.message}</p>}
+              {errors.consent && <p className="mt-1 pl-6 text-[11px] text-[#A64B44]">{errors.consent.message}</p>}
+            </div>
 
+            {/* Submit Bar */}
+            <div className="mt-6 pt-5 border-t border-[#DED8CB]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-[11px] text-[#6F7068]">
+                Access links are emailed prior to the session
+              </p>
               <button
                 type="submit"
                 disabled={loading}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#242522] px-6 py-2.5 text-xs font-medium text-[#FCFAF6] transition-colors hover:bg-[#333530] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#52685A]/30"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>Processing registration...</span>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    <span>Processing...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    <span>Confirm Session Registration</span>
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Confirm Registration</span>
                   </>
                 )}
               </button>

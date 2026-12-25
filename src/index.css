@@ -23,6 +23,59 @@
 html {
   scroll-behavior: smooth;
   background-color: #F5F9FC;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(11, 46, 89, 0.28) #EEF4F8;
+  scrollbar-gutter: stable;
+}
+
+/* Custom Theme Scrollbar (WebKit / Chromium / Edge) */
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #EEF4F8;
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(11, 46, 89, 0.28), rgba(0, 143, 138, 0.42));
+  border-radius: 9999px;
+  border: 2px solid #EEF4F8;
+  transition: background-color 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #0B2E59, #00A7A0);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.portal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 143, 138, 0.45) transparent;
+}
+
+.portal-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.portal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.portal-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 143, 138, 0.35);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+}
+
+.portal-scroll::-webkit-scrollbar-thumb:hover {
+  background: #00A7A0;
 }
 
 body {
@@ -182,6 +235,23 @@ table { border-collapse: separate; border-spacing: 0; }
 th { color: #0B2E59; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; }
 td, th { border-color: #E1EBF1 !important; }
 input[type="checkbox"], input[type="radio"] { accent-color: #00A7A0; }
+
+/* Custom Select Dropdown Chevron (replaces cramped native arrow) */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235B7083' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 15px 15px;
+  padding-right: 2.25rem !important;
+  cursor: pointer;
+}
+
+select:focus {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23008F8A' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
 
 .site-hero {
   overflow: hidden;
