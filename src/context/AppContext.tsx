@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import i18n from "../i18n/index";
 import type { Role, Trial, TrialStatus } from "../types";
 import {
   createTrial,
@@ -52,13 +53,14 @@ interface Application {
   id: string;
   trialId: string;
   trialTitle: string;
-  status: "Submitted" | "Under Review" | "Matched";
+  status: string;
   submittedAt: string;
 }
 
 interface AppContextValue {
   applications: Application[];
   applyToTrial: (trial: Trial) => Promise<boolean>;
+  authLoading: boolean;
   addTrial: (trial: Trial) => Promise<void>;
   deleteTrial: (trialId: string) => Promise<void>;
   dismissToast: (id: string) => void;
@@ -92,9 +94,19 @@ const createId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 export function AppProvider({ children }: { children: ReactNode }) {
   const [trials, setTrials] = useState<Trial[]>([]);
   const [highContrast, setHighContrast] = useState(() => localStorage.getItem("shaktipeeth-contrast") === "true");
-  const [language, setLanguage] = useState<"English" | "Hindi">("English");
+  const [language, setLanguageState] = useState<"English" | "Hindi">(() =>
+    localStorage.getItem("shaktipeeth-language") === "Hindi" ? "Hindi" : "English",
+  );
+  const setLanguage = useCallback((next: "English" | "Hindi") => {
+    setLanguageState(next);
+    localStorage.setItem("shaktipeeth-language", next);
+    const code = next === "Hindi" ? "hi" : "en";
+    document.documentElement.lang = code;
+    void i18n.changeLanguage(code);
+  }, []);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [applications, setApplications] = useState<Application[]>([]);
 
   const dismissToast = useCallback((id: string) => {
@@ -113,37 +125,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    const loadInitialData = async () => {
+    const loadInitialTrials = async () => {
       try {
-        const [remoteTrials, currentUser] = await Promise.all([
-          fetchTrials(),
-          isSupabaseConfigured ? getCurrentUser().catch(() => null) : Promise.resolve(null),
-        ]);
-
-        if (!active) return;
-
-        if (remoteTrials && remoteTrials.length > 0) {
+        const remoteTrials = await fetchTrials();
+        if (active && remoteTrials && remoteTrials.length > 0) {
           setTrials(remoteTrials);
         }
-
-        if (currentUser) {
-          setUser(currentUser);
-          const remoteApplications = await fetchMyApplications().catch(() => []);
-          if (active) {
-            setApplications(remoteApplications);
-          }
-        }
       } catch (error) {
-        console.error("Error loading initial app data:", error);
+        console.error("Error loading initial trials:", error);
       }
     };
 
-    void loadInitialData();
+    const loadSession = async () => {
+      if (!isSupabaseConfigured) {
+        if (active) setAuthLoading(false);
+        return;
+      }
+      try {
+        const currentUser = await getCurrentUser().catch(() => null);
+        if (!active) return;
+
+        if (currentUser) {
+          setUser(currentUser);
+          if (currentUser.role === "Patient") {
+            const remoteApplications = await fetchMyApplications().catch(() => []);
+            if (active) {
+              setApplications(remoteApplications);
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Error restoring user session:", error);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
+
+    void loadInitialTrials();
+    void loadSession();
 
     return () => {
       active = false;
     };
-  }, [showToast]);
+  }, []);
 
   const refreshTrials = useCallback(async () => {
     try {
@@ -165,17 +189,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, role: Role) => {
       try {
         const authenticatedUser = await signIn(email, password, role);
-        if (["Doctor", "Patient Advocate", "CRO", "Pharma Company"].includes(role)) {
-          const verificationStatus = await fetchStakeholderVerificationStatus(email).catch((error) => {
-            console.error(error);
-            return null;
-          });
-          // We no longer block login here. The Dashboard components will check status 
-          // and route to the Pending Workspace if not approved.
-        }
         setUser(authenticatedUser);
-        const remoteApplications = await fetchMyApplications().catch(() => []);
-        setApplications(role === "Patient" ? remoteApplications : []);
+        if (role === "Patient") {
+          const remoteApplications = await fetchMyApplications().catch(() => []);
+          setApplications(remoteApplications);
+        } else {
+          setApplications([]);
+        }
         showToast(`${role} login successful.`, "success");
         return true;
       } catch (error) {
@@ -188,13 +208,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    const emailKey = user?.email ? user.email.trim().toLowerCase() : null;
     if (isSupabaseConfigured) {
       await signOut().catch((error) => console.error(error));
+    }
+    localStorage.removeItem("doc_content_latest");
+    localStorage.removeItem("doc_name_latest");
+    if (emailKey) {
+      localStorage.removeItem(`doc_content_latest:${emailKey}`);
+      localStorage.removeItem(`doc_name_latest:${emailKey}`);
     }
     setUser(null);
     setApplications([]);
     showToast("You have been logged out.", "info");
-  }, [showToast]);
+  }, [showToast, user?.email]);
 
   const applyToTrial = useCallback(
     async (trial: Trial) => {
@@ -213,7 +240,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.error(error);
         const message = error instanceof Error ? error.message : "";
         const hint = message.toLowerCase().includes("trial_applications") || message.toLowerCase().includes("permission")
-          ? " Check that 0001_baseline_snapshot.sql is applied and RLS policies allow inserts."
+          ? " Please check your account permissions or contact support."
           : "";
         showToast(`Could not save your trial application.${hint}`, "error");
         return false;
@@ -428,6 +455,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       applications,
       applyToTrial,
+      authLoading,
       addTrial,
       deleteTrial,
       dismissToast,
@@ -456,6 +484,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       applications,
       applyToTrial,
+      authLoading,
       addTrial,
       deleteTrial,
       dismissToast,
@@ -463,6 +492,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       language,
       login,
       logout,
+      refreshTrials,
       showToast,
       submitContactMessage,
       submitEventRegistration,

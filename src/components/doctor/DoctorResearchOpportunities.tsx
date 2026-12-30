@@ -98,44 +98,44 @@ export function DoctorResearchOpportunities({ highlightedCollabId }: DoctorResea
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#DED8CB]/60 pb-4">
-        <h2 className="font-serif text-xl font-medium text-[#242522] flex items-center gap-2.5">
-          <span className="text-[#52685A] bg-[#EEEAE0] p-1.5 rounded-lg">
+      <div className="border-b border-[#D7E3EC]/80 pb-4">
+        <h2 className="font-serif text-xl font-medium text-[#0B2E59] flex items-center gap-2.5">
+          <span className="text-[#008F8A] bg-[#EEF7F8] p-1.5 rounded-lg">
             <FlaskConical className="h-4 w-4 stroke-[1.75]" />
           </span>
           Active Clinical Research Opportunities
         </h2>
-        <p className="text-xs text-[#6F7068] mt-1">
+        <p className="text-xs text-[#5B7083] mt-1">
           Explore approved pipeline therapies looking for clinical investigators. Apply to collaborate directly with vetted CRO operations.
         </p>
       </div>
 
       {applyingCollab && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242522]/40 backdrop-blur-xs p-4">
-          <form onSubmit={handleApply} className="w-full max-w-lg rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-xl">
-            <h3 className="font-serif text-lg font-medium text-[#242522]">Apply to Research Investigation</h3>
-            <p className="mt-1 text-xs text-[#6F7068]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2E59]/40 backdrop-blur-xs p-4">
+          <form onSubmit={handleApply} className="w-full max-w-lg rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-xl">
+            <h3 className="font-serif text-lg font-medium text-[#0B2E59]">Apply to Research Investigation</h3>
+            <p className="mt-1 text-xs text-[#5B7083]">
               Study for <span className="font-semibold text-navy">{applyingCollab.drug_name}</span> managed by <span className="font-semibold text-navy">{applyingCollab.cro_company_name}</span>.
             </p>
 
             <div className="mt-4">
-              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+              <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">
                 Clinical Qualifications & Relevant Patient Population
               </label>
               <textarea
                 required
                 rows={4}
-                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none"
+                className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none"
                 placeholder="Describe your site capabilities, specialty expertise, and estimated patient flow for this therapeutic area..."
                 value={applicationNotes}
                 onChange={(e) => setApplicationNotes(e.target.value)}
               />
             </div>
 
-            <div className="mt-6 flex justify-end gap-2.5 pt-4 border-t border-[#DED8CB]/60">
+            <div className="mt-6 flex justify-end gap-2.5 pt-4 border-t border-[#D7E3EC]/80">
               <button
                 type="button"
-                className="rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2 text-xs font-medium text-[#242522] hover:bg-[#EEEAE0]"
+                className="rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-4 py-2 text-xs font-medium text-[#0B2E59] hover:bg-[#EEF7F8]"
                 onClick={() => setApplyingCollab(null)}
                 disabled={submitting}
               >
@@ -164,22 +164,22 @@ export function DoctorResearchOpportunities({ highlightedCollabId }: DoctorResea
             <div
               key={collabId}
               id={`collab-${collabId}`}
-              className={`flex flex-col justify-between rounded-2xl border bg-[#FCFAF6] p-5 shadow-xs transition-all duration-300 ${
+              className={`flex flex-col justify-between rounded-2xl border bg-white p-5 shadow-xs transition-all duration-300 ${
                 isHighlighted
-                  ? "border-[#52685A] ring-2 ring-[#52685A]/40 bg-[#FAF8F5]"
-                  : "border-[#DED8CB]"
+                  ? "border-[#008F8A] ring-2 ring-[#008F8A]/40 bg-[#F8FBFD]"
+                  : "border-[#D7E3EC]"
               }`}
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-serif text-base font-medium text-[#242522]">{opp.drug_name}</h3>
-                    <p className="text-xs text-[#52685A] font-medium mt-0.5">
+                    <h3 className="font-serif text-base font-medium text-[#0B2E59]">{opp.drug_name}</h3>
+                    <p className="text-xs text-[#008F8A] font-medium mt-0.5">
                       {opp.therapeutic_area}
                       {opp.target_indication && ` • ${opp.target_indication}`}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#EEEAE0] px-2.5 py-0.5 text-[10px] font-semibold text-[#242522]">
+                  <span className="rounded-full bg-[#EEF7F8] px-2.5 py-0.5 text-[10px] font-semibold text-[#0B2E59]">
                     {opp.phase}
                   </span>
                 </div>
@@ -195,17 +195,17 @@ export function DoctorResearchOpportunities({ highlightedCollabId }: DoctorResea
                 </div>
 
                 {opp.mechanism_of_action && (
-                  <p className="mt-2 text-[11px] text-[#6F7068]">
+                  <p className="mt-2 text-[11px] text-[#5B7083]">
                     <span className="font-semibold">MoA:</span> {opp.mechanism_of_action}
                   </p>
                 )}
 
-                <p className="mt-2.5 text-xs text-[#6F7068] line-clamp-3 leading-relaxed">
+                <p className="mt-2.5 text-xs text-[#5B7083] line-clamp-3 leading-relaxed">
                   {opp.drug_description}
                 </p>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-[#DED8CB]/60">
+              <div className="mt-4 pt-3 border-t border-[#D7E3EC]/80">
                 {existingApp ? (
                   <div className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs">
                     <span className="flex items-center gap-1.5 font-medium text-slate-700">
@@ -225,7 +225,7 @@ export function DoctorResearchOpportunities({ highlightedCollabId }: DoctorResea
                 ) : (
                   <button
                     type="button"
-                    className="w-full rounded-xl bg-[#242522] px-4 py-2.5 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors shadow-2xs"
+                    className="w-full rounded-xl bg-[#0B2E59] px-4 py-2.5 text-xs font-medium text-[#FFFFFF] hover:bg-[#173B5D] transition-colors shadow-2xs"
                     onClick={() => {
                       setApplyingCollab(opp);
                       setApplicationNotes("");
@@ -240,7 +240,7 @@ export function DoctorResearchOpportunities({ highlightedCollabId }: DoctorResea
         })}
 
         {opportunities.length === 0 && (
-          <div className="col-span-full py-12 text-center text-xs text-[#6F7068] bg-white rounded-2xl border border-[#DED8CB]">
+          <div className="col-span-full py-12 text-center text-xs text-[#5B7083] bg-white rounded-2xl border border-[#D7E3EC]">
             No active research opportunities open for investigator applications at this time.
           </div>
         )}

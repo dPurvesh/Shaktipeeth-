@@ -4,6 +4,7 @@ import {
   Activity,
   BookOpen,
   Bookmark,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -26,6 +27,7 @@ import {
   XCircle,
   Link as LinkIcon,
   Files,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -35,11 +37,18 @@ import { DataNotice } from "../components/DataNotice";
 import { SectionHeader } from "../components/SectionHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { PasswordStrength } from "../components/PasswordStrength";
+import { PatientEducation } from "../components/patient/PatientEducation";
+import { fetchUnreadNotificationsCount } from "../lib/api/workshops";
+import { DashboardNotificationBar } from "../components/workshops/DashboardNotificationBar";
+import { MemberNotificationsPanel } from "../components/workshops/MemberNotificationsPanel";
+import { MyEnrolledWorkshops } from "../components/workshops/MyEnrolledWorkshops";
 import { CANCER_TYPES, OTHER_CANCER_LABEL, parseDiagnosisValue, formatDiagnosisForStorage } from "../constants/cancerTypes";
 import { useApp } from "../context/AppContext";
 import {
   fetchPatientBookmarks,
+  fetchPatientMedicalDocuments,
   fetchPatientProfile,
+  savePatientDocumentMetadata,
   savePatientProfile,
   toggleTrialBookmark,
   uploadDocument,
@@ -50,46 +59,11 @@ import type { Trial, TrialPhase, TrialStatus } from "../types";
 import { calculateAge } from "../utils/calculateAge";
 import { extractMedicalInfo } from "../utils/extractMedicalInfo";
 import { getDocumentPreviewUrl } from "../utils/documentPreview";
+import { indianStates } from "../constants/indianStates";
+import { ConfirmDialog } from "../components/ui/ActionDialog";
 import { fetchPatientDoctorConnectionsForPatient, fetchPatientConsentRequests, inviteDoctorByCode, updateConsentStatus, inviteAdvocateByCode, fetchPatientAdvocateConnectionsForPatient, fetchPatientApplications, fetchPatientActiveTreatments, updateApplicationStatus, fetchDoctorRecommendationsForPatient, markRecommendationStatus, disconnectAdvocateConnection } from "../lib/supabaseApi";
 
-const INDIAN_STATES_AND_UTS = [
-  "Andaman and Nicobar Islands",
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chandigarh",
-  "Chhattisgarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jammu and Kashmir",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Ladakh",
-  "Lakshadweep",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Puducherry",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal"
-];
+const INDIAN_STATES_AND_UTS = indianStates;
 
 const emailField = z.preprocess((value) => String(value).trim().toLowerCase(), z.string().email("Please enter a valid email."));
 
@@ -136,7 +110,18 @@ type ProfileValues = z.infer<typeof profileSchema>;
 type ApplicationValues = z.infer<typeof applicationSchema>;
 
 
-type PortalTab = "dashboard" | "trials" | "applications" | "active-treatments" | "profile" | "education" | "connections" | "documents" | "settings";
+type PortalTab =
+  | "dashboard"
+  | "notifications"
+  | "trials"
+  | "applications"
+  | "active-treatments"
+  | "workshops"
+  | "profile"
+  | "education"
+  | "connections"
+  | "documents"
+  | "settings";
 
 export type BackendApplicationStatus =
   | "Submitted"
@@ -212,38 +197,17 @@ interface PortalApplication {
 
 const statusSteps = progressSteps;
 
-const educationItems = [
-  {
-    title: "What is a Clinical Trial?",
-    icon: BookOpen,
-    text: "A clinical trial is a carefully reviewed research study that tests better ways to prevent, diagnose, or treat disease.",
-  },
-  {
-    title: "Your Rights as a Patient",
-    icon: ShieldCheck,
-    text: "Participation is voluntary. You can ask questions, take time to decide, and withdraw consent at any stage.",
-  },
-  {
-    title: "Safety and Monitoring",
-    icon: CheckCircle2,
-    text: "Ethics committees, investigators, and safety teams monitor studies so patient welfare remains central.",
-  },
-  {
-    title: "Frequently Asked Questions",
-    icon: HelpCircle,
-    text: "Learn about costs, travel, follow-up visits, privacy, trial medicines, and what happens after screening.",
-  },
-];
-
-const tabItems: Array<{ id: PortalTab; label: string; icon: any }> = [
+const PORTAL_TABS: Array<{ id: PortalTab; label: string; icon: LucideIcon }> = [
   { id: "dashboard", label: "Dashboard", icon: SlidersHorizontal },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "trials", label: "Find Trials", icon: Search },
   { id: "applications", label: "Applications", icon: FileCheck2 },
   { id: "active-treatments", label: "Active Treatment", icon: Activity },
-  { id: "profile", label: "Profile", icon: UserCog },
-  { id: "connections", label: "My Doctors", icon: LinkIcon },
-  { id: "documents", label: "Documents", icon: Files },
+  { id: "connections", label: "Care Team", icon: LinkIcon },
+  { id: "workshops", label: "My Workshops", icon: CalendarDays },
   { id: "education", label: "Education", icon: BookOpen },
+  { id: "profile", label: "Profile", icon: UserCog },
+  { id: "documents", label: "Documents", icon: Files },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -300,6 +264,7 @@ export function PatientPortal() {
   const {
     applications,
     applyToTrial,
+    authLoading,
     highContrast,
     language,
     login,
@@ -328,6 +293,40 @@ export function PatientPortal() {
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [activeTreatments, setActiveTreatments] = useState<any[]>([]);
   const [doctorRecommendations, setDoctorRecommendations] = useState<any[]>([]);
+  const [savedDocuments, setSavedDocuments] = useState<any[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+  useEffect(() => {
+    if (!user?.email) {
+      setSavedDocuments([]);
+      return;
+    }
+    let active = true;
+    void fetchPatientMedicalDocuments(user.email)
+      .then((docs) => {
+        if (active) setSavedDocuments(docs);
+      })
+      .catch((err) => {
+        console.warn("Could not load medical documents:", err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.email, activeTab]);
+
+  useEffect(() => {
+    if (!user?.email) {
+      setUnreadNotifCount(0);
+      return;
+    }
+    let active = true;
+    void fetchUnreadNotificationsCount(user.email).then((count) => {
+      if (active) setUnreadNotifCount(count);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.email, activeTab]);
 
   useEffect(() => {
     let active = true;
@@ -441,24 +440,63 @@ export function PatientPortal() {
     }
   }
   
+  const docContentKey = user?.email ? `doc_content_latest:${user.email.trim().toLowerCase()}` : null;
+  const docNameKey = user?.email ? `doc_name_latest:${user.email.trim().toLowerCase()}` : null;
   const [selectedTrial, setSelectedTrial] = useState<Trial | null>(null);
   const [documentName, setDocumentName] = useState("");
-  const [documentDataUrl, setDocumentDataUrl] = useState<string>(() => {
-    return localStorage.getItem("doc_content_latest") || "";
-  });
+  const [documentDataUrl, setDocumentDataUrl] = useState<string>("");
   const [approvalLetterName, setApprovalLetterName] = useState("");
 
+  useEffect(() => {
+    // Purge legacy unscoped keys so reports never leak across shared-browser accounts
+    localStorage.removeItem("doc_content_latest");
+    localStorage.removeItem("doc_name_latest");
+    if (docContentKey && docNameKey) {
+      setDocumentDataUrl(localStorage.getItem(docContentKey) || "");
+      setDocumentName(localStorage.getItem(docNameKey) || "");
+    } else {
+      setDocumentDataUrl("");
+      setDocumentName("");
+    }
+  }, [docContentKey, docNameKey]);
+
   const processUploadedFile = async (file: File) => {
+    const allowedTypes = ["application/pdf", "image/jpeg", "image/png"];
+    if (!allowedTypes.includes(file.type)) {
+      showToast("Only PDF, JPG, and PNG medical reports are supported.", "error");
+      return null;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast("File is too large. Maximum allowed size is 10 MB.", "error");
+      return null;
+    }
+
     showToast(`Uploading ${file.name}...`, "info");
-    
+
+    let uploadedPath = "";
+    try {
+      uploadedPath = await uploadDocument(file);
+    } catch (e: any) {
+      console.error("Supabase storage upload failed:", e);
+      showToast(e?.message || "Upload failed. Please check your connection and try again.", "error");
+      return null;
+    }
+
+    if (!uploadedPath) {
+      showToast("Upload failed — no storage path returned.", "error");
+      return null;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
       if (dataUrl) {
         setDocumentDataUrl(dataUrl);
         try {
-          localStorage.setItem("doc_content_latest", dataUrl);
-          localStorage.setItem("doc_name_latest", file.name);
+          if (docContentKey && docNameKey) {
+            localStorage.setItem(docContentKey, dataUrl);
+            localStorage.setItem(docNameKey, file.name);
+          }
         } catch (err) {
           console.warn("Storage quota limit reached for local file cache", err);
         }
@@ -466,31 +504,32 @@ export function PatientPortal() {
     };
     reader.readAsDataURL(file);
 
-    let path = file.name;
-    try {
-      const uploadedPath = await uploadDocument(file);
-      if (uploadedPath) path = uploadedPath;
-    } catch (e) {
-      console.warn("Supabase upload notice:", e);
-    }
-    
     setDocumentName(file.name);
-    showToast("Medical document uploaded securely. Analyzing...", "info");
-    
+
     const extracted = await extractMedicalInfo(file.name, profile.diagnosis || "");
-    const newProfile = { ...profile, documentPath: path, extractedInfo: extracted };
+    const newProfile = { ...profile, documentPath: uploadedPath, extractedInfo: extracted };
     setProfile(newProfile);
     saveProfile(newProfile);
-    
-    showToast("Document analysis complete.", "success");
-    return path;
+
+    if (user?.email) {
+      try {
+        await savePatientDocumentMetadata(user.email, file.name, uploadedPath, extracted);
+        const updatedDocs = await fetchPatientMedicalDocuments(user.email);
+        setSavedDocuments(updatedDocs);
+      } catch (metaErr) {
+        console.warn("Could not save document history row:", metaErr);
+      }
+    }
+
+    showToast(`${file.name} uploaded and saved to your medical records.`, "success");
+    return uploadedPath;
   };
 
   const handleDownloadDocument = async (path: string, preferredName?: string) => {
     try {
       showToast("Preparing document download...", "info");
-      const name = preferredName || documentName || localStorage.getItem("doc_name_latest") || (path ? path.split("/").pop() : "") || "Medical_Record.pdf";
-      let downloadUrl = documentDataUrl || localStorage.getItem("doc_content_latest");
+      const name = preferredName || documentName || (docNameKey ? localStorage.getItem(docNameKey) : null) || (path ? path.split("/").pop() : "") || "Medical_Record.pdf";
+      let downloadUrl = documentDataUrl || (docContentKey ? localStorage.getItem(docContentKey) : null);
       
       if (!downloadUrl && path) {
         if (path.startsWith("blob:") || path.startsWith("data:") || path.startsWith("http")) {
@@ -568,7 +607,7 @@ Generated on: ${new Date().toLocaleString()}
 
       // Strategy 2: Fall back to localStorage cache; convert data: URL -> blob URL (browsers block window.open with data: URLs)
       if (!documentUrl) {
-        const dataUrl = documentDataUrl || localStorage.getItem("doc_content_latest");
+        const dataUrl = documentDataUrl || (docContentKey ? localStorage.getItem(docContentKey) : null);
         if (dataUrl && dataUrl.startsWith("data:")) {
           const res = await fetch(dataUrl);
           const blob = await res.blob();
@@ -591,17 +630,24 @@ Generated on: ${new Date().toLocaleString()}
     }
   };
 
+  const [showRemoveDocConfirm, setShowRemoveDocConfirm] = useState(false);
+
+  const confirmRemoveDocument = () => {
+    setShowRemoveDocConfirm(false);
+    const updated = { ...profile, documentPath: "", extractedInfo: "" };
+    setProfile(updated);
+    saveProfile(updated);
+    setDocumentName("");
+    setDocumentDataUrl("");
+    localStorage.removeItem("doc_content_latest");
+    localStorage.removeItem("doc_name_latest");
+    if (docContentKey) localStorage.removeItem(docContentKey);
+    if (docNameKey) localStorage.removeItem(docNameKey);
+    showToast("Medical document deleted.", "info");
+  };
+
   const handleRemoveDocument = () => {
-    if (window.confirm("Are you sure you want to remove this medical report?")) {
-      const updated = { ...profile, documentPath: "", extractedInfo: "" };
-      setProfile(updated);
-      saveProfile(updated);
-      setDocumentName("");
-      setDocumentDataUrl("");
-      localStorage.removeItem("doc_content_latest");
-      localStorage.removeItem("doc_name_latest");
-      showToast("Medical document deleted.", "info");
-    }
+    setShowRemoveDocConfirm(true);
   };
   const [fontScale, setFontScale] = useState(100);
   const [notifications, setNotifications] = useState({ email: true, sms: true, appointment: true });
@@ -632,6 +678,7 @@ Generated on: ${new Date().toLocaleString()}
   });
 
   useEffect(() => {
+    if (authLoading) return;
     const isDashboardPath = routerLocation.pathname === "/patient-dashboard";
     const isPortalPath = routerLocation.pathname === "/patient-portal";
 
@@ -644,7 +691,7 @@ Generated on: ${new Date().toLocaleString()}
         navigate("/patient-portal", { replace: true });
       }
     }
-  }, [user, routerLocation.pathname, navigate]);
+  }, [user, authLoading, routerLocation.pathname, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -714,13 +761,13 @@ Generated on: ${new Date().toLocaleString()}
             return merged;
           });
           if (saved.documentPath) {
-            const originalName = localStorage.getItem("doc_name_latest");
+            const originalName = docNameKey ? localStorage.getItem(docNameKey) : null;
             setDocumentName(originalName || saved.documentPath.split('/').pop() || "Uploaded Document");
           }
         }
       }).catch(console.error);
 
-      const savedDocName = localStorage.getItem("doc_name_latest");
+      const savedDocName = docNameKey ? localStorage.getItem(docNameKey) : null;
       if (savedDocName) setDocumentName(savedDocName);
       setApprovalLetterName("");
       setSelectedTrial(null);
@@ -755,7 +802,7 @@ Generated on: ${new Date().toLocaleString()}
       contact: values.contact,
       email: values.email,
       consent: values.consent,
-      password: values.password || "123456",
+      password: values.password,
       age,
     });
     if (saved) {
@@ -945,7 +992,16 @@ Generated on: ${new Date().toLocaleString()}
 
 
   const contactInvestigator = (application: PortalApplication) => {
-    showToast(`Secure message opened for ${application.investigator}.`, "info");
+    const contact = (application.investigator || "").trim();
+    if (contact.includes("@")) {
+      window.location.href = `mailto:${encodeURIComponent(contact)}?subject=${encodeURIComponent(`Trial inquiry: ${application.trialTitle}`)}`;
+      return;
+    }
+    setActiveTab("connections");
+    showToast(
+      `Direct messaging isn't enabled yet. Reach out via your Care Team tab or contact@shaktipeethtrials.org.`,
+      "info",
+    );
   };
 
   const suggestedTrials = useMemo(() => {
@@ -987,18 +1043,18 @@ Generated on: ${new Date().toLocaleString()}
 
     return (
       <main style={bodyScaleStyle}>
-        <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-8 px-4">
+        <section className="border-b border-[#D7E3EC] bg-white px-4 py-8">
           <div className="container-page">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 pb-6 border-b border-[#DED8CB]/60">
+            <div className="flex flex-col gap-6 border-b border-[#D7E3EC]/80 pb-6 md:flex-row md:items-center md:justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
                   Patient Navigation Portal
                 </p>
-                <h1 className="mt-1 font-serif text-2xl md:text-3xl font-medium tracking-tight text-[#242522]">
+                <h1 className="mt-1 font-serif text-2xl font-medium tracking-tight text-[#0B2E59] md:text-3xl">
                   Welcome, {profile.name}
                 </h1>
-                <p className="mt-1 text-xs text-[#6F7068]">
-                  Track trial applications, manage clinical documents, explore protocol matches, and maintain consent preferences.
+                <p className="mt-1 text-xs text-[#5B7083]">
+                  Track trial applications, care team connections, workshops, documents, and notifications.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">
@@ -1007,40 +1063,102 @@ Generated on: ${new Date().toLocaleString()}
                   { label: "Saved Trials", value: bookmarks.length },
                   { label: "Active Treatments", value: activeTreatments.length },
                 ].map((item) => (
-                  <div key={item.label} className="rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2.5 min-w-[120px]">
-                    <p className="font-serif text-xl font-medium text-[#242522]">{item.value}</p>
-                    <p className="text-[11px] font-medium text-[#6F7068]">{item.label}</p>
+                  <div
+                    key={item.label}
+                    className="min-w-[120px] rounded-2xl border border-[#D7E3EC] bg-[#F5F9FC] px-4 py-2.5"
+                  >
+                    <p className="font-serif text-xl font-medium text-[#0B2E59]">{item.value}</p>
+                    <p className="text-[11px] font-medium text-[#5B7083]">{item.label}</p>
                   </div>
                 ))}
               </div>
             </div>
 
-            <nav className="mt-4 flex gap-1.5 overflow-x-auto pb-1 scrollbar-hide" aria-label="Patient portal sections">
-              {tabItems.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
-                    activeTab === id
-                      ? "bg-[#242522] text-[#FCFAF6] shadow-xs"
-                      : "border border-[#DED8CB] bg-[#FAF8F5] text-[#6F7068] hover:text-[#242522] hover:bg-[#EEEAE0]"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-                  {label}
-                </button>
-              ))}
+            <nav className="mt-5 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide" aria-label="Patient portal sections">
+              {PORTAL_TABS.map(({ id, label, icon: Icon }) => {
+                const isActive = activeTab === id;
+                const badge = id === "notifications" ? unreadNotifCount : 0;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`focus-ring inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] transition-all xl:px-3 xl:text-xs ${
+                      isActive
+                        ? "bg-[#0B2E59] font-semibold text-white shadow-[0_6px_14px_rgba(11,46,89,0.16)]"
+                        : "border border-[#D7E3EC] bg-[#F5F9FC] font-medium text-[#42576A] hover:border-[#B7D0DD] hover:bg-[#EEF7F8] hover:text-[#0B2E59]"
+                    }`}
+                  >
+                    <Icon
+                      className={`h-3.5 w-3.5 stroke-[1.75] ${isActive ? "text-[#32C1B8]" : "text-[#7A90A3]"}`}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                    {badge > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                          isActive ? "bg-white/20 text-white" : "bg-[#00A7A0] text-white"
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </nav>
           </div>
         </section>
 
-        <section className="py-8 bg-[#F6F3EC] min-h-screen">
+        <section className="min-h-screen bg-[#F5F9FC] py-8">
           <div className="container-page">
+            {activeTab === "dashboard" && user?.email && (
+              <DashboardNotificationBar
+                email={user.email}
+                onOpenNotifications={() => setActiveTab("notifications")}
+                onOpenWorkshops={() => setActiveTab("workshops")}
+                onUnreadCountChange={setUnreadNotifCount}
+              />
+            )}
+            {activeTab === "notifications" && (
+              <div className="space-y-6">
+                <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
+                  <h2 className="text-xl font-bold text-[#0B2E59]">Notifications &amp; Alerts</h2>
+                  <p className="mt-1 text-xs text-[#5B7083]">
+                    Workshop announcements, reminders, and application status updates in one place.
+                  </p>
+                  {activeApplications.length > 0 && (
+                    <div className="mt-5 grid gap-3">
+                      {activeApplications.map((app: any) => (
+                        <div
+                          key={app.id}
+                          className="flex gap-3 rounded-xl border border-[#D7E3EC] bg-[#F5F9FC] p-4 text-sm text-[#42576A]"
+                        >
+                          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#008F8A]" aria-hidden="true" />
+                          <p>
+                            Application for <strong className="text-[#0B2E59]">{app.trialTitle}</strong> is currently{" "}
+                            <strong className="text-[#0B2E59]">{getPatientStatusInfo(app.status).displayLabel}</strong>.
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {user?.email && (
+                    <div className="mt-5">
+                      <MemberNotificationsPanel email={user.email} onUnreadCountChange={setUnreadNotifCount} />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            {activeTab === "workshops" && user?.email && (
+              <MyEnrolledWorkshops email={user.email} />
+            )}
             {activeTab === "dashboard" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
                 {(!profile.diagnosis || (!documentName && !profile.documentPath)) && !hideCompleteProfile && (
-                  <div className="lg:col-span-2 contrast-panel rounded-md border-2 border-teal bg-teal/5 p-6 shadow-sm relative">
+                  <div className="lg:col-span-2 contrast-panel rounded-2xl border border-[#8ED8D2] bg-[#E4F8F6]/50 p-6 shadow-sm relative">
                     <button type="button" onClick={() => { setHideCompleteProfile(true); setHideCompleteBanner(false); }} className="absolute top-4 right-4 text-slate-400 hover:text-navy">
                       <XCircle className="h-5 w-5" aria-hidden="true" />
                     </button>
@@ -1149,7 +1267,7 @@ Generated on: ${new Date().toLocaleString()}
                   </div>
                 )}
                 <div className="space-y-6">
-                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                     <div className="flex items-center justify-between gap-4">
                       <h2 className="text-2xl font-bold text-navy">Application timeline</h2>
                       <button type="button" onClick={() => setActiveTab("applications")} className="focus-ring font-bold text-teal hover:text-navy">
@@ -1192,30 +1310,15 @@ Generated on: ${new Date().toLocaleString()}
                           );
                         })
                       ) : (
-                        <p className="rounded-md bg-mist p-4 text-slate-700">
+                        <p className="rounded-xl bg-[#F5F9FC] p-4 text-slate-700">
                           No trial applications yet. Your doctor will submit trials on your behalf.
                         </p>
                       )}
                     </div>
                   </div>
-                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                    <h2 className="text-2xl font-bold text-navy">Notifications</h2>
-                    <div className="mt-4 grid gap-3">
-                      {activeApplications.length > 0 ? (
-                        activeApplications.map((app: any) => (
-                          <div key={app.id} className="flex gap-3 rounded-md bg-mist p-4 text-slate-700">
-                            <Bell className="mt-1 h-5 w-5 shrink-0 text-teal" aria-hidden="true" />
-                            <p>Application for <strong>{app.trialTitle}</strong> is currently <strong>{getPatientStatusInfo(app.status).displayLabel}</strong>.</p>
-                          </div>
-                        ))
-                      ) : (
-                        <p className="rounded-md bg-mist p-4 text-slate-700">No notifications yet.</p>
-                      )}
-                    </div>
-                  </div>
                 </div>
                 <div className="space-y-6">
-                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                     <div className="flex items-center justify-between border-b border-slate-200 pb-4">
                       <div>
                         <h2 className="text-2xl font-bold text-navy">Patient Details & Snapshot</h2>
@@ -1310,12 +1413,12 @@ Generated on: ${new Date().toLocaleString()}
                       </div>
                     </div>
                   </div>
-                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                     <h2 className="text-2xl font-bold text-navy">Saved trials</h2>
                     <div className="mt-4 space-y-3">
                       {savedTrials.length > 0 ? (
                         savedTrials.map((trial) => (
-                          <div key={trial.id} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 p-4 hover:border-teal">
+                          <div key={trial.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#D7E3EC] p-4 hover:border-teal">
                             <div>
                               <p className="font-bold text-navy">{trial.title}</p>
                               <p className="mt-1 text-sm text-slate-600">{trial.sites[0]}</p>
@@ -1329,11 +1432,11 @@ Generated on: ${new Date().toLocaleString()}
                           </div>
                         ))
                       ) : (
-                        <p className="rounded-md bg-mist p-4 text-slate-700">No saved trials yet.</p>
+                        <p className="rounded-xl bg-[#F5F9FC] p-4 text-slate-700">No saved trials yet.</p>
                       )}
                     </div>
                   </div>
-                  <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                  <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                     <h2 className="text-2xl font-bold text-navy">Suggested trials for you</h2>
                     <p className="mt-2 text-sm text-slate-600">Based on {profile.diagnosis || "your profile"}.</p>
                     <div className="mt-4 space-y-3">
@@ -1343,14 +1446,14 @@ Generated on: ${new Date().toLocaleString()}
                             key={trial.id}
                             type="button"
                             onClick={() => startApplication(trial)}
-                            className="focus-ring w-full rounded-md border border-slate-200 p-4 text-left hover:border-teal"
+                            className="focus-ring w-full rounded-xl border border-[#D7E3EC] p-4 text-left hover:border-teal"
                           >
                             <p className="font-bold text-navy">{trial.title}</p>
                             <p className="mt-1 text-sm text-slate-600">{trial.sites[0]}</p>
                           </button>
                         ))
                       ) : (
-                        <p className="rounded-md bg-mist p-4 text-slate-700">No suggestions yet.</p>
+                        <p className="rounded-xl bg-[#F5F9FC] p-4 text-slate-700">No suggestions yet.</p>
                       )}
                     </div>
                   </div>
@@ -1450,11 +1553,11 @@ Generated on: ${new Date().toLocaleString()}
             )}
 
             {activeTab === "applications" && (
-              <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                 <h2 className="text-2xl font-bold text-navy">My applications</h2>
                 <div className="mt-5 space-y-5">
                   {doctorApplications.length === 0 ? (
-                    <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications yet. Your doctor will submit applications on your behalf after discussing suitable trials.</p>
+                    <p className="rounded-xl bg-[#F5F9FC] p-4 text-slate-700">No trial applications yet. Your doctor will submit applications on your behalf after discussing suitable trials.</p>
                   ) : (
                     doctorApplications.map((app: any) => {
                       const { displayLabel, activeIndex, isTerminal } = getPatientStatusInfo(app.status);
@@ -1526,7 +1629,7 @@ Generated on: ${new Date().toLocaleString()}
 
             {activeTab === "active-treatments" && (
               <div className="space-y-5">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                   <div className="flex items-center gap-3">
                     <div className="rounded-md bg-teal/10 p-3 text-teal"><Activity className="h-6 w-6" /></div>
                     <div>
@@ -1568,7 +1671,7 @@ Generated on: ${new Date().toLocaleString()}
 
             {activeTab === "profile" && (
               <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-                <form onSubmit={profileForm.handleSubmit((values) => saveProfile(values))} className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm" noValidate>
+                <form onSubmit={profileForm.handleSubmit((values) => saveProfile(values))} className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm" noValidate>
                   <h2 className="text-2xl font-bold text-navy">Edit profile</h2>
                   <div className="mt-6 grid gap-4 md:grid-cols-2">
                     {[
@@ -1734,45 +1837,16 @@ Generated on: ${new Date().toLocaleString()}
             )}
 
             {activeTab === "education" && (
-              <div className="grid gap-6 lg:grid-cols-[1fr_0.8fr]">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="text-2xl font-bold text-navy">Education and resources</h2>
-                  <div className="mt-5 grid gap-4">
-                    {educationItems.map(({ title, icon: Icon, text }) => (
-                      <article key={title} className="rounded-md border border-slate-200 bg-mist p-4">
-                        <div className="flex items-center gap-3">
-                          <Icon className="h-5 w-5 text-teal" aria-hidden="true" />
-                          <h3 className="font-bold text-navy">{title}</h3>
-                        </div>
-                        <p className="mt-2 text-slate-700">{text}</p>
-                      </article>
-                    ))}
-                  </div>
-                </div>
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="text-2xl font-bold text-navy">Downloads</h2>
-                  <div className="mt-5 grid gap-3">
-                    {["Plain-language informed consent form", "Patient rights checklist", "Screening visit preparation guide"].map((item) => (
-                      <button key={item} type="button" onClick={() => showToast(`${item} download started.`, "info")} className="focus-ring flex items-center justify-between gap-3 rounded-md border border-slate-200 p-4 text-left font-bold text-navy hover:border-teal">
-                        <span className="inline-flex items-center gap-3">
-                          <FileText className="h-5 w-5 text-teal" aria-hidden="true" />
-                          {item}
-                        </span>
-                        <Download className="h-5 w-5 text-teal" aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                  <Link to="/resources" className="focus-ring mt-5 inline-flex items-center gap-2 rounded-md font-bold text-teal hover:text-navy">
-                    <FileQuestion className="h-4 w-4" aria-hidden="true" />
-                    Browse all resources
-                  </Link>
-                </div>
-              </div>
+              <PatientEducation
+                onOpenWorkshops={() => setActiveTab("workshops")}
+                onOpenConnections={() => setActiveTab("connections")}
+                onOpenProfile={() => setActiveTab("profile")}
+              />
             )}
 
             {activeTab === "connections" && (
-              <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-2xl font-bold text-navy">Connect With Doctor</h2>
+              <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
+                <h2 className="text-2xl font-bold text-[#0B2E59]">Care Team (Doctors & Advocates)</h2>
                 <p className="mt-2 text-slate-600">Enter your doctor's unique code to share your medical history and trial enrollment status.</p>
                 <div className="mt-6 flex flex-col md:flex-row gap-4">
                   <div className="flex-1">
@@ -1834,7 +1908,7 @@ Generated on: ${new Date().toLocaleString()}
                                   if (!user) return;
                                   try {
                                     await inviteDoctorByCode(user.email, rec.doctorCode);
-                                    await markRecommendationStatus(rec.id, "used");
+                                    await markRecommendationStatus(rec.id, "accepted");
                                     showToast("Connection request sent to doctor!", "success");
                                     const [conns, recs] = await Promise.all([
                                       fetchPatientDoctorConnectionsForPatient(user.email),
@@ -1960,7 +2034,7 @@ Generated on: ${new Date().toLocaleString()}
             )}
 
             {activeTab === "documents" && (
-              <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
                   <div>
                     <h2 className="text-2xl font-bold text-navy">Medical Documents</h2>
@@ -1972,7 +2046,7 @@ Generated on: ${new Date().toLocaleString()}
                       <input
                         type="file"
                         className="hidden"
-                        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                        accept=".pdf,.jpg,.jpeg,.png"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) processUploadedFile(file);
@@ -1989,8 +2063,8 @@ Generated on: ${new Date().toLocaleString()}
                         <div className="flex items-center gap-3">
                           <FileText className="h-9 w-9 text-teal shrink-0" />
                           <div>
-                            <p className="font-bold text-navy text-base">{profile.documentPath.split('/').pop() || documentName || localStorage.getItem("doc_name_latest") || "Uploaded Document"}</p>
-                            <p className="text-sm text-slate-600">Primary medical record • Analyzed by AI</p>
+                            <p className="font-bold text-navy text-base">{profile.documentPath.split('/').pop() || documentName || (docNameKey ? localStorage.getItem(docNameKey) : null) || "Uploaded Document"}</p>
+                            <p className="text-sm text-slate-600">Primary medical record • Stored securely</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -2020,39 +2094,22 @@ Generated on: ${new Date().toLocaleString()}
                       </div>
                       
                       {profile.extractedInfo && (
-                        <div className="border border-slate-200 rounded-md p-5 bg-mist">
-                          <div className="flex items-center justify-between mb-4">
-                            <h3 className="font-bold text-navy flex items-center gap-2">
-                              <CheckCircle2 className="h-5 w-5 text-teal" /> 
-                              AI Medical Insights & Extraction Timeline
+                        <div className="rounded-xl border border-[#D7E3EC] bg-[#F5F9FC] p-5">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-2 font-bold text-[#0B2E59]">
+                              <FileText className="h-5 w-5 text-[#008F8A]" aria-hidden="true" />
+                              Summary Preview
                             </h3>
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadDocument(profile.documentPath || "", `${((profile.documentPath || "").split('/').pop() || "Medical_Report").split('.')[0]}_AI_Summary.txt`)}
-                              className="text-xs font-bold text-teal hover:text-navy underline"
-                            >
-                              Download AI Summary
-                            </button>
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              Simulated preview — verify with doctor
+                            </span>
                           </div>
-                          <div className="relative pl-5 border-l-2 border-teal space-y-5 ml-2">
-                            <div className="relative">
-                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
-                              <p className="text-sm font-bold text-navy">Document Processed</p>
-                              <p className="text-sm text-slate-600 mt-1">Successfully parsed text and extracted medical entities.</p>
-                            </div>
-                            <div className="relative">
-                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
-                              <p className="text-sm font-bold text-navy">Extracted Information</p>
-                              <div className="text-sm text-slate-700 mt-2 bg-white p-4 rounded border border-slate-200 shadow-sm font-medium leading-relaxed">
-                                {profile.extractedInfo}
-                              </div>
-                            </div>
-                            <div className="relative">
-                              <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-teal"></span>
-                              <p className="text-sm font-bold text-navy">Trial Matching Updated</p>
-                              <p className="text-sm text-slate-600 mt-1">Your suggested trials have been refined based on these insights.</p>
-                            </div>
+                          <div className="rounded-xl border border-[#D7E3EC] bg-white p-4 text-sm leading-relaxed text-[#42576A] shadow-xs">
+                            {profile.extractedInfo}
                           </div>
+                          <p className="mt-2.5 text-xs text-[#5B7083]">
+                            Automated AI parsing of medical files is not enabled yet. Your connected doctor will review the original uploaded document directly.
+                          </p>
                         </div>
                       )}
                     </div>
@@ -2065,7 +2122,7 @@ Generated on: ${new Date().toLocaleString()}
                         <input
                           type="file"
                           className="hidden"
-                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          accept=".pdf,.jpg,.jpeg,.png"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (file) processUploadedFile(file);
@@ -2074,13 +2131,55 @@ Generated on: ${new Date().toLocaleString()}
                       </label>
                     </div>
                   )}
+
+                  {savedDocuments.filter((d) => d.storagePath !== profile.documentPath).length > 0 && (
+                    <div className="mt-8 border-t border-[#D7E3EC] pt-6">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-[#5B7083]">
+                        Previous Uploaded Reports
+                      </h3>
+                      <div className="mt-3 space-y-2.5">
+                        {savedDocuments
+                          .filter((d) => d.storagePath !== profile.documentPath)
+                          .map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="flex flex-col gap-3 rounded-xl border border-[#D7E3EC] bg-[#F5F9FC] p-4 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <FileText className="h-5 w-5 shrink-0 text-[#008F8A]" aria-hidden="true" />
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-bold text-[#0B2E59]">{doc.documentType}</p>
+                                  <p className="text-xs text-[#5B7083]">Uploaded {doc.uploadedAt}</p>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewDocument(doc.storagePath || doc.documentUrl, doc.documentType)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#D7E3EC] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B2E59] hover:border-[#00A7A0]"
+                                >
+                                  <Eye className="h-3.5 w-3.5" aria-hidden="true" /> View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadDocument(doc.storagePath || doc.documentUrl, doc.documentType)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#0B2E59] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#173B5D]"
+                                >
+                                  <Download className="h-3.5 w-3.5" aria-hidden="true" /> Download
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {activeTab === "settings" && (
               <div className="grid gap-6 lg:grid-cols-2">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
                   <h2 className="text-2xl font-bold text-navy">Accessibility</h2>
                   <div className="mt-5 space-y-5">
                     <div>
@@ -2105,35 +2204,39 @@ Generated on: ${new Date().toLocaleString()}
                         </button>
                       </div>
                     </div>
-                    <label className="flex items-center justify-between gap-4 rounded-md bg-mist p-4 font-bold text-navy">
+                    <label className="flex items-center justify-between gap-4 rounded-xl bg-[#F5F9FC] p-4 font-bold text-navy">
                       High contrast mode
                       <input type="checkbox" checked={highContrast} onChange={toggleHighContrast} className="h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal" />
                     </label>
                   </div>
                 </div>
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="text-2xl font-bold text-navy">Privacy and notifications</h2>
-                  <div className="mt-5 space-y-3">
+                <div className="contrast-panel rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
+                  <h2 className="text-2xl font-bold text-[#0B2E59]">Privacy &amp; Notifications</h2>
+                  <div className="mt-4 rounded-xl border border-[#BDE9E4] bg-[#E4F8F6]/60 px-4 py-3 text-xs leading-relaxed text-[#006B6E]">
+                    <strong>In-app notifications are active.</strong> Workshop alerts, reminders, and application updates appear directly in your{" "}
+                    <button type="button" onClick={() => setActiveTab("notifications")} className="font-bold underline hover:text-[#0B2E59]">
+                      Notifications
+                    </button>{" "}
+                    tab.
+                  </div>
+                  <div className="mt-4 space-y-3">
                     {[
                       ["email", "Email status updates"],
                       ["sms", "SMS reminders"],
                       ["appointment", "Screening appointment alerts"],
                     ].map(([key, label]) => (
-                      <label key={key} className="flex items-center justify-between gap-4 rounded-md bg-mist p-4 font-bold text-navy">
-                        {label}
-                        <input
-                          type="checkbox"
-                          checked={notifications[key as keyof typeof notifications]}
-                          onChange={() => setNotifications((current) => ({ ...current, [key]: !current[key as keyof typeof notifications] }))}
-                          className="h-5 w-5 rounded border-slate-300 text-teal focus:ring-teal"
-                        />
-                      </label>
+                      <div key={key} className="flex items-center justify-between gap-4 rounded-xl bg-[#F5F9FC] p-4 opacity-75">
+                        <span className="text-sm font-bold text-[#42576A]">{label}</span>
+                        <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                          Coming soon
+                        </span>
+                      </div>
                     ))}
                   </div>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <button type="button" onClick={() => showToast("Account deletion request submitted for admin review.", "info")} className="focus-ring inline-flex items-center gap-2 rounded-md border border-red-200 px-4 py-3 font-bold text-red-700 hover:bg-red-50">
+                    <button type="button" onClick={() => showToast("To delete your account and personal data, please contact privacy@shaktipeethtrials.org.", "info")} className="focus-ring inline-flex items-center gap-2 rounded-md border border-red-200 px-4 py-3 font-bold text-red-700 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      Delete account
+                      Request account deletion
                     </button>
                     <button type="button" onClick={logout} className="focus-ring inline-flex items-center gap-2 rounded-md bg-navy px-4 py-3 font-bold text-white hover:bg-teal">
                       <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -2145,21 +2248,30 @@ Generated on: ${new Date().toLocaleString()}
             )}
           </div>
         </section>
+        <ConfirmDialog
+          open={showRemoveDocConfirm}
+          title="Remove medical report?"
+          description="This will remove the uploaded medical report from your patient profile."
+          confirmLabel="Remove"
+          destructive
+          onConfirm={confirmRemoveDocument}
+          onCancel={() => setShowRemoveDocConfirm(false)}
+        />
       </main>
     );
   }
 
   return (
     <>
-      <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-12 px-4 text-center">
+      <section className="border-b border-[#D7E3EC] bg-white py-12 px-4 text-center">
         <div className="container-page max-w-3xl mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             Patient & Caregiver Access
           </p>
-          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#242522]">
+          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#0B2E59]">
             Clinical Oncology Patient Portal
           </h1>
-          <p className="mt-2 text-xs md:text-sm text-[#6F7068]">
+          <p className="mt-2 text-xs md:text-sm text-[#5B7083]">
             Secure registration and authenticated access for clinical trial matching, document vault, protocol status, and investigator communication.
           </p>
           <div className="mt-6 mx-auto max-w-lg">
@@ -2168,17 +2280,17 @@ Generated on: ${new Date().toLocaleString()}
         </div>
       </section>
 
-      <section className="py-12 md:py-16 bg-[#F6F3EC]">
+      <section className="py-12 md:py-16 bg-[#F5F9FC]">
         <div className="container-page max-w-3xl mx-auto flex flex-col items-center">
           {/* Tab Navigation */}
-          <div className="inline-flex rounded-xl border border-[#DED8CB] bg-[#FAF8F5] p-1 mb-8 shadow-xs">
+          <div className="inline-flex rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] p-1 mb-8 shadow-xs">
             <button
               type="button"
               onClick={() => setAuthTab("login")}
               className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
                 authTab === "login"
-                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
-                  : "text-[#6F7068] hover:text-[#242522]"
+                  ? "bg-white text-[#0B2E59] shadow-xs"
+                  : "text-[#5B7083] hover:text-[#0B2E59]"
               }`}
             >
               Sign In
@@ -2188,8 +2300,8 @@ Generated on: ${new Date().toLocaleString()}
               onClick={() => setAuthTab("register")}
               className={`rounded-lg px-6 py-2 text-xs font-medium transition-colors ${
                 authTab === "register"
-                  ? "bg-[#FCFAF6] text-[#242522] shadow-xs"
-                  : "text-[#6F7068] hover:text-[#242522]"
+                  ? "bg-white text-[#0B2E59] shadow-xs"
+                  : "text-[#5B7083] hover:text-[#0B2E59]"
               }`}
             >
               New Patient Registration
@@ -2203,24 +2315,24 @@ Generated on: ${new Date().toLocaleString()}
               <div className="mx-auto max-w-md">
                 <form
                   onSubmit={loginForm.handleSubmit(onLogin)}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  className="rounded-2xl border border-[#D7E3EC] bg-white p-8 md:p-10 shadow-sm"
                   noValidate
                 >
                   <div className="flex flex-col items-center gap-2.5 text-center mb-6">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF7F8] text-[#008F8A]">
                       <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                     </div>
-                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#0B2E59]">
                       Patient Account Sign In
                     </h2>
-                    <p className="text-xs text-[#6F7068]">Access your clinical trial applications and health profile</p>
+                    <p className="text-xs text-[#5B7083]">Access your clinical trial applications and health profile</p>
                   </div>
 
                   <div className="grid gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Email Address</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="email"
                         placeholder="patient@email.com"
                         {...loginForm.register("email")}
@@ -2230,9 +2342,9 @@ Generated on: ${new Date().toLocaleString()}
                       )}
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Password</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="password"
                         placeholder="Enter your security credential"
                         autoComplete="current-password"
@@ -2241,26 +2353,23 @@ Generated on: ${new Date().toLocaleString()}
                       {loginForm.formState.errors.password && (
                         <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
                       )}
-                      <p className="mt-2 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
-                        Demo Default Password: <span className="font-mono font-medium">123456</span>
-                      </p>
                     </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={loginLoading}
-                    className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+                    className="mt-6 w-full rounded-xl bg-[#0B2E59] px-5 py-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#173B5D] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#00A7A0]"
                   >
                     {loginLoading ? "Authenticating Session..." : "Access Patient Dashboard"}
                   </button>
 
-                  <p className="mt-6 text-center text-xs text-[#6F7068]">
+                  <p className="mt-6 text-center text-xs text-[#5B7083]">
                     New patient or caregiver?{" "}
                     <button
                       type="button"
                       onClick={() => setAuthTab("register")}
-                      className="font-medium text-[#52685A] hover:underline"
+                      className="font-medium text-[#008F8A] hover:underline"
                     >
                       Create registration profile
                     </button>
@@ -2274,24 +2383,24 @@ Generated on: ${new Date().toLocaleString()}
               <div>
                 <form
                   onSubmit={registrationForm.handleSubmit(onRegister)}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+                  className="rounded-2xl border border-[#D7E3EC] bg-white p-8 md:p-10 shadow-sm"
                   noValidate
                 >
-                  <div className="flex flex-col items-center gap-2.5 text-center mb-8 border-b border-[#DED8CB]/60 pb-6">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+                  <div className="flex flex-col items-center gap-2.5 text-center mb-8 border-b border-[#D7E3EC]/80 pb-6">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF7F8] text-[#008F8A]">
                       <UserPlus className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                     </div>
-                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#242522]">
+                    <h2 className="font-serif text-xl font-medium tracking-tight text-[#0B2E59]">
                       New Patient Registration
                     </h2>
-                    <p className="text-xs text-[#6F7068]">Create a profile to explore clinical trials matching your oncology diagnosis</p>
+                    <p className="text-xs text-[#5B7083]">Create a profile to explore clinical trials matching your oncology diagnosis</p>
                   </div>
 
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Full Legal Name</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Full Legal Name</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         placeholder="Patient's full legal name"
                         {...registrationForm.register("name")}
                       />
@@ -2301,9 +2410,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Date of Birth</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Date of Birth</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="date"
                         {...registrationForm.register("dateOfBirth")}
                       />
@@ -2313,9 +2422,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Gender</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Gender</label>
                       <select
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         {...registrationForm.register("gender")}
                       >
                         <option value="">Select gender...</option>
@@ -2330,9 +2439,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">State / Territory</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">State / Territory</label>
                       <select
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         {...registrationForm.register("state")}
                       >
                         <option value="">Select State</option>
@@ -2346,9 +2455,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">City / District</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">City / District</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         placeholder="Enter City"
                         {...registrationForm.register("city")}
                       />
@@ -2358,9 +2467,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Contact Phone Number</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Contact Phone Number</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="tel"
                         placeholder="+91 98765 43210"
                         {...registrationForm.register("contact")}
@@ -2371,11 +2480,11 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Email Address</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Email Address</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="email"
-                        placeholder="patient@example.com"
+                        placeholder="patient@shaktipeethtrials.org"
                         {...registrationForm.register("email")}
                       />
                       {registrationForm.formState.errors.email && (
@@ -2384,9 +2493,9 @@ Generated on: ${new Date().toLocaleString()}
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block text-xs font-medium text-[#242522] mb-1.5">Password</label>
+                      <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">Password</label>
                       <input
-                        className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                        className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                         type="password"
                         placeholder="Create a password (min 6 characters)"
                         {...registrationForm.register("password")}
@@ -2399,10 +2508,10 @@ Generated on: ${new Date().toLocaleString()}
                   </div>
 
                   <div className="mt-6">
-                    <label className="flex items-start gap-3 text-xs text-[#6F7068] cursor-pointer">
+                    <label className="flex items-start gap-3 text-xs text-[#5B7083] cursor-pointer">
                       <input
                         type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]"
+                        className="mt-0.5 h-4 w-4 rounded border-[#D7E3EC] text-[#008F8A] focus:ring-[#00A7A0]"
                         {...registrationForm.register("consent")}
                       />
                       <span className="leading-relaxed">
@@ -2417,18 +2526,18 @@ Generated on: ${new Date().toLocaleString()}
                   <button
                     type="submit"
                     disabled={loading}
-                    className="mt-6 w-full rounded-xl bg-[#242522] px-6 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+                    className="mt-6 w-full rounded-xl bg-[#0B2E59] px-6 py-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#173B5D] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#00A7A0]"
                   >
                     {loading ? "Creating Patient Profile..." : "Register Patient Profile"}
                   </button>
 
-                  <div className="mt-6 pt-4 border-t border-[#DED8CB]/60 text-center">
-                    <p className="text-xs text-[#6F7068]">
+                  <div className="mt-6 pt-4 border-t border-[#D7E3EC]/80 text-center">
+                    <p className="text-xs text-[#5B7083]">
                       Already registered?{" "}
                       <button
                         type="button"
                         onClick={() => setAuthTab("login")}
-                        className="font-medium text-[#52685A] hover:underline"
+                        className="font-medium text-[#008F8A] hover:underline"
                       >
                         Sign in here
                       </button>
@@ -2440,8 +2549,8 @@ Generated on: ${new Date().toLocaleString()}
           </div>
 
           {/* Feature List */}
-          <div className="w-full mt-16 pt-12 border-t border-[#DED8CB]/60">
-            <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#52685A] mb-6">
+          <div className="w-full mt-16 pt-12 border-t border-[#D7E3EC]/80">
+            <p className="text-center text-xs font-semibold uppercase tracking-wider text-[#008F8A] mb-6">
               Included Patient Navigation Services
             </p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 w-full">
@@ -2453,13 +2562,13 @@ Generated on: ${new Date().toLocaleString()}
               ].map((item) => (
                 <div
                   key={item.title}
-                  className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-xs transition-colors hover:border-[#52685A]/40"
+                  className="rounded-2xl border border-[#D7E3EC] bg-white p-5 shadow-xs transition-colors hover:border-[#00A7A0]/30"
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A] mb-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF7F8] text-[#008F8A] mb-3">
                     <item.icon className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
                   </div>
-                  <h3 className="font-serif text-sm font-medium text-[#242522] leading-snug">{item.title}</h3>
-                  <p className="mt-1 text-xs text-[#6F7068] leading-relaxed">{item.desc}</p>
+                  <h3 className="font-serif text-sm font-medium text-[#0B2E59] leading-snug">{item.title}</h3>
+                  <p className="mt-1 text-xs text-[#5B7083] leading-relaxed">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -2482,22 +2591,22 @@ function ApplicationStatusCard({
   const { displayLabel, activeIndex, isTerminal } = getPatientStatusInfo(application.status);
 
   return (
-    <article className="rounded-xl border border-[#DED8CB] p-5 bg-[#FCFAF6] shadow-xs">
+    <article className="rounded-xl border border-[#D7E3EC] p-5 bg-white shadow-xs">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="font-serif text-base font-medium text-[#242522]">{application.trialTitle}</h3>
-          <p className="mt-1 text-xs text-[#6F7068]">{application.hospital}</p>
-          <p className="mt-0.5 text-xs text-[#6F7068]">Submitted: {application.submittedAt}</p>
+          <h3 className="font-serif text-base font-medium text-[#0B2E59]">{application.trialTitle}</h3>
+          <p className="mt-1 text-xs text-[#5B7083]">{application.hospital}</p>
+          <p className="mt-0.5 text-xs text-[#5B7083]">Submitted: {application.submittedAt}</p>
         </div>
         <span
           className={`self-start rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
             displayLabel === "Enrolled"
-              ? "bg-[#52685A]/15 text-[#52685A]"
+              ? "bg-[#00A7A0]/15 text-[#008F8A]"
               : displayLabel === "Not Selected"
               ? "bg-[#A64B44]/15 text-[#A64B44]"
               : displayLabel === "Withdrawn"
-              ? "bg-[#EEEAE0] text-[#6F7068]"
-              : "bg-[#B88648]/15 text-[#B88648]"
+              ? "bg-[#EEF7F8] text-[#5B7083]"
+              : "bg-[#E99B12]/15 text-[#A86408]"
           }`}
         >
           {displayLabel}
@@ -2510,8 +2619,8 @@ function ApplicationStatusCard({
             key={step}
             className={`rounded-lg border p-2.5 text-center text-xs font-medium transition-colors ${
               !isTerminal && index <= activeIndex
-                ? "border-[#52685A] bg-[#52685A]/10 text-[#52685A]"
-                : "border-[#DED8CB] bg-[#FAF8F5] text-[#6F7068]"
+                ? "border-[#008F8A] bg-[#00A7A0]/10 text-[#008F8A]"
+                : "border-[#D7E3EC] bg-[#F8FBFD] text-[#5B7083]"
             }`}
           >
             {step}
@@ -2519,8 +2628,8 @@ function ApplicationStatusCard({
         ))}
       </div>
 
-      <div className="mt-4 rounded-xl border border-[#DED8CB]/60 bg-[#FAF8F5] p-3 text-xs text-[#6F7068]">
-        <p className="font-medium text-[#242522]">Next Milestone: {application.appointment}</p>
+      <div className="mt-4 rounded-xl border border-[#D7E3EC]/80 bg-[#F8FBFD] p-3 text-xs text-[#5B7083]">
+        <p className="font-medium text-[#0B2E59]">Next Milestone: {application.appointment}</p>
         <p className="mt-0.5 text-[11px]">{application.lastUpdate}</p>
       </div>
 
@@ -2528,16 +2637,16 @@ function ApplicationStatusCard({
         <button
           type="button"
           onClick={() => onMessage(application)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2 text-xs font-medium text-[#242522] hover:bg-[#EEEAE0] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2 text-xs font-medium text-[#0B2E59] hover:bg-[#EEF7F8] transition-colors"
         >
-          <MessageCircle className="h-3.5 w-3.5 text-[#52685A]" aria-hidden="true" />
+          <MessageCircle className="h-3.5 w-3.5 text-[#008F8A]" aria-hidden="true" />
           Contact Investigator
         </button>
         {application.status !== "Withdrawn" && (
           <button
             type="button"
             onClick={() => onWithdraw(application.id)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2 text-xs font-medium text-[#A64B44] hover:bg-[#A64B44]/10 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2 text-xs font-medium text-[#A64B44] hover:bg-[#A64B44]/10 transition-colors"
           >
             <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
             Withdraw Application

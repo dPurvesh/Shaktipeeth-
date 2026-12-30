@@ -44,29 +44,29 @@ export function StakeholderLogin() {
   };
 
   return (
-    <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F6F3EC]">
+    <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F5F9FC]">
       <div className="w-full max-w-md">
         <Link
           to="/stakeholder-portal"
-          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-[#6F7068] hover:text-[#242522] transition-colors"
+          className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-[#5B7083] hover:text-[#0B2E59] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Stakeholder Portal
         </Link>
 
         <form
           onSubmit={loginForm.handleSubmit(onLogin)}
-          className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+          className="rounded-2xl border border-[#D7E3EC] bg-white p-8 md:p-10 shadow-sm"
           noValidate
         >
           <div className="flex flex-col items-center gap-3 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF7F8] text-[#008F8A]">
               <LogIn className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="font-serif text-2xl font-medium tracking-tight text-[#242522]">
+              <h1 className="font-serif text-2xl font-medium tracking-tight text-[#0B2E59]">
                 Stakeholder Sign In
               </h1>
-              <p className="mt-1 text-xs text-[#6F7068]">
+              <p className="mt-1 text-xs text-[#5B7083]">
                 Access your institutional oncology trial workspace
               </p>
             </div>
@@ -74,11 +74,11 @@ export function StakeholderLogin() {
 
           <div className="mt-8 grid gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+              <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">
                 Stakeholder Role
               </label>
               <select
-                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                 defaultValue="Doctor"
                 {...loginForm.register("role")}
               >
@@ -93,11 +93,11 @@ export function StakeholderLogin() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#242522] mb-1.5">
+              <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">
                 Institutional Email Address
               </label>
               <input
-                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#6F7068]/60 focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] placeholder:text-[#5B7083]/60 focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                 type="email"
                 placeholder="investigator@institution.org"
                 {...loginForm.register("email")}
@@ -109,12 +109,12 @@ export function StakeholderLogin() {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-medium text-[#242522]">
+                <label className="block text-xs font-medium text-[#0B2E59]">
                   Password
                 </label>
               </div>
               <input
-                className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] placeholder:text-[#6F7068]/60 focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] placeholder:text-[#5B7083]/60 focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                 type="password"
                 autoComplete="current-password"
                 placeholder="Enter your security credential"
@@ -123,24 +123,21 @@ export function StakeholderLogin() {
               {loginForm.formState.errors.password && (
                 <p className="mt-1 text-xs text-[#A64B44]">{loginForm.formState.errors.password.message}</p>
               )}
-              <p className="mt-2.5 text-center text-[11px] text-[#52685A] bg-[#EEEAE0]/70 py-1 px-2.5 rounded-lg border border-[#DED8CB]/60">
-                Demo Default Password: <span className="font-mono font-medium">123456</span>
-              </p>
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loginLoading}
-            className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+            className="mt-6 w-full rounded-xl bg-[#0B2E59] px-5 py-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#173B5D] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#00A7A0]"
           >
             {loginLoading ? "Authenticating Session..." : "Access Workspace"}
           </button>
 
-          <div className="mt-6 border-t border-[#DED8CB]/60 pt-4 text-center">
-            <p className="text-xs text-[#6F7068]">
+          <div className="mt-6 border-t border-[#D7E3EC]/80 pt-4 text-center">
+            <p className="text-xs text-[#5B7083]">
               New institutional collaborator?{" "}
-              <Link to="/stakeholder-verify" className="font-medium text-[#52685A] hover:underline">
+              <Link to="/stakeholder-portal/verify" className="font-medium text-[#008F8A] hover:underline">
                 Apply for Verification
               </Link>
             </p>

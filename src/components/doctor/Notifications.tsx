@@ -1,6 +1,15 @@
 import { Bell, Info, CheckCheck, FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
-import { fetchApplicantSubmissions, fetchDoctorPatientConnections, fetchDoctorConsentRequests, fetchDoctorCroInvitations, respondToCroDoctorInvitation, fetchDoctorNotifications } from "../../lib/supabaseApi";
+import {
+  fetchApplicantSubmissions,
+  fetchDoctorPatientConnections,
+  fetchDoctorConsentRequests,
+  fetchDoctorCroInvitations,
+  respondToCroDoctorInvitation,
+  fetchDoctorNotifications,
+  markMemberNotificationRead,
+  markAllMemberNotificationsRead,
+} from "../../lib/supabaseApi";
 import { useApp } from "../../context/AppContext";
 
 interface NotificationsProps {
@@ -81,14 +90,18 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
     return () => { active = false; };
   }, [user]);
 
-  // Bug #11 fix: mark individual notification as read
   function markRead(id: string) {
-    setReadIds(prev => new Set([...prev, id]));
+    setReadIds((prev) => new Set([...prev, id]));
+    if (id.startsWith("db_")) {
+      void markMemberNotificationRead(id.slice(3)).catch(console.error);
+    }
   }
 
-  // Bug #11 fix: mark all as read
   function markAllRead() {
-    setReadIds(new Set(notifications.map(n => n.id)));
+    setReadIds(new Set(notifications.map((n) => n.id)));
+    if (user?.email) {
+      void markAllMemberNotificationsRead(user.email).catch(console.error);
+    }
   }
 
   const isRead = (n: any) => n.read || readIds.has(n.id);
@@ -105,28 +118,28 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="flex items-center justify-between border-b border-[#DED8CB] pb-4">
+      <div className="flex items-center justify-between border-b border-[#D7E3EC] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#52685A]/10 text-[#52685A]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#00A7A0]/10 text-[#008F8A]">
             <Bell className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-xl font-serif font-semibold text-[#242522]">
+            <h2 className="text-xl font-serif font-semibold text-[#0B2E59]">
               System Notifications
               {unreadCount > 0 && (
-                <span className="ml-2 inline-flex items-center justify-center rounded-full bg-[#52685A] px-2 py-0.5 text-[11px] font-semibold text-white">
+                <span className="ml-2 inline-flex items-center justify-center rounded-full bg-[#00A7A0] px-2 py-0.5 text-[11px] font-semibold text-white">
                   {unreadCount}
                 </span>
               )}
             </h2>
-            <p className="text-xs text-[#6F7068]">Connection updates, consent status, and consortium alerts</p>
+            <p className="text-xs text-[#5B7083]">Connection updates, consent status, and consortium alerts</p>
           </div>
         </div>
         {/* Bug #11 fix: mark all read button */}
         {unreadCount > 0 && (
           <button
             onClick={markAllRead}
-            className="flex items-center gap-1.5 text-xs font-semibold text-[#52685A] hover:text-[#242522] transition"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#008F8A] hover:text-[#0B2E59] transition"
           >
             <CheckCheck className="h-4 w-4" />
             Mark all read
@@ -136,10 +149,10 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
 
       {/* Bug #12 fix: show empty state */}
       {notifications.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[#DED8CB] bg-[#FCFAF6] py-16 text-center shadow-sm">
-          <Bell className="h-10 w-10 text-[#6F7068]/40 mb-3" />
-          <p className="text-base font-medium text-[#242522]">No notifications yet</p>
-          <p className="mt-1 text-xs text-[#6F7068]">You'll see alerts here for connection requests, consent updates, and expiring consents.</p>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[#D7E3EC] bg-white py-16 text-center shadow-sm">
+          <Bell className="h-10 w-10 text-[#5B7083]/40 mb-3" />
+          <p className="text-base font-medium text-[#0B2E59]">No notifications yet</p>
+          <p className="mt-1 text-xs text-[#5B7083]">You'll see alerts here for connection requests, consent updates, and expiring consents.</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -148,17 +161,17 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
             return (
               <div
                 key={notif.id}
-                className={`flex gap-4 p-4 rounded-xl border transition ${read ? 'bg-[#FCFAF6] border-[#DED8CB]' : 'bg-[#FAF8F5] border-[#52685A]/30'}`}
+                className={`flex gap-4 p-4 rounded-xl border transition ${read ? 'bg-white border-[#D7E3EC]' : 'bg-[#F8FBFD] border-[#00A7A0]/30'}`}
               >
                 <div className="mt-1 shrink-0">
-                  <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${read ? 'bg-[#EEEAE0] text-[#6F7068]' : 'bg-[#52685A]/10 text-[#52685A]'}`}>
+                  <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${read ? 'bg-[#EEF7F8] text-[#5B7083]' : 'bg-[#00A7A0]/10 text-[#008F8A]'}`}>
                     <Info className="h-4 w-4" />
                   </div>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className={`text-sm font-semibold ${read ? 'text-[#6F7068]' : 'text-[#242522]'}`}>{notif.title}</h3>
-                  <p className="mt-1 text-xs text-[#6F7068] leading-relaxed">{notif.message}</p>
-                  <p className="mt-2 text-[11px] font-medium text-[#6F7068]/60">{notif.time}</p>
+                  <h3 className={`text-sm font-semibold ${read ? 'text-[#5B7083]' : 'text-[#0B2E59]'}`}>{notif.title}</h3>
+                  <p className="mt-1 text-xs text-[#5B7083] leading-relaxed">{notif.message}</p>
+                  <p className="mt-2 text-[11px] font-medium text-[#5B7083]/60">{notif.time}</p>
                   {notif.relatedCollaborationId && onNavigateOpportunity && (
                     <div className="mt-2.5">
                       <button
@@ -167,7 +180,7 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
                           markRead(notif.id);
                           onNavigateOpportunity(notif.relatedCollaborationId);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#52685A]/10 border border-[#52685A]/25 px-3 py-1.5 text-xs font-semibold text-[#52685A] hover:bg-[#52685A] hover:text-white transition-colors shadow-2xs"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#00A7A0]/10 border border-[#00A7A0]/30 px-3 py-1.5 text-xs font-semibold text-[#008F8A] hover:bg-[#00A7A0] hover:text-white transition-colors shadow-2xs"
                       >
                         <FlaskConical className="h-3.5 w-3.5" />
                         View Research Opportunity →
@@ -186,7 +199,7 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
                       <button
                         type="button"
                         onClick={() => void respondToInvitation(notif, true)}
-                        className="rounded-lg bg-[#52685A] px-3 py-1 text-xs font-semibold text-white hover:bg-[#43554A] transition-colors"
+                        className="rounded-lg bg-[#00A7A0] px-3 py-1 text-xs font-semibold text-white hover:bg-[#43554A] transition-colors"
                       >
                         Accept as PI
                       </button>
@@ -197,7 +210,7 @@ export function Notifications({ onNavigateOpportunity }: NotificationsProps = {}
                 {!read && (
                   <button
                     onClick={() => markRead(notif.id)}
-                    className="shrink-0 self-start text-xs font-semibold text-[#6F7068] hover:text-[#52685A] transition mt-1"
+                    className="shrink-0 self-start text-xs font-semibold text-[#5B7083] hover:text-[#008F8A] transition mt-1"
                     title="Mark as read"
                   >
                     <CheckCheck className="h-4 w-4" />

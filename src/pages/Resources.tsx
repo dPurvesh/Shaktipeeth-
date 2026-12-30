@@ -74,15 +74,15 @@ export function Resources() {
   return (
     <div className="space-y-12 sm:space-y-16 pb-20">
       {/* ── Page Header ── */}
-      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
+      <section className="pt-8 sm:pt-14 border-b border-[#D7E3EC] pb-10">
         <div className="container-page max-w-4xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             {audience?.eyebrow ?? "Knowledge Base & SOPs"}
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#0B2E59] sm:text-4xl">
             {audience?.title ?? "Publications, SOPs & Training"}
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+          <p className="mt-3 text-sm sm:text-base text-[#42576A] leading-relaxed max-w-2xl">
             {audience?.description ?? "Consortium standard operating procedures, patient education guides, feasibility templates, and regulatory compliance materials."}
           </p>
         </div>
@@ -90,8 +90,8 @@ export function Resources() {
 
       {/* ── Resources Directory ── */}
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-5 shadow-subtle sm:p-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Browse by audience</p>
+        <div className="rounded-2xl border border-[#D7E3EC] bg-white p-5 shadow-subtle sm:p-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">Browse by audience</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {audienceOrder.map((key) => (
               <Link
@@ -99,8 +99,8 @@ export function Resources() {
                 to={`/resources?audience=${key}`}
                 className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
                   activeAudience === key
-                    ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
-                    : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
+                    ? "border-[#0B2E59] bg-[#0B2E59] text-[#FFFFFF]"
+                    : "border-[#D7E3EC] bg-[#F5F9FC] text-[#0B2E59] hover:border-[#008F8A] hover:bg-[#E4F8F6]"
                 }`}
               >
                 {audienceResources[key].label}
@@ -110,8 +110,8 @@ export function Resources() {
               to="/resources"
               className={`focus-ring rounded-xl border px-4 py-2.5 text-xs font-semibold transition-all ${
                 !activeAudience
-                  ? "border-[#242522] bg-[#242522] text-[#FCFAF6]"
-                  : "border-[#DED8CB] bg-[#F6F3EC] text-[#242522] hover:border-[#52685A] hover:bg-[#EAEFEA]"
+                  ? "border-[#0B2E59] bg-[#0B2E59] text-[#FFFFFF]"
+                  : "border-[#D7E3EC] bg-[#F5F9FC] text-[#0B2E59] hover:border-[#008F8A] hover:bg-[#E4F8F6]"
               }`}
             >
               All resources
@@ -125,15 +125,15 @@ export function Resources() {
           <div className="rounded-2xl border border-[#D3E1DF] bg-[#F1F7F6] p-6 sm:p-8">
             <div className="max-w-3xl">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#177A7A]">Start here</p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">Essential information for {audience.label}</h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#55564F]">These summaries are a helpful starting point. Use the shared library below for published documents, and contact the Secretariat for material that is not yet available.</p>
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#0B2E59]">Essential information for {audience.label}</h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#42576A]">These summaries are a helpful starting point. Use the shared library below for published documents, and contact the Secretariat for material that is not yet available.</p>
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-3">
               {audience.topics.map((topic, index) => (
-                <article key={topic.title} className="rounded-xl border border-[#D3E1DF] bg-[#FCFAF6] p-5">
+                <article key={topic.title} className="rounded-xl border border-[#D3E1DF] bg-white p-5">
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#D9EFEC] text-xs font-bold text-[#177A7A]">{index + 1}</span>
-                  <h3 className="mt-4 text-sm font-bold text-[#242522]">{topic.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#55564F]">{topic.description}</p>
+                  <h3 className="mt-4 text-sm font-bold text-[#0B2E59]">{topic.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-[#42576A]">{topic.description}</p>
                 </article>
               ))}
             </div>
@@ -142,15 +142,15 @@ export function Resources() {
       )}
 
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-subtle mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6F7068]">
-            <Filter className="h-4 w-4 text-[#52685A]" aria-hidden="true" />
+        <div className="rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-subtle mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#5B7083]">
+            <Filter className="h-4 w-4 text-[#008F8A]" aria-hidden="true" />
             <span>Filter by Category</span>
           </div>
           <select
             value={category}
             onChange={(event) => setCategory(event.target.value)}
-            className="form-field sm:max-w-xs h-10 text-xs bg-[#FCFAF6]"
+            className="form-field sm:max-w-xs h-10 text-xs bg-white"
             aria-label="Filter resources by category"
           >
             {categories.map((item) => (
@@ -160,18 +160,18 @@ export function Resources() {
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-10 text-center max-w-xl mx-auto shadow-subtle">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EAEFEA] text-[#52685A] mx-auto mb-4">
+          <div className="rounded-2xl border border-dashed border-[#D7E3EC] bg-white p-10 text-center max-w-xl mx-auto shadow-subtle">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#E4F8F6] text-[#008F8A] mx-auto mb-4">
               <FileText className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h3 className="text-base font-bold text-[#242522]">We're building out this resource library</h3>
-            <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
-              Our collection of downloadable SOPs, GCP checklists, and plain-language patient guides is being prepared for publication. If you need a specific trial feasibility template or guidance document today, please reach out via our Contact page.
+            <h3 className="text-base font-bold text-[#0B2E59]">We're building out this resource library</h3>
+            <p className="mt-2 text-xs sm:text-sm text-[#42576A] leading-relaxed">
+              Our collection of downloadable SOPs, GCP checklists, and plain-language patient guides is being prepared for publication. If you need a specific trial feasibility template or guidance document today, please reach out via our Express Interest page.
             </p>
             <div className="mt-6">
               <Link
-                to="/contact"
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-5 py-2.5 text-xs font-semibold text-[#FCFAF6] hover:bg-[#343632]"
+                to="/express-interest"
+                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#0B2E59] px-5 py-2.5 text-xs font-semibold text-[#FFFFFF] hover:bg-[#173B5D]"
               >
                 <Mail className="h-3.5 w-3.5" />
                 <span>Request Document from Secretariat</span>
@@ -186,20 +186,20 @@ export function Resources() {
                 className="card-warm-hover flex flex-col p-6 sm:p-7 justify-between"
               >
                 <div>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-4">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E4F8F6] text-[#008F8A] mb-4">
                     <FileText className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8C6A3C]">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A86408]">
                     {resource.category}
                   </span>
-                  <h2 className="mt-1.5 text-base font-bold text-[#242522]">{resource.title}</h2>
-                  <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">{resource.description}</p>
+                  <h2 className="mt-1.5 text-base font-bold text-[#0B2E59]">{resource.title}</h2>
+                  <p className="mt-2 text-xs sm:text-sm text-[#42576A] leading-relaxed">{resource.description}</p>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-[#EEEAE0]">
+                <div className="mt-6 pt-4 border-t border-[#E5EEF4]">
                   <button
                     type="button"
-                    className="focus-ring inline-flex items-center gap-2 rounded-xl border border-[#DED8CB] bg-[#F6F3EC] px-4 py-2 text-xs font-semibold text-[#242522] transition-all hover:bg-[#242522] hover:text-[#FCFAF6] hover:border-[#242522]"
+                    className="focus-ring inline-flex items-center gap-2 rounded-xl border border-[#D7E3EC] bg-[#F5F9FC] px-4 py-2 text-xs font-semibold text-[#0B2E59] transition-all hover:bg-[#0B2E59] hover:text-[#FFFFFF] hover:border-[#0B2E59]"
                     onClick={() => {
                       const blob = new Blob([`Shaktipeeth Consortium Resource: ${resource.title}\nCategory: ${resource.category}\nDescription: ${resource.description}`], { type: "text/plain" });
                       const url = URL.createObjectURL(blob);

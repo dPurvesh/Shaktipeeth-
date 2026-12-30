@@ -2,15 +2,15 @@ import type { TrialStatus } from "../types";
 
 const statusConfig: Record<TrialStatus, { bg: string; dot: string }> = {
   Recruiting: {
-    bg: "bg-[#EAEFEA] text-[#3B4F42] border-[#C8D6CC]",
-    dot: "bg-[#52685A]",
+    bg: "bg-[#E4F8F6] text-[#006B6E] border-[#BDE9E4]",
+    dot: "bg-[#00A7A0]",
   },
   Active: {
-    bg: "bg-[#F7EFE3] text-[#7A5828] border-[#E5D2BA]",
-    dot: "bg-[#B88648]",
+    bg: "bg-[#FFF7E8] text-[#7A5828] border-[#F2D69E]",
+    dot: "bg-[#F0A31A]",
   },
   Completed: {
-    bg: "bg-[#EEEAE0] text-[#55564F] border-[#DED8CB]",
+    bg: "bg-[#EEF7F8] text-[#42576A] border-[#D7E3EC]",
     dot: "bg-[#8C9087]",
   },
 };

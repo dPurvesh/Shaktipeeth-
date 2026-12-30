@@ -41,19 +41,29 @@ export function ClinicalTrials() {
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setIsLiveSearching(true);
       try {
-        const results = await fetchLiveClinicalTrialsFromGov(term, "India", 15);
-        setLiveGovTrials(results);
+        const results = await fetchLiveClinicalTrialsFromGov(term, "India", 15, controller.signal);
+        if (!controller.signal.aborted) {
+          setLiveGovTrials(results);
+        }
       } catch (err) {
-        console.error("Live disease search error:", err);
+        if ((err as Error)?.name !== "AbortError") {
+          console.error("Live disease search error:", err);
+        }
       } finally {
-        setIsLiveSearching(false);
+        if (!controller.signal.aborted) {
+          setIsLiveSearching(false);
+        }
       }
     }, 400);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [search]);
 
   const allTrials = useMemo(() => {
@@ -118,15 +128,15 @@ export function ClinicalTrials() {
   return (
     <div className="space-y-12 sm:space-y-16 pb-20">
       {/* ── Page Header ── */}
-      <section className="pt-8 sm:pt-12 border-b border-[#E2DDD3] pb-10">
+      <section className="pt-8 sm:pt-12 border-b border-[#D7E3EC] pb-10">
         <div className="container-page max-w-4xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             Research Registry & Discovery
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#0B2E59] sm:text-4xl">
             Active Clinical Trials Catalog
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed">
+          <p className="mt-3 text-sm sm:text-base text-[#42576A] leading-relaxed">
             Search authorized oncology and rare disease trial protocols recruiting across Indian medical centers, verified under CDSCO and institutional ethics standards.
           </p>
         </div>
@@ -134,24 +144,24 @@ export function ClinicalTrials() {
 
       {/* ── Search & Filter Controls ── */}
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle">
+        <div className="rounded-2xl border border-[#D7E3EC] bg-white p-6 sm:p-8 shadow-subtle">
           <div className="space-y-6">
             <label className="block">
               <span className="form-label">Search registry</span>
               <div className="relative mt-1.5">
                 <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C9087]"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8DA1B2]"
                   aria-hidden="true"
                 />
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  className="form-field pl-10 h-11 text-sm bg-[#FCFAF6]"
+                  className="form-field pl-10 h-11 text-sm bg-white"
                   placeholder="Filter by drug name, cancer diagnosis, city, or investigator..."
                   aria-label="Search clinical trials"
                 />
                 {isLiveSearching && (
-                  <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#52685A]" />
+                  <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#008F8A]" />
                 )}
               </div>
             </label>
@@ -162,7 +172,7 @@ export function ClinicalTrials() {
                 <select
                   value={area}
                   onChange={(event) => setArea(event.target.value)}
-                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                  className="form-field h-10 text-xs bg-white"
                 >
                   <option>All</option>
                   {areas.map((item) => (
@@ -176,7 +186,7 @@ export function ClinicalTrials() {
                 <select
                   value={phase}
                   onChange={(event) => setPhase(event.target.value as TrialPhase | "All")}
-                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                  className="form-field h-10 text-xs bg-white"
                 >
                   {['All', 'Phase I', 'Phase II', 'Phase III', 'Phase IV'].map((item) => (
                     <option key={item}>{item}</option>
@@ -189,7 +199,7 @@ export function ClinicalTrials() {
                 <select
                   value={location}
                   onChange={(event) => setLocation(event.target.value)}
-                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                  className="form-field h-10 text-xs bg-white"
                 >
                   <option>All</option>
                   {states.map((item) => (
@@ -203,7 +213,7 @@ export function ClinicalTrials() {
                 <select
                   value={status}
                   onChange={(event) => setStatus(event.target.value as TrialStatus | "All")}
-                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                  className="form-field h-10 text-xs bg-white"
                 >
                   {['All', 'Recruiting', 'Active', 'Completed'].map((item) => (
                     <option key={item}>{item}</option>
@@ -216,7 +226,7 @@ export function ClinicalTrials() {
                 <select
                   value={sponsorType}
                   onChange={(event) => setSponsorType(event.target.value as SponsorType | "All")}
-                  className="form-field h-10 text-xs bg-[#FCFAF6]"
+                  className="form-field h-10 text-xs bg-white"
                 >
                   {['All', 'Academic', 'Pharma/Biotech', 'Government', 'CRO'].map((item) => (
                     <option key={item}>{item}</option>
@@ -225,14 +235,14 @@ export function ClinicalTrials() {
               </label>
             </div>
             
-            <div className="flex items-center justify-between pt-4 border-t border-[#EEEAE0]">
-              <p className="text-xs text-[#6F7068]">
-                Displaying <span className="font-semibold text-[#242522]">{filteredTrials.length}</span> matching protocols
+            <div className="flex items-center justify-between pt-4 border-t border-[#E5EEF4]">
+              <p className="text-xs text-[#5B7083]">
+                Displaying <span className="font-semibold text-[#0B2E59]">{filteredTrials.length}</span> matching protocols
               </p>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="focus-ring inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#6F7068] transition-colors hover:bg-[#EEEAE0] hover:text-[#242522]"
+                className="focus-ring inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#5B7083] transition-colors hover:bg-[#EEF7F8] hover:text-[#0B2E59]"
               >
                 <FilterX className="h-3.5 w-3.5" />
                 <span>Reset Filters</span>
@@ -251,12 +261,12 @@ export function ClinicalTrials() {
         </div>
 
         {filteredTrials.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-[#DED8CB] bg-[#FCFAF6] p-12 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#F6F3EC] border border-[#DED8CB]">
-              <FileSearch className="h-6 w-6 text-[#8C9087]" />
+          <div className="rounded-2xl border border-dashed border-[#D7E3EC] bg-white p-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#F5F9FC] border border-[#D7E3EC]">
+              <FileSearch className="h-6 w-6 text-[#8DA1B2]" />
             </div>
-            <h3 className="mt-3.5 text-base font-bold text-[#242522]">No matching protocols found</h3>
-            <p className="mt-1 text-xs text-[#6F7068] max-w-md mx-auto">
+            <h3 className="mt-3.5 text-base font-bold text-[#0B2E59]">No matching protocols found</h3>
+            <p className="mt-1 text-xs text-[#5B7083] max-w-md mx-auto">
               No clinical trials matched your specific criteria. Try clearing some filters or register below for patient navigation assistance.
             </p>
           </div>
@@ -265,16 +275,16 @@ export function ClinicalTrials() {
 
       {/* ── Patient Navigation Assistance Form ── */}
       <section className="container-page">
-        <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 sm:p-10 shadow-subtle">
+        <div className="rounded-2xl border border-[#D7E3EC] bg-white p-8 sm:p-10 shadow-subtle">
           <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
                 Intake & Patient Navigation
               </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#242522]">
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#0B2E59]">
                 Need guidance locating a study?
               </h2>
-              <p className="mt-3 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+              <p className="mt-3 text-xs sm:text-sm text-[#42576A] leading-relaxed">
                 Provide your basic diagnostic details and a Shaktipeeth coordinator will review active trial feasibility and site readiness on your behalf.
               </p>
               <div className="mt-6">
@@ -291,7 +301,7 @@ export function ClinicalTrials() {
                 </label>
                 <label>
                   <span className="form-label">Email Address</span>
-                  <input className="form-field" type="email" placeholder="ramesh@example.com" {...register("email")} />
+                  <input className="form-field" type="email" placeholder="patient@shaktipeethtrials.org" {...register("email")} />
                   {errors.email && <p className="form-error">{errors.email.message}</p>}
                 </label>
                 <label>
@@ -306,10 +316,10 @@ export function ClinicalTrials() {
                 </label>
               </div>
 
-              <label className="flex items-start gap-2.5 pt-2 text-xs text-[#55564F]">
+              <label className="flex items-start gap-2.5 pt-2 text-xs text-[#42576A]">
                 <input
                   type="checkbox"
-                  className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                  className="mt-0.5 h-4 w-4 rounded border-[#D7E3EC] text-[#008F8A] focus:ring-[#008F8A]/20"
                   {...register("consent")}
                 />
                 <span className="leading-relaxed">
@@ -322,7 +332,7 @@ export function ClinicalTrials() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
+                  className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#0B2E59] px-6 py-3 text-xs font-semibold tracking-wide text-[#FFFFFF] shadow-subtle transition-all duration-150 hover:bg-[#173B5D] disabled:opacity-60"
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{submitting ? "Submitting Inquiry..." : "Submit Inquiry"}</span>

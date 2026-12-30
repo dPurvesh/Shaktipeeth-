@@ -11,7 +11,7 @@
 - **Context & global state**: [src/context/AppContext.tsx](src/context/AppContext.tsx)
 - **Supabase client & API wrappers**: [src/lib/supabase.ts](src/lib/supabase.ts), [src/lib/supabaseApi.ts](src/lib/supabaseApi.ts)
 - **Seed/demo data**: [src/data.ts](src/data.ts)
-- **SQL schema & addons**: [supabase-schema.sql](supabase-schema.sql), [supabase-addon.sql](supabase-addon.sql)
+- **SQL migrations**: [supabase/migrations/](supabase/migrations/) (`0001`–`0011`; legacy SQL archived under `supabase/archive/legacy_sql/`)
 - **Scripts**: [scripts/push-to-github.ps1](scripts/push-to-github.ps1)
 
 **High-level features & flows**
@@ -36,44 +36,14 @@ npm run dev
 4. Open http://localhost:5173 (Vite default) and test flows.
 
 **Database setup (Supabase)**
-- Apply schema files using Supabase SQL editor in this order:
-  1. [supabase-schema.sql](supabase-schema.sql)
-  2. [supabase-addon.sql](supabase-addon.sql)
-
-- The addon file creates tables for stakeholder verification and proposals and also creates unique indexes for `lower(email)` and `verification_id` in `stakeholder_verification_requests`. If you see a unique index creation error due to duplicates, run the dedupe steps below before re-creating the index.
-
-Dedupe steps (run in Supabase SQL editor if index creation fails):
-```sql
--- 1) Backup
-create table if not exists public.stakeholder_verification_requests_backup as
-select * from public.stakeholder_verification_requests;
-
--- 2) Find duplicate emails
-select lower(email) as email, count(*) as cnt
-from public.stakeholder_verification_requests
-group by lower(email)
-having count(*) > 1;
-
--- 3) Keep only the most recent per email (destructive: deletes older duplicates)
-with ranked as (
-  select id,
-         row_number() over (partition by lower(email) order by created_at desc) as rn
-  from public.stakeholder_verification_requests
-)
-delete from public.stakeholder_verification_requests
-where id in (select id from ranked where rn > 1);
-
--- 4) (Optional) De-duplicate verification_id the same way
-with ranked as (
-  select id,
-         row_number() over (partition by verification_id order by created_at desc) as rn
-  from public.stakeholder_verification_requests
-)
-delete from public.stakeholder_verification_requests
-where id in (select id from ranked where rn > 1);
-```
-
-Then re-run the unique index creation if needed (index statements are in [supabase-addon.sql](supabase-addon.sql)).
+- Apply versioned migrations under `supabase/migrations/` in order (`0001` through `0011`):
+  1. `0001_baseline_snapshot.sql` through `0004_news_events_cms.sql`
+  2. `0005_security_hardening.sql` through `0008_security_hardening_2.sql`
+  3. `0009_live_security_and_consistency.sql` (storage/view lockdown, RPC `search_path`, FK indexes, state-transition guards)
+  4. `0010_rls_cleanup_and_perf.sql` (consolidated single-policy-per-action RLS, `news-media` bucket limits, duplicate index cleanup)
+  5. `0011_initplan_jwt_fix.sql` (`auth.jwt()` InitPlan normalization)
+- Legacy pre-baseline scripts are kept for reference under `supabase/archive/legacy_sql/`.
+- Note: `SHAKTIPEETH 1.0` (`mxauxqzrhsxonaxuhhld`) has these migrations applied live via SQL Editor (so `supabase_migrations.schema_migrations` is currently empty). Use a dedicated staging project before running destructive/E2E write tests.
 
 **Admin setup**
 - Create an Admin user in Supabase Auth and set app_metadata.role = 'Admin'. Example SQL (run in Supabase SQL editor or use the dashboard):

@@ -1,6 +1,7 @@
 export function calculateAge(dateOfBirth: string | Date): number {
   if (!dateOfBirth) return 0;
   const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return 0;
   const today = new Date();
   
   let age = today.getFullYear() - dob.getFullYear();

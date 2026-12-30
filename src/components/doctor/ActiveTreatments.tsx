@@ -66,45 +66,45 @@ export function ActiveTreatments() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 border-b border-[#DED8CB] pb-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#52685A]/10 text-[#52685A]">
+      <div className="flex items-center gap-3 border-b border-[#D7E3EC] pb-4">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#00A7A0]/10 text-[#008F8A]">
           <Activity className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-xl font-serif font-semibold text-[#242522]">Active Patient Treatments</h2>
-          <p className="text-xs text-[#6F7068]">Document clinical observation visits and ongoing trial monitoring</p>
+          <h2 className="text-xl font-serif font-semibold text-[#0B2E59]">Active Patient Treatments</h2>
+          <p className="text-xs text-[#5B7083]">Document clinical observation visits and ongoing trial monitoring</p>
         </div>
       </div>
 
       {treatments.length === 0 ? (
-        <div className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-12 text-center shadow-sm">
-          <Activity className="mx-auto mb-3 h-10 w-10 text-[#6F7068]/40" />
-          <p className="text-base font-medium text-[#242522]">No active treatments found</p>
-          <p className="mt-1 text-sm text-[#6F7068]">When your trial enrollment requests are approved and activated, they will appear here.</p>
+        <div className="rounded-xl border border-[#D7E3EC] bg-white p-12 text-center shadow-sm">
+          <Activity className="mx-auto mb-3 h-10 w-10 text-[#5B7083]/40" />
+          <p className="text-base font-medium text-[#0B2E59]">No active treatments found</p>
+          <p className="mt-1 text-sm text-[#5B7083]">When your trial enrollment requests are approved and activated, they will appear here.</p>
         </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           {treatments.map((treatment) => (
-            <div key={treatment.id} className="flex flex-col rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-sm">
+            <div key={treatment.id} className="flex flex-col rounded-xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
               <div className="flex-1">
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-base font-semibold text-[#242522]">{treatment.trialTitle}</h3>
-                  <span className="shrink-0 rounded-full border border-[#52685A]/20 bg-[#52685A]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#52685A]">
+                  <h3 className="text-base font-semibold text-[#0B2E59]">{treatment.trialTitle}</h3>
+                  <span className="shrink-0 rounded-full border border-[#00A7A0]/30 bg-[#00A7A0]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#008F8A]">
                     Enrolled
                   </span>
                 </div>
                 {/* Bug #7 fix: show patient name if available, email as secondary */}
-                <p className="mt-2 text-sm text-[#6F7068]">
-                  Patient: <span className="font-medium text-[#242522]">{treatment.patientName || treatment.patientEmail}</span>
+                <p className="mt-2 text-sm text-[#5B7083]">
+                  Patient: <span className="font-medium text-[#0B2E59]">{treatment.patientName || treatment.patientEmail}</span>
                 </p>
                 {treatment.patientName && (
-                  <p className="text-xs text-[#6F7068]/70">{treatment.patientEmail}</p>
+                  <p className="text-xs text-[#5B7083]/70">{treatment.patientEmail}</p>
                 )}
               </div>
-              <div className="mt-5 pt-4 border-t border-[#DED8CB]">
+              <div className="mt-5 pt-4 border-t border-[#D7E3EC]">
                 <button
                   onClick={() => setSelectedTreatment(treatment)}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#242522] px-4 py-2 text-sm font-medium text-[#F6F3EC] transition-colors hover:bg-[#343531]"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2E59] px-4 py-2 text-sm font-medium text-[#F5F9FC] transition-colors hover:bg-[#343531]"
                 >
                   <ClipboardPlus className="h-4 w-4" />
                   Submit Treatment Log
@@ -116,64 +116,64 @@ export function ActiveTreatments() {
       )}
 
       {selectedTreatment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#242522]/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4 border-b border-[#DED8CB] pb-3">
-              <h2 className="text-lg font-serif font-semibold text-[#242522]">Submit Treatment Log</h2>
-              <button onClick={resetForm} className="rounded-lg p-1 text-[#6F7068] hover:bg-[#EEEAE0] hover:text-[#242522] transition-colors">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2E59]/50 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-xl border border-[#D7E3EC] bg-white p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4 border-b border-[#D7E3EC] pb-3">
+              <h2 className="text-lg font-serif font-semibold text-[#0B2E59]">Submit Treatment Log</h2>
+              <button onClick={resetForm} className="rounded-lg p-1 text-[#5B7083] hover:bg-[#EEF7F8] hover:text-[#0B2E59] transition-colors">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <form onSubmit={(e) => void handleLogSubmit(e)} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Patient</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Patient</label>
                 {/* Bug #7 fix: show name + email */}
                 <input
                   type="text"
                   disabled
                   value={`${selectedTreatment.patientName || ""}${selectedTreatment.patientName ? ` (${selectedTreatment.patientEmail})` : selectedTreatment.patientEmail}`}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#EEEAE0]/50 px-3 py-2 text-sm text-[#6F7068]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#EEF7F8]/50 px-3 py-2 text-sm text-[#5B7083]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Date of Visit</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Date of Visit</label>
                 <input
                   type="date"
                   required
                   value={visitDate}
                   onChange={e => setVisitDate(e.target.value)}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3 py-2 text-sm text-[#0B2E59] focus:border-[#00A7A0] focus:ring-1 focus:ring-[#00A7A0]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Treatment Administered</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Treatment Administered</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Chemotherapy Cycle 2"
                   value={treatmentGiven}
                   onChange={e => setTreatmentGiven(e.target.value)}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-sm text-[#242522] placeholder:text-[#6F7068]/50 focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3 py-2 text-sm text-[#0B2E59] placeholder:text-[#5B7083]/50 focus:border-[#00A7A0] focus:ring-1 focus:ring-[#00A7A0]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Clinical Observations</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Clinical Observations</label>
                 <textarea
                   required
                   rows={3}
                   placeholder="Patient responded well..."
                   value={observations}
                   onChange={e => setObservations(e.target.value)}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-sm text-[#242522] placeholder:text-[#6F7068]/50 focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3 py-2 text-sm text-[#0B2E59] placeholder:text-[#5B7083]/50 focus:border-[#00A7A0] focus:ring-1 focus:ring-[#00A7A0]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Side Effect Severity</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Side Effect Severity</label>
                 <select
                   value={severity}
                   onChange={e => setSeverity(e.target.value)}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-sm text-[#242522] focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3 py-2 text-sm text-[#0B2E59] focus:border-[#00A7A0] focus:ring-1 focus:ring-[#00A7A0]"
                 >
                   <option value="None">None</option>
                   <option value="Mild">Mild</option>
@@ -183,28 +183,28 @@ export function ActiveTreatments() {
               </div>
               {/* Bug #8 fix: actual results field */}
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#242522] uppercase tracking-wider">Observed Results / Outcomes</label>
+                <label className="mb-1 block text-xs font-semibold text-[#0B2E59] uppercase tracking-wider">Observed Results / Outcomes</label>
                 <textarea
                   rows={2}
                   placeholder="e.g. Tumour marker reduced by 15%, patient tolerating well..."
                   value={results}
                   onChange={e => setResults(e.target.value)}
-                  className="w-full rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-3 py-2 text-sm text-[#242522] placeholder:text-[#6F7068]/50 focus:border-[#52685A] focus:ring-1 focus:ring-[#52685A]"
+                  className="w-full rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-3 py-2 text-sm text-[#0B2E59] placeholder:text-[#5B7083]/50 focus:border-[#00A7A0] focus:ring-1 focus:ring-[#00A7A0]"
                 />
               </div>
 
-              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-[#DED8CB]">
+              <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-[#D7E3EC]">
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="rounded-lg border border-[#DED8CB] bg-[#FAF8F5] px-4 py-2 text-sm font-medium text-[#6F7068] hover:bg-[#EEEAE0]"
+                  className="rounded-lg border border-[#D7E3EC] bg-[#F8FBFD] px-4 py-2 text-sm font-medium text-[#5B7083] hover:bg-[#EEF7F8]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="rounded-lg bg-[#52685A] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#43554A] disabled:opacity-50"
+                  className="rounded-lg bg-[#00A7A0] px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#43554A] disabled:opacity-50"
                 >
                   {isSubmitting ? "Submitting..." : "Save Log"}
                 </button>

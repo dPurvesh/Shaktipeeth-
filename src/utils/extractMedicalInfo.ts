@@ -27,7 +27,7 @@ export async function extractMedicalInfo(fileName: string, diagnosis: string): P
         extracted += "Standard baseline vitals. No major contraindications for investigational treatments.";
       }
       
-      resolve(extracted);
+      resolve(`[Simulated extraction preview — verify manually] ${extracted}`);
     }, 1500); // 1.5s delay to simulate network call
   });
 }

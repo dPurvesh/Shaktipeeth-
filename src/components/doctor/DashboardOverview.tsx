@@ -63,24 +63,24 @@ export function DashboardOverview() {
   }, [user]);
 
   const cards = [
-    { label: "Total Patients", value: stats.totalPatients, icon: Users, color: "text-[#52685A]", bg: "bg-[#52685A]/10" },
-    { label: "Active Clinical Trials", value: stats.activeTrials, icon: FlaskConical, color: "text-[#242522]", bg: "bg-[#EEEAE0]" },
-    { label: "Patients Enrolled", value: stats.patientsEnrolled, icon: Activity, color: "text-[#52685A]", bg: "bg-[#52685A]/10" },
-    { label: "Pending Connection Requests", value: stats.pendingRequests, icon: Users, color: "text-[#B88648]", bg: "bg-[#B88648]/10" },
-    { label: "Pending Consent Requests", value: stats.pendingConsents, icon: FileText, color: "text-[#B88648]", bg: "bg-[#B88648]/10" },
-    { label: "Treatment Logs (This Month)", value: stats.treatmentLogs, icon: FileText, color: "text-[#52685A]", bg: "bg-[#52685A]/10" },
+    { label: "Total Patients", value: stats.totalPatients, icon: Users, color: "text-[#008F8A]", bg: "bg-[#00A7A0]/10" },
+    { label: "Active Clinical Trials", value: stats.activeTrials, icon: FlaskConical, color: "text-[#0B2E59]", bg: "bg-[#EEF7F8]" },
+    { label: "Patients Enrolled", value: stats.patientsEnrolled, icon: Activity, color: "text-[#008F8A]", bg: "bg-[#00A7A0]/10" },
+    { label: "Pending Connection Requests", value: stats.pendingRequests, icon: Users, color: "text-[#A86408]", bg: "bg-[#E99B12]/10" },
+    { label: "Pending Consent Requests", value: stats.pendingConsents, icon: FileText, color: "text-[#A86408]", bg: "bg-[#E99B12]/10" },
+    { label: "Treatment Logs (This Month)", value: stats.treatmentLogs, icon: FileText, color: "text-[#008F8A]", bg: "bg-[#00A7A0]/10" },
   ];
 
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {cards.map((card, idx) => (
-        <div key={idx} className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-6 shadow-sm">
+        <div key={idx} className="rounded-xl border border-[#D7E3EC] bg-white p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-semibold text-[#6F7068] uppercase tracking-wider">{card.label}</p>
-              <p className="mt-2 text-3xl font-serif font-semibold text-[#242522]">{card.value}</p>
+              <p className="text-[11px] font-semibold text-[#5B7083] uppercase tracking-wider">{card.label}</p>
+              <p className="mt-2 text-3xl font-serif font-semibold text-[#0B2E59]">{card.value}</p>
             </div>
-            <div className={`flex h-12 w-12 items-center justify-center rounded-xl border border-[#DED8CB]/60 ${card.bg}`}>
+            <div className={`flex h-12 w-12 items-center justify-center rounded-xl border border-[#D7E3EC]/80 ${card.bg}`}>
               <card.icon className={`h-5 w-5 ${card.color}`} />
             </div>
           </div>

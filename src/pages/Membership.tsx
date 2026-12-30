@@ -71,15 +71,15 @@ export function Membership() {
   return (
     <div className="space-y-16 sm:space-y-20 pb-20">
       {/* ── Page Header ── */}
-      <section ref={heroRef} className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-12">
+      <section ref={heroRef} className="pt-8 sm:pt-14 border-b border-[#D7E3EC] pb-12">
         <div className="container-page max-w-4xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             Research Network Collaboration
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl lg:text-5xl leading-tight">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#0B2E59] sm:text-4xl lg:text-5xl leading-tight">
             Partner With Us in Clinical Research
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+          <p className="mt-3 text-sm sm:text-base text-[#42576A] leading-relaxed max-w-2xl">
             Join a growing national network of cancer hospitals, certified oncologists, trial sponsors, and patient advocacy groups working together to make clinical trials accessible across India.
           </p>
         </div>
@@ -88,11 +88,11 @@ export function Membership() {
       {/* ── Membership Categories ── */}
       <section className="container-page">
         <div className="max-w-2xl mb-8">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Ecosystem Pathways</p>
-          <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#242522]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">Ecosystem Pathways</p>
+          <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-[#0B2E59]">
             Membership Categories
           </h2>
-          <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed">
+          <p className="mt-2 text-xs sm:text-sm text-[#42576A] leading-relaxed">
             Tailored collaborative pathways for every participant in the clinical trial process.
           </p>
         </div>
@@ -100,11 +100,11 @@ export function Membership() {
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {membershipTypes.map(({ title, description, icon: Icon }) => (
             <article key={title} className="card-warm-hover flex flex-col p-6 sm:p-7">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A] mb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#E4F8F6] text-[#008F8A] mb-4">
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </div>
-              <h3 className="text-base font-bold text-[#242522]">{title}</h3>
-              <p className="mt-2 text-xs sm:text-sm text-[#55564F] leading-relaxed flex-1">{description}</p>
+              <h3 className="text-base font-bold text-[#0B2E59]">{title}</h3>
+              <p className="mt-2 text-xs sm:text-sm text-[#42576A] leading-relaxed flex-1">{description}</p>
             </article>
           ))}
         </div>
@@ -114,8 +114,8 @@ export function Membership() {
       <section className="container-page">
         <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Collaborative Advantage</p>
-            <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#242522]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">Collaborative Advantage</p>
+            <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0B2E59]">
               Why Join the Consortium?
             </h2>
             
@@ -126,9 +126,9 @@ export function Membership() {
                 "Patient navigation integration connecting pre-screened patients to your site.",
                 "Constructive regulatory dialogue and national research capacity building.",
               ].map((benefit) => (
-                <div key={benefit} className="flex gap-3.5 rounded-xl border border-[#DED8CB] bg-[#FCFAF6] p-4 shadow-subtle">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#52685A]" aria-hidden="true" />
-                  <p className="text-xs sm:text-sm font-medium text-[#343632] leading-relaxed">{benefit}</p>
+                <div key={benefit} className="flex gap-3.5 rounded-xl border border-[#D7E3EC] bg-white p-4 shadow-subtle">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#008F8A]" aria-hidden="true" />
+                  <p className="text-xs sm:text-sm font-medium text-[#173B5D] leading-relaxed">{benefit}</p>
                 </div>
               ))}
             </div>
@@ -137,11 +137,11 @@ export function Membership() {
           <form
             ref={formRef}
             onSubmit={handleSubmit(onSubmit)}
-            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 lg:p-10 shadow-subtle"
+            className="rounded-2xl border border-[#D7E3EC] bg-white p-6 sm:p-8 lg:p-10 shadow-subtle"
             noValidate
           >
-            <h2 className="text-xl font-bold text-[#242522]">Submit Membership Application</h2>
-            <p className="mt-1 text-xs text-[#6F7068]">
+            <h2 className="text-xl font-bold text-[#0B2E59]">Submit Membership Application</h2>
+            <p className="mt-1 text-xs text-[#5B7083]">
               Join our network of healthcare providers, clinical researchers, and trial sponsors.
             </p>
 
@@ -160,7 +160,7 @@ export function Membership() {
 
               <label>
                 <span className="form-label">Membership Category</span>
-                <select className="form-field h-10 text-xs bg-[#FCFAF6]" {...register("type")}>
+                <select className="form-field h-10 text-xs bg-white" {...register("type")}>
                   <option value="">Select category</option>
                   {membershipTypes.map((type) => (
                     <option key={type.title} value={type.title}>
@@ -179,8 +179,8 @@ export function Membership() {
             </div>
 
             {selectedCategoryHint && (
-              <div className="mt-3 rounded-lg border border-[#DED8CB] bg-[#F6F3EC] p-3 text-xs text-[#55564F]">
-                <span className="font-semibold text-[#242522]">Scope: </span>
+              <div className="mt-3 rounded-lg border border-[#D7E3EC] bg-[#F5F9FC] p-3 text-xs text-[#42576A]">
+                <span className="font-semibold text-[#0B2E59]">Scope: </span>
                 {selectedCategoryHint}
               </div>
             )}
@@ -195,10 +195,10 @@ export function Membership() {
               {errors.message && <p className="form-error">{errors.message.message}</p>}
             </label>
 
-            <label className="mt-4 flex items-start gap-2.5 text-xs text-[#55564F]">
+            <label className="mt-4 flex items-start gap-2.5 text-xs text-[#42576A]">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                className="mt-0.5 h-4 w-4 rounded border-[#D7E3EC] text-[#008F8A] focus:ring-[#008F8A]/20"
                 {...register("consent")}
               />
               <span className="leading-relaxed">
@@ -215,7 +215,7 @@ export function Membership() {
               <button
                 type="submit"
                 disabled={loading}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
+                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#0B2E59] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FFFFFF] shadow-subtle transition-all duration-150 hover:bg-[#173B5D] disabled:opacity-60"
               >
                 {loading ? (
                   <>
@@ -239,7 +239,7 @@ export function Membership() {
         <div className="fixed bottom-6 right-6 z-40 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <button
             onClick={scrollToForm}
-            className="focus-ring inline-flex items-center gap-2 rounded-full bg-[#242522] px-5 py-3 text-xs font-bold text-[#FCFAF6] shadow-lg hover:bg-[#343632]"
+            className="focus-ring inline-flex items-center gap-2 rounded-full bg-[#0B2E59] px-5 py-3 text-xs font-bold text-[#FFFFFF] shadow-lg hover:bg-[#173B5D]"
           >
             <span>Apply for Membership</span>
             <ArrowRight className="h-4 w-4" />

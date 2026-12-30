@@ -1,5 +1,25 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BarChart3, CheckCircle2, Edit3, FilePlus2, Lock, Newspaper, Save, Trash2, UsersRound, X, FlaskConical } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardCheck,
+  Edit3,
+  FilePlus2,
+  FlaskConical,
+  LayoutDashboard,
+  Lock,
+  Menu,
+  Newspaper,
+  Pill,
+  Save,
+  Search,
+  Trash2,
+  UserCheck,
+  UsersRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
@@ -17,13 +37,17 @@ import {
   YAxis,
 } from "recharts";
 import { z } from "zod";
+import { AdminUsersAndApprovals } from "../components/admin/AdminUsersAndApprovals";
+import { AdminWorkshops } from "../components/admin/AdminWorkshops";
 import { SectionHeader } from "../components/SectionHeader";
+import { ConfirmDialog, PromptDialog } from "../components/ui/ActionDialog";
 import { useApp } from "../context/AppContext";
 import { CANCER_TYPES } from "../constants/cancerTypes";
 import {
   fetchAdminSubmissionSummary,
   fetchStakeholderKpiCounts,
-  updateMembershipApplicationStatus,
+  updateContactMessageStatus,
+  deleteContactMessage,
   updateStakeholderVerificationStatus,
   updateAdvocateVerificationStatus,
   approveTrial,
@@ -33,8 +57,6 @@ import {
   updateApplicationStatus,
   fetchAdminPendingResearchDrugs,
   approveDrugForResearch,
-  fetchAdminCroAssignments,
-  forceCloseCroAssignment,
   getDocumentUrl,
   downloadDocumentBlob,
   fetchNewsItems,
@@ -46,20 +68,46 @@ import {
   createConsortiumEvent,
   updateConsortiumEvent,
   deleteConsortiumEvent,
+  fetchAllWorkshopsForAdmin,
   type AdminSubmissionSummary,
 } from "../lib/supabaseApi";
 import type { SponsorType, Trial, TrialPhase, TrialStatus } from "../types";
 
-const TABS = [
-  { id: "overview", label: "Consortium Operations Overview" },
-  { id: "trials", label: "Manage and Add Trials" },
-  { id: "research_drugs", label: "Drugs for Research" },
-  { id: "users", label: "Manage and Approve Users" },
-  { id: "memberships", label: "Manage Memberships" },
-  { id: "advocates", label: "Patient Advocates" },
-  { id: "content", label: "Content Management" },
-  { id: "enrollments", label: "Trial Enrollments" },
+const TAB_GROUPS: Array<{
+  heading: string;
+  items: Array<{ id: string; label: string; icon: LucideIcon }>;
+}> = [
+  {
+    heading: "Operations",
+    items: [
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+      { id: "workshops", label: "Workshops", icon: CalendarDays },
+      { id: "enrollments", label: "Enrollments", icon: ClipboardCheck },
+    ],
+  },
+  {
+    heading: "Research",
+    items: [
+      { id: "trials", label: "Trials", icon: FlaskConical },
+      { id: "research_drugs", label: "Drugs for Research", icon: Pill },
+    ],
+  },
+  {
+    heading: "Approvals & People",
+    items: [
+      { id: "users", label: "Users & Approvals", icon: UserCheck },
+      { id: "memberships", label: "Express Interest", icon: UsersRound },
+    ],
+  },
+  {
+    heading: "Publishing",
+    items: [
+      { id: "content", label: "Content", icon: Newspaper },
+    ],
+  },
 ];
+
+const ALL_TABS = TAB_GROUPS.flatMap((group) => group.items);
 
 const adminLoginSchema = z.object({
   email: z.string().email("Please enter a valid email."),
@@ -96,7 +144,7 @@ const VERIFICATION_CHECKLISTS: Record<string, string[]> = {
     "Check CDSCO registration status of the Ethics Committee.",
     "Confirm the authorized contact person's employment status."
   ],
-  "Pharmaceutical Company": [
+  "Pharma Company": [
     "Verify manufacturing license against MCA/CDSCO registries.",
     "Verify corporate email domain matches company records.",
     "Confirm authorized signatory status of the contact person."
@@ -129,7 +177,7 @@ const emptyAdminSummary: AdminSubmissionSummary = {
 };
 
 export function AdminDashboard() {
-  const { user, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast, refreshTrials } = useApp();
+  const { user, authLoading, login, trials, addTrial, deleteTrial, updateTrial, updateTrialStatus, showToast, refreshTrials } = useApp();
   const [loginLoading, setLoginLoading] = useState(false);
   const [trialLoading, setTrialLoading] = useState(false);
   const [editingTrial, setEditingTrial] = useState<Trial | null>(null);
@@ -138,6 +186,7 @@ export function AdminDashboard() {
   const [adminDataLoading, setAdminDataLoading] = useState(false);
   const [finalApprovals, setFinalApprovals] = useState<Record<string, boolean>>({});
   const [checklistTicks, setChecklistTicks] = useState<Record<string, Record<number, boolean>>>({});
+  const [rejectPrompt, setRejectPrompt] = useState<{ kind: "stakeholder" | "advocate"; id: string } | null>(null);
   const [cmsNews, setCmsNews] = useState<any[]>([]);
   const [cmsEvents, setCmsEvents] = useState<any[]>([]);
   const [contentSaving, setContentSaving] = useState(false);
@@ -150,8 +199,31 @@ export function AdminDashboard() {
   const [enrollmentRegistry, setEnrollmentRegistry] = useState<any[]>([]);
   const [pendingEnrollments, setPendingEnrollments] = useState<any[]>([]);
   const [pendingResearchDrugs, setPendingResearchDrugs] = useState<any[]>([]);
-  const [croAssignments, setCroAssignments] = useState<any[]>([]);
+  const [pendingWorkshopsBadge, setPendingWorkshopsBadge] = useState(0);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    destructive?: boolean;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [enrollmentSearch, setEnrollmentSearch] = useState("");
+  const [enrollmentStatusFilter, setEnrollmentStatusFilter] = useState("All");
   const [activeTab, setActiveTab] = useState("overview");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = "";
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sidebarOpen]);
 
   const isChecklistComplete = (requestId: string, roleType: string) => {
     const list = VERIFICATION_CHECKLISTS[roleType] || [];
@@ -198,7 +270,14 @@ export function AdminDashboard() {
       setPendingEnrollments(pendingApps);
       const researchDrugs = await fetchAdminPendingResearchDrugs();
       setPendingResearchDrugs(researchDrugs);
-      setCroAssignments(await fetchAdminCroAssignments());
+      try {
+        const ws = await fetchAllWorkshopsForAdmin();
+        setPendingWorkshopsBadge(
+          ws.filter((w) => w.status === "pending" || w.attendee_list_access === "requested").length,
+        );
+      } catch {
+        setPendingWorkshopsBadge(0);
+      }
     } catch (error) {
       console.error(error);
       setAdminSummary(emptyAdminSummary);
@@ -209,12 +288,12 @@ export function AdminDashboard() {
   };
 
   useEffect(() => {
-    if (user?.role !== "Admin") {
+    if (authLoading || user?.role !== "Admin") {
       return;
     }
 
     void refreshAdminSummary();
-  }, [user?.role]);
+  }, [authLoading, user?.role]);
 
   const refreshCmsContent = async () => {
     try {
@@ -234,7 +313,7 @@ export function AdminDashboard() {
   const dashboardCounts = useMemo(
     () => ({
       patients: adminSummary.patients.length,
-      memberships: adminSummary.memberships.filter((item) => item.status !== "Approved").length,
+      memberships: adminSummary.messages.filter((item) => item.status !== "Resolved").length,
       applications: adminSummary.applications.length,
       proposals: adminSummary.stakeholderProposals.length,
     }),
@@ -360,35 +439,39 @@ export function AdminDashboard() {
   };
 
 
-  const updateMembership = async (id: string, status: string) => {
-    const previous = adminSummary.memberships;
+  const updateInquiryStatus = async (id: string, status: "New" | "Reviewed" | "Resolved") => {
+    const previous = adminSummary.messages;
     setAdminSummary((current) => ({
       ...current,
-      memberships: current.memberships.map((item) => (item.id === id ? { ...item, status } : item)),
+      messages: current.messages.map((item) => (item.id === id ? { ...item, status } : item)),
     }));
-
     try {
-      await updateMembershipApplicationStatus(id, status);
-      showToast(`Membership ${status.toLowerCase()}.`, "success");
+      await updateContactMessageStatus(id, status);
+      showToast(`Inquiry marked as ${status.toLowerCase()}.`, "success");
     } catch (error) {
       console.error(error);
-      setAdminSummary((current) => ({ ...current, memberships: previous }));
-      showToast("Could not save membership approval to Supabase.", "error");
+      setAdminSummary((current) => ({ ...current, messages: previous }));
+      showToast("Could not update inquiry status.", "error");
     }
   };
 
-  const updateVerificationRequest = async (id: string, status: string) => {
-    let reason: string | undefined = undefined;
-    if (status === "Rejected") {
-      const input = window.prompt("Please provide a reason for rejecting this application:");
-      if (input === null) return; // User cancelled
-      if (!input.trim()) {
-        showToast("A reason is required to reject an application.", "error");
-        return;
-      }
-      reason = input.trim();
+  const removeInquiry = async (id: string) => {
+    const previous = adminSummary.messages;
+    setAdminSummary((current) => ({
+      ...current,
+      messages: current.messages.filter((item) => item.id !== id),
+    }));
+    try {
+      await deleteContactMessage(id);
+      showToast("Inquiry deleted.", "success");
+    } catch (error) {
+      console.error(error);
+      setAdminSummary((current) => ({ ...current, messages: previous }));
+      showToast("Could not delete inquiry.", "error");
     }
+  };
 
+  const performVerificationUpdate = async (id: string, status: string, reason?: string) => {
     const previous = adminSummary.verificationRequests;
     setAdminSummary((current) => ({
       ...current,
@@ -396,7 +479,8 @@ export function AdminDashboard() {
     }));
 
     try {
-      await updateStakeholderVerificationStatus(id, status, reason);
+      const targetReq = adminSummary.verificationRequests.find((item) => item.id === id);
+      await updateStakeholderVerificationStatus(id, status, reason, targetReq?.roleType);
       showToast(`Stakeholder verification marked as ${status.toLowerCase()}.`, "success");
       void refreshAdminSummary();
     } catch (error) {
@@ -406,18 +490,15 @@ export function AdminDashboard() {
     }
   };
 
-  const updateAdvocateRequest = async (id: string, status: string) => {
-    let reason: string | undefined = undefined;
+  const updateVerificationRequest = async (id: string, status: string) => {
     if (status === "Rejected") {
-      const input = window.prompt("Please provide a reason for rejecting this advocate application:");
-      if (input === null) return;
-      if (!input.trim()) {
-        showToast("A reason is required to reject an application.", "error");
-        return;
-      }
-      reason = input.trim();
+      setRejectPrompt({ kind: "stakeholder", id });
+      return;
     }
+    await performVerificationUpdate(id, status);
+  };
 
+  const performAdvocateUpdate = async (id: string, status: string, reason?: string) => {
     const previous = adminSummary.advocateVerificationRequests;
     setAdminSummary((current) => ({
       ...current,
@@ -434,6 +515,14 @@ export function AdminDashboard() {
       setAdminSummary((current) => ({ ...current, advocateVerificationRequests: previous }));
       showToast("Could not save advocate verification status to Supabase.", "error");
     }
+  };
+
+  const updateAdvocateRequest = async (id: string, status: string) => {
+    if (status === "Rejected") {
+      setRejectPrompt({ kind: "advocate", id });
+      return;
+    }
+    await performAdvocateUpdate(id, status);
   };
 
   const resetNewsEditor = () => {
@@ -580,19 +669,19 @@ export function AdminDashboard() {
   const renderVerificationCard = (request: typeof adminSummary.verificationRequests[0]) => {
     const approvedChecklist = isChecklistComplete(request.id, request.roleType);
     return (
-      <article key={request.id} className="relative rounded-md border border-slate-200 bg-white p-5 shadow-sm mt-3">
+      <article key={request.id} className="relative rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <p className="text-sm font-bold uppercase tracking-wide text-teal">{request.roleType}</p>
-            <h4 className="font-bold text-navy text-lg">{request.fullName}</h4>
-            <p className="font-semibold text-slate-800">{request.organization}</p>
+            <h4 className="break-words font-bold text-navy text-lg">{request.fullName}</h4>
+            <p className="break-words font-semibold text-slate-800">{request.organization}</p>
             
             <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 text-sm text-slate-600">
-              <p><strong>Email:</strong> {request.email}</p>
+              <p className="break-all"><strong>Email:</strong> {request.email}</p>
               <p><strong>Phone:</strong> {request.phone}</p>
               <p><strong>Location:</strong> {request.city}, {request.state}</p>
-              <p><strong>Specialization:</strong> {request.specialization}</p>
-              <p><strong>Credential ID:</strong> <code className="bg-slate-100 px-1 rounded font-bold text-navy">{request.verificationId}</code></p>
+              <p className="break-words"><strong>Specialization:</strong> {request.specialization}</p>
+              <p className="break-all"><strong>Credential ID:</strong> <code className="bg-slate-100 px-1 rounded font-bold text-navy">{request.verificationId}</code></p>
             </div>
 
             {request.documentReference && (
@@ -675,7 +764,7 @@ export function AdminDashboard() {
             )}
           </div>
 
-          <div className="flex flex-col items-end gap-3 lg:w-72 lg:shrink-0 mt-4 lg:mt-0">
+          <div className="flex flex-col items-end gap-3 lg:w-64 lg:shrink-0 mt-4 lg:mt-0">
             {request.status !== "Approved" && request.status !== "Rejected" && (
               <>
                 <div className="flex flex-wrap gap-2 justify-end w-full">
@@ -723,25 +812,33 @@ export function AdminDashboard() {
     );
   };
 
+  if (authLoading) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center bg-[#F5F9FC] text-sm font-semibold text-[#0B2E59]">
+        Loading Admin Dashboard...
+      </div>
+    );
+  }
+
   if (user?.role !== "Admin") {
     return (
-      <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F6F3EC]">
+      <section className="relative min-h-[85vh] flex items-center justify-center py-16 px-4 bg-[#F5F9FC]">
         <div className="w-full max-w-md">
           <form
             onSubmit={loginForm.handleSubmit(onAdminLogin)}
-            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-8 md:p-10 shadow-sm"
+            className="rounded-2xl border border-[#D7E3EC] bg-white p-8 md:p-10 shadow-sm"
             noValidate
           >
-            <div className="flex flex-col items-center gap-3 text-center mb-8 border-b border-[#DED8CB]/60 pb-6">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEEAE0] text-[#52685A]">
+            <div className="flex flex-col items-center gap-3 text-center mb-8 border-b border-[#D7E3EC]/80 pb-6">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF7F8] text-[#008F8A]">
                 <Lock className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">Restricted Access</p>
-                <h1 className="mt-1 font-serif text-2xl font-medium tracking-tight text-[#242522]">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">Restricted Access</p>
+                <h1 className="mt-1 font-serif text-2xl font-medium tracking-tight text-[#0B2E59]">
                   Consortium Administration
                 </h1>
-                <p className="mt-1 text-xs text-[#6F7068]">
+                <p className="mt-1 text-xs text-[#5B7083]">
                   Authenticated governance, registry oversight, and stakeholder credential review
                 </p>
               </div>
@@ -749,11 +846,11 @@ export function AdminDashboard() {
 
             <div className="grid gap-4">
               <div>
-                <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">
                   Administrator Email
                 </label>
                 <input
-                  className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                   type="email"
                   placeholder="admin@shaktipeethtrials.org"
                   {...loginForm.register("email")}
@@ -764,11 +861,11 @@ export function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#242522] mb-1.5">
+                <label className="block text-xs font-medium text-[#0B2E59] mb-1.5">
                   Password / Security OTP
                 </label>
                 <input
-                  className="w-full rounded-xl border border-[#DED8CB] bg-[#FAF8F5] px-3.5 py-2.5 text-xs text-[#242522] focus:border-[#52685A] focus:bg-[#FCFAF6] focus:outline-none transition-colors"
+                  className="w-full rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] px-3.5 py-2.5 text-xs text-[#0B2E59] focus:border-[#00A7A0] focus:bg-white focus:outline-none transition-colors"
                   type="password"
                   placeholder="Enter administrator credential"
                   {...loginForm.register("otp")}
@@ -782,7 +879,7 @@ export function AdminDashboard() {
             <button
               type="submit"
               disabled={loginLoading}
-              className="mt-6 w-full rounded-xl bg-[#242522] px-5 py-3 text-xs font-medium text-[#FCFAF6] hover:bg-[#333530] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#52685A]"
+              className="mt-6 w-full rounded-xl bg-[#0B2E59] px-5 py-3 text-xs font-medium text-[#FFFFFF] hover:bg-[#173B5D] transition-colors disabled:cursor-wait disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[#00A7A0]"
             >
               {loginLoading ? "Verifying Credentials..." : "Authenticate Administrator"}
             </button>
@@ -792,39 +889,152 @@ export function AdminDashboard() {
     );
   }
 
+  const tabBadges: Record<string, number> = {
+    workshops: pendingWorkshopsBadge,
+    enrollments: pendingEnrollments.length,
+    trials: adminSummary.trialApprovals.filter(
+      (item) => item.status !== "Approved" && item.status !== "Rejected",
+    ).length,
+    research_drugs: pendingResearchDrugs.length,
+    users: pendingVerifications.length,
+    memberships: dashboardCounts.memberships,
+  };
+
+  const activeTabMeta = ALL_TABS.find((tab) => tab.id === activeTab) ?? ALL_TABS[0];
+
+  const renderSidebarNav = (onSelect?: () => void) => (
+    <nav className="space-y-6" aria-label="Admin Tabs">
+      {TAB_GROUPS.map((group) => (
+        <div key={group.heading}>
+          <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-[0.08em] text-[#7A90A3]">
+            {group.heading}
+          </p>
+          <div className="space-y-1">
+            {group.items.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              const badge = tabBadges[tab.id] || 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    onSelect?.();
+                  }}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`focus-ring flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-all ${
+                    isActive
+                      ? "bg-[#0B2E59] font-semibold text-white shadow-[0_6px_16px_rgba(11,46,89,0.16)]"
+                      : "font-medium text-[#42576A] hover:bg-[#EEF4F8] hover:text-[#0B2E59]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 shrink-0 ${isActive ? "text-[#32C1B8]" : "text-[#7A90A3]"}`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{tab.label}</span>
+                  </span>
+                  {badge > 0 && (
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                        isActive ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
+
   return (
     <>
-      <div className="border-b border-[#DED8CB] bg-[#FCFAF6] sticky top-[4rem] z-30 shadow-xs">
-        <div className="container-page max-w-7xl mx-auto">
-          <nav className="flex space-x-1.5 overflow-x-auto scrollbar-hide py-2.5" aria-label="Admin Tabs">
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === tab.id
-                    ? "bg-[#242522] text-[#FCFAF6] shadow-xs"
-                    : "text-[#6F7068] hover:bg-[#FAF8F5] hover:text-[#242522]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
+      <div className="min-h-[calc(100vh-4.5rem)] bg-[#F5F9FC] lg:flex">
+        {/* Mobile / tablet tab trigger */}
+        <div className="sticky top-[4.5rem] z-30 flex items-center justify-between gap-3 border-b border-[#D7E3EC] bg-white px-4 py-2.5 shadow-sm lg:hidden">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="focus-ring inline-flex items-center gap-2 rounded-xl border border-[#D7E3EC] bg-[#F5F9FC] px-3 py-2 text-xs font-semibold text-[#0B2E59] hover:bg-[#EEF4F8]"
+            aria-label="Open admin menu"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+            <span>Menu</span>
+          </button>
+          <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-[#0B2E59]">
+            <activeTabMeta.icon className="h-4 w-4 shrink-0 text-[#00A7A0]" aria-hidden="true" />
+            <span className="truncate">{activeTabMeta.label}</span>
+            {(tabBadges[activeTabMeta.id] || 0) > 0 && (
+              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                {tabBadges[activeTabMeta.id]}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
 
-      <div className="min-h-[60vh] pb-16 bg-[#F6F3EC]">
+        {/* Mobile slide-out sidebar drawer */}
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <div
+              className="absolute inset-0 bg-[#0B2E59]/40 backdrop-blur-sm"
+              onClick={() => setSidebarOpen(false)}
+              aria-hidden="true"
+            />
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Admin navigation menu"
+              className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-modal"
+            >
+              <div className="flex items-center justify-between border-b border-[#D7E3EC] px-4 py-4">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#008F8A]">Admin Workspace</p>
+                  <p className="text-sm font-bold text-[#0B2E59]">Consortium Console</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="focus-ring grid h-8 w-8 place-items-center rounded-lg border border-[#D7E3EC] text-[#5B7083] hover:text-[#0B2E59]"
+                  aria-label="Close admin menu"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto px-3.5 py-5">{renderSidebarNav(() => setSidebarOpen(false))}</div>
+            </aside>
+          </div>
+        )}
+
+        {/* Desktop sticky left sidebar */}
+        <aside className="hidden lg:block lg:w-64 lg:shrink-0 lg:border-r lg:border-[#D7E3EC] lg:bg-white">
+          <div className="sticky top-[4.5rem] h-[calc(100vh-4.5rem)] overflow-y-auto px-3.5 py-6">
+            <div className="mb-6 px-3">
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#008F8A]">Admin Workspace</p>
+              <p className="mt-0.5 text-base font-extrabold tracking-tight text-[#0B2E59]">Consortium Console</p>
+            </div>
+            {renderSidebarNav()}
+          </div>
+        </aside>
+
+        {/* Main workspace */}
+        <div className="min-w-0 flex-1 overflow-x-hidden pb-16">
         {activeTab === "overview" && (
           <div className="pt-6">
             <section className="bg-transparent py-6">
         <div className="container-page">
           <SectionHeader eyebrow="Admin dashboard" title="Consortium operations overview" />
-          <div className="mt-8 grid gap-4 md:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {[
               ["Trials", trials.length],
               ["Registered Patients", dashboardCounts.patients],
-              ["Membership Requests", dashboardCounts.memberships],
+              ["Open Inquiries", dashboardCounts.memberships],
               ["Pending Applications", dashboardCounts.applications],
               ["Trial Proposals", dashboardCounts.proposals],
             ].map(([label, value]) => (
@@ -836,15 +1046,7 @@ export function AdminDashboard() {
           </div>
 
           <div className="mt-8 grid gap-4 md:grid-cols-4">
-            {(stakeholderKpis.length
-              ? stakeholderKpis
-              : [
-                  { label: "Active site feasibilities", value: 31 },
-                  { label: "Recruitment pipelines", value: 18 },
-                  { label: "Consortium partners", value: 64 },
-                  { label: "Pending reviews", value: 9 },
-                ]
-            ).map(({ label, value }) => (
+            {stakeholderKpis.map(({ label, value }) => (
               <div key={label} className="contrast-panel rounded-md border border-teal/20 bg-teal/5 p-5 shadow-sm">
                 <p className="text-sm font-bold uppercase tracking-wide text-teal">{label}</p>
                 <p className="mt-2 text-3xl font-bold text-navy">{value}</p>
@@ -927,7 +1129,12 @@ export function AdminDashboard() {
                   className="form-field max-w-xs py-1.5 text-sm"
                 >
                   <option value="All">All Therapeutic Areas</option>
-                  {CANCER_TYPES.map((item) => (
+                  {Array.from(
+                    new Set<string>([
+                      ...(CANCER_TYPES as readonly string[]),
+                      ...trials.map((t) => (t.area || "").trim()).filter(Boolean),
+                    ]),
+                  ).map((item) => (
                     <option key={item} value={item}>{item}</option>
                   ))}
                 </select>
@@ -967,7 +1174,15 @@ export function AdminDashboard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteTrial(trial.id)}
+                        onClick={() =>
+                          setConfirmAction({
+                            title: "Delete clinical trial?",
+                            description: `Remove "${trial.title}" from the consortium catalog? This cannot be undone.`,
+                            confirmLabel: "Delete Trial",
+                            destructive: true,
+                            onConfirm: () => deleteTrial(trial.id),
+                          })
+                        }
                         className="focus-ring rounded-md border border-red-200 p-3 text-red-700 hover:bg-red-50"
                         aria-label={`Delete ${trial.title}`}
                       >
@@ -1106,23 +1321,30 @@ export function AdminDashboard() {
                       Pharma Company - {proposal.pharmaEmail}
                     </p>
                     <span className="mt-3 inline-flex rounded-full bg-teal/10 px-3 py-1 text-sm font-bold text-teal">{proposal.status}</span>
-                    {proposal.needsCroRecruitment && (
-                      <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
-                        CRO recruitment requested: {proposal.targetInvestigatorSpecialty || "Open specialty"} · target {proposal.targetInvestigatorCount || "not specified"}
-                      </p>
-                    )}
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={async () => {
-                      try {
-                        await rejectTrial(proposal.id);
-                        showToast("Trial proposal rejected.", "success");
-                        refreshAdminSummary();
-                        await refreshTrials();
-                      } catch (e) {
-                        showToast("Failed to reject trial.", "error");
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmAction({
+                          title: "Reject trial proposal?",
+                          description: `Mark "${proposal.title}" as Rejected so Pharma can see the decision and revise or resubmit.`,
+                          confirmLabel: "Reject Proposal",
+                          destructive: true,
+                          onConfirm: async () => {
+                            try {
+                              await rejectTrial(proposal.id);
+                              showToast("Trial proposal marked as rejected.", "success");
+                              refreshAdminSummary();
+                              await refreshTrials();
+                            } catch {
+                              showToast("Failed to reject trial.", "error");
+                            }
+                          },
+                        })
                       }
-                    }} className="rounded bg-red-50 border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100">
+                      className="rounded bg-red-50 border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                    >
                       Reject
                     </button>
                     <button type="button" onClick={async () => {
@@ -1150,7 +1372,7 @@ export function AdminDashboard() {
         )}
 
         {activeTab === "research_drugs" && (
-          <div className="mx-auto max-w-7xl">
+          <div className="container-page py-10">
             <SectionHeader
               title="Drugs for Research"
               description="Review drugs proposed by Pharma companies for CRO collaboration."
@@ -1175,13 +1397,28 @@ export function AdminDashboard() {
                     <div className="mt-4 flex flex-row gap-3 lg:mt-0 lg:flex-col items-center justify-center">
                       <button
                         className="flex w-full min-w-[120px] items-center justify-center gap-2 rounded-lg bg-teal px-4 py-2 text-sm font-bold text-white shadow hover:bg-teal/90"
-                        onClick={() => handleApproveResearchDrug(drug.id, "Approved for Research")}
+                        onClick={() =>
+                          setConfirmAction({
+                            title: "Approve drug for CRO research?",
+                            description: `"${drug.drug_name}" will be opened to verified CROs for bidding and locked out of the Public Trial track.`,
+                            confirmLabel: "Approve for Research",
+                            onConfirm: () => handleApproveResearchDrug(drug.id, "Approved for Research"),
+                          })
+                        }
                       >
                         <CheckCircle2 className="h-4 w-4" /> Approve
                       </button>
                       <button
                         className="flex w-full min-w-[120px] items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-bold text-red-700 hover:bg-red-100"
-                        onClick={() => handleApproveResearchDrug(drug.id, "Rejected")}
+                        onClick={() =>
+                          setConfirmAction({
+                            title: "Reject research drug proposal?",
+                            description: `"${drug.drug_name}" will be marked Rejected so Pharma can edit and resubmit.`,
+                            confirmLabel: "Reject Drug",
+                            destructive: true,
+                            onConfirm: () => handleApproveResearchDrug(drug.id, "Rejected"),
+                          })
+                        }
                       >
                         <X className="h-4 w-4" /> Reject
                       </button>
@@ -1201,208 +1438,109 @@ export function AdminDashboard() {
         )}
 
         {activeTab === "users" && (
-          <div className="animate-in fade-in duration-300 pt-8">
-            <section className="py-8">
-              <div className="container-page">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-5xl mx-auto">
-                  <div className="flex items-center justify-between mb-6">
-                    <h2 className="text-2xl font-bold text-navy">Manage Users & Approvals</h2>
-                    <button
-                      type="button"
-                      onClick={refreshAdminSummary}
-                      disabled={adminDataLoading}
-                      className="focus-ring rounded-md border border-slate-300 px-4 py-2 font-bold text-navy hover:border-teal disabled:cursor-wait disabled:opacity-70 text-sm"
-                    >
-                      {adminDataLoading ? "Refreshing..." : "Refresh submissions"}
-                    </button>
-                  </div>
-                  <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Stakeholder Verification Queue</h3>
-              {pendingVerifications.map(renderVerificationCard)}
-              {pendingVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No pending stakeholder verification requests found.</p>}
+          <AdminUsersAndApprovals
+            adminSummary={adminSummary}
+            loading={adminDataLoading}
+            onRefresh={refreshAdminSummary}
+            renderVerificationCard={renderVerificationCard}
+            onViewDocument={handleViewDocument}
+            onDownloadDocument={handleDownloadDocument}
+          />
+        )}
 
-              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">Approved Stakeholders</h3>
-              {Object.entries(approvedGroups).map(([role, requests]) => (
-                <div key={role} className="mt-4">
-                  <h4 className="font-bold text-teal uppercase tracking-wide text-sm mb-1">{role}</h4>
-                  <div>
-                    {requests.map(renderVerificationCard)}
-                  </div>
-                </div>
-              ))}
-              {approvedVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No approved stakeholders found.</p>}
-
-              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">CRO Trial Assignments</h3>
-              <div className="mt-4 grid gap-3">
-                {croAssignments.map((assignment) => (
-                  <article key={assignment.id} className="flex flex-col gap-3 rounded-md border border-slate-200 bg-mist p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div><p className="font-bold text-navy">{assignment.trials?.title || assignment.trial_id}</p><p className="text-sm text-slate-600">{assignment.cro_verifications?.company_name || assignment.cro_verifications?.email || "CRO"} · {assignment.status}</p></div>
-                    {assignment.status === "Active" && <button type="button" onClick={async () => { try { await forceCloseCroAssignment(assignment.id); setCroAssignments((items) => items.map((item) => item.id === assignment.id ? { ...item, status: "Closed" } : item)); showToast("CRO assignment force-closed.", "success"); } catch { showToast("Could not close CRO assignment.", "error"); } }} className="rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700">Force close</button>}
-                  </article>
-                ))}
-                {croAssignments.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No CRO assignments found.</p>}
-              </div>
-
-              <h3 className="font-bold text-navy mt-8 border-t pt-8 border-slate-100">Rejected Applications</h3>
-              {rejectedVerifications.map(renderVerificationCard)}
-              {rejectedVerifications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700 mt-3">No rejected applications found.</p>}
-            </div>
-            
-                  <div className="mt-8 pt-8 border-t border-slate-100">
-                    <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Recent Patients</h3>
-              {adminSummary.patients.map((patient) => (
-                <div key={patient.id} className="rounded-md border border-slate-200 bg-white p-3">
-                  <p className="font-bold text-navy">{patient.name}</p>
-                  <p className="text-sm text-slate-600">
-                    {patient.diagnosis} - {patient.email} - {patient.createdAt}
-                  </p>
-                </div>
-              ))}
-              {adminSummary.patients.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No patient registrations found.</p>}
-            </div>
-            
-                  </div>
-                  <div className="mt-8 pt-8 border-t border-slate-100">
-                    <div className="mt-6 grid gap-3">
-              <h3 className="font-bold text-navy">Recent Trial Applications</h3>
-              {adminSummary.applications.map((application) => (
-                <div key={application.id} className="rounded-md border border-slate-200 bg-white p-3">
-                  <p className="font-bold text-navy">{application.trialTitle}</p>
-                  <p className="text-sm text-slate-600">
-                    {application.email} - {application.status}
-                  </p>
-                </div>
-              ))}
-              {adminSummary.applications.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No trial applications found.</p>}
-            </div>
-          
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
+        {activeTab === "workshops" && (
+          <AdminWorkshops onCountsChange={setPendingWorkshopsBadge} />
         )}
 
         {activeTab === "memberships" && (
-          <div className="animate-in fade-in duration-300 pt-8">
-            <section className="py-8">
-              <div className="container-page">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm max-w-4xl mx-auto">
-                  <h2 className="text-2xl font-bold text-navy mb-6">Membership Management</h2>
-                  <div className="mb-8">
-                    <h3 className="font-bold text-navy mb-4">Membership Requests</h3>
-                    <div className="mt-6 space-y-4">
-              {adminSummary.memberships.map(({ id, type, name, email, status }) => (
-                <article key={email} className="rounded-md border border-slate-200 bg-mist p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-sm font-bold uppercase tracking-wide text-teal">{type}</p>
-                      <h3 className="font-bold text-navy">{name}</h3>
-                      <p className="text-sm text-slate-600">{email}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="rounded-full bg-white px-3 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200">{status}</span>
-                      <button type="button" onClick={() => updateMembership(id, "Approved")} className="focus-ring inline-flex items-center gap-2 rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy">
-                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        Approve
-                      </button>
-                      <button type="button" onClick={() => updateMembership(id, "Needs information")} className="focus-ring rounded-md border border-slate-300 px-3 py-2 text-sm font-bold text-navy hover:border-gold">
-                        Request Info
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-              {adminSummary.memberships.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No membership requests found.</p>}
-            </div>
-            
-                  </div>
-                  <div className="mt-8 pt-8 border-t border-slate-100">
-                    <div className="mt-8 grid gap-4">
-              <h3 className="font-bold text-navy">Contact & Event Queue</h3>
-              {[...adminSummary.messages.map((item) => `${item.name} - ${item.queryType}`), ...adminSummary.events.map((item) => `${item.name} - ${item.event}`)].map((item) => (
-                <div key={item} className="rounded-md border border-slate-200 bg-mist p-3 text-sm font-semibold text-slate-700">
-                  {item}
-                </div>
-              ))}
-              {adminSummary.messages.length === 0 && adminSummary.events.length === 0 && <p className="rounded-md bg-mist p-4 text-slate-700">No contact messages or event registrations found.</p>}
-            </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-        )}
+          <div className="container-page min-w-0 space-y-6 py-8">
+            <div className="rounded-2xl border border-[#D7E3EC] bg-white p-6 shadow-xs">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#008F8A]">Public Inquiries</p>
+              <h2 className="mt-1 font-serif text-2xl font-medium text-[#0B2E59]">Express Interest Inbox</h2>
+              <p className="mt-1 text-xs text-[#5B7083]">
+                All submissions from the public Express Interest form appear here.
+              </p>
 
-        {activeTab === "advocates" && (
-          <div className="animate-in fade-in duration-300 pt-8">
-            <section className="py-8">
-              <div className="container-page">
-                <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                  <h2 className="text-2xl font-bold text-navy">Patient Advocate Verifications</h2>
-                  <p className="mt-2 text-slate-600">Review and approve registration requests from Patient Advocates.</p>
-
-                  {adminDataLoading ? (
-                    <p className="mt-6 text-slate-500">Loading...</p>
-                  ) : adminSummary.advocateVerificationRequests.length === 0 ? (
-                    <div className="mt-8 p-10 text-center text-slate-500 bg-mist rounded border border-slate-200">
-                      <p>No patient advocate verification requests yet.</p>
+              <div className="mt-6 space-y-3">
+                {adminSummary.messages.map((item) => (
+                  <article key={`msg-${item.id}`} className="rounded-xl border border-[#D7E3EC] bg-[#F8FBFD] p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-[#0B2E59]">{item.name}</h3>
+                          <span className="rounded-full bg-[#E4F8F6] px-2.5 py-0.5 text-[10px] font-bold text-[#006B6E]">
+                            {item.queryType || "General Inquiry"}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              item.status === "Resolved"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : item.status === "Reviewed"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {item.status || "New"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-[#5B7083]">
+                          {item.email}
+                          {item.organization ? ` · ${item.organization}` : ""}
+                          {item.createdAt ? ` · ${new Date(item.createdAt).toLocaleDateString("en-IN")}` : ""}
+                        </p>
+                        {item.message && (
+                          <p className="mt-2.5 rounded-lg border border-[#D7E3EC]/70 bg-white p-3 text-xs leading-relaxed text-[#42576A]">
+                            {item.message}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {item.status !== "Reviewed" && item.status !== "Resolved" && (
+                          <button
+                            type="button"
+                            onClick={() => void updateInquiryStatus(item.id, "Reviewed")}
+                            className="focus-ring rounded-xl border border-[#D7E3EC] bg-white px-3 py-1.5 text-xs font-bold text-[#0B2E59] hover:bg-[#EEF7F8]"
+                          >
+                            Mark Reviewed
+                          </button>
+                        )}
+                        {item.status !== "Resolved" && (
+                          <button
+                            type="button"
+                            onClick={() => void updateInquiryStatus(item.id, "Resolved")}
+                            className="focus-ring inline-flex items-center gap-1.5 rounded-xl bg-[#00A7A0] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#008F8A]"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Resolve
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmAction({
+                              title: "Delete inquiry?",
+                              description: `Remove the Express Interest message from ${item.name}?`,
+                              confirmLabel: "Delete",
+                              destructive: true,
+                              onConfirm: () => removeInquiry(item.id),
+                            })
+                          }
+                          className="focus-ring rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-50"
+                          aria-label={`Delete inquiry from ${item.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="mt-6 space-y-4">
-                      {adminSummary.advocateVerificationRequests.map((req) => (
-                        <article key={req.id} className="relative rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-                          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                            <div className="flex-1">
-                              <p className="text-sm font-bold uppercase tracking-wide text-teal">Patient Advocate</p>
-                              <h4 className="font-bold text-navy text-lg">{req.advocateName}</h4>
-                              <p className="font-semibold text-slate-800">{req.organization}</p>
-                              {req.orgAffiliation && <p className="text-sm text-slate-500">Affiliation: {req.orgAffiliation}</p>}
-                              <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 text-sm text-slate-600">
-                                <p><strong>Email:</strong> {req.email}</p>
-                                <p><strong>Phone:</strong> {req.phone}</p>
-                                <p><strong>Location:</strong> {req.city}, {req.state}</p>
-                                <p><strong>Specialization:</strong> {req.specialization}</p>
-                                <p><strong>Certification ID:</strong> <code className="bg-slate-100 px-1 rounded font-bold text-navy">{req.certificationId}</code></p>
-                              </div>
-                              {req.rejectionReason && (
-                                <div className="mt-3 bg-red-50 border-l-2 border-red-400 p-2.5 rounded-r text-sm text-red-700">
-                                  <span className="font-bold">Rejection Reason:</span> {req.rejectionReason}
-                                </div>
-                              )}
-                            </div>
-                            <div className="flex flex-col items-end gap-3 lg:w-60 lg:shrink-0 mt-4 lg:mt-0">
-                              {req.status !== "Approved" && req.status !== "Rejected" && (
-                                <div className="flex flex-wrap gap-2 justify-end w-full">
-                                  <button
-                                    type="button"
-                                    onClick={() => updateAdvocateRequest(req.id, "Rejected")}
-                                    className="focus-ring rounded-md border border-red-200 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-50"
-                                  >
-                                    Reject
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => updateAdvocateRequest(req.id, "Approved")}
-                                    className="focus-ring rounded-md bg-teal px-3 py-2 text-sm font-bold text-white hover:bg-navy"
-                                  >
-                                    Approve
-                                  </button>
-                                </div>
-                              )}
-                              <div className="mt-2 text-right">
-                                <span className="inline-block rounded-full bg-gold/15 px-3 py-1 text-sm font-bold text-amber-800">{req.status}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  </article>
+                ))}
+                {adminSummary.messages.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-[#D7E3EC] bg-[#F5F9FC] p-10 text-center text-xs text-[#5B7083]">
+                    No Express Interest inquiries yet.
+                  </p>
+                )}
               </div>
-            </section>
+            </div>
           </div>
         )}
 
@@ -1482,15 +1620,22 @@ export function AdminDashboard() {
                             <button
                               disabled={!["Approved", "Accepted"].includes(app.doctorConnectionStatus) || app.doctorVerificationStatus !== "Approved"}
                               title={!["Approved", "Accepted"].includes(app.doctorConnectionStatus) || app.doctorVerificationStatus !== "Approved" ? "A verified doctor and an approved patient connection are required before forwarding to Pharma." : undefined}
-                              onClick={async () => {
-                                try {
-                                  await updateApplicationStatus(app.id, "Pending Pharma Acceptance", undefined, { email: user?.email || "Admin", role: "admin" });
-                                  showToast("Clinical suitability approved. Application sent to the assigned Pharma company for formal acceptance.", "success");
-                                  refreshAdminSummary();
-                                } catch (e) {
-                                  showToast("Error updating application.", "error");
-                                }
-                              }}
+                              onClick={() =>
+                                setConfirmAction({
+                                  title: "Forward patient to Pharma?",
+                                  description: `Confirm clinical suitability for ${app.patientName || app.patientEmail} and send to Pharma for final acceptance.`,
+                                  confirmLabel: "Forward to Pharma",
+                                  onConfirm: async () => {
+                                    try {
+                                      await updateApplicationStatus(app.id, "Pending Pharma Acceptance", undefined, { email: user?.email || "Admin", role: "admin" });
+                                      showToast("Clinical suitability approved. Application sent to the assigned Pharma company for formal acceptance.", "success");
+                                      refreshAdminSummary();
+                                    } catch {
+                                      showToast("Error updating application.", "error");
+                                    }
+                                  },
+                                })
+                              }
                               className="focus-ring rounded bg-teal px-4 py-2 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40 w-full"
                             >
                               Final Clinical Approval
@@ -1499,15 +1644,23 @@ export function AdminDashboard() {
                               <p className="text-xs text-amber-700">Forwarding is locked until the doctor is verified and the patient connection is approved.</p>
                             )}
                             <button
-                              onClick={async () => {
-                                try {
-                                  await updateApplicationStatus(app.id, "Rejected by Admin", undefined, { email: user?.email || "Admin", role: "admin" });
-                                  showToast("Application rejected.", "success");
-                                  refreshAdminSummary();
-                                } catch (e) {
-                                  showToast("Error updating application.", "error");
-                                }
-                              }}
+                              onClick={() =>
+                                setConfirmAction({
+                                  title: "Reject patient application?",
+                                  description: `Reject ${app.patientName || app.patientEmail}'s application for "${app.trialTitle}"? It will not be forwarded to Pharma.`,
+                                  confirmLabel: "Reject Application",
+                                  destructive: true,
+                                  onConfirm: async () => {
+                                    try {
+                                      await updateApplicationStatus(app.id, "Rejected by Admin", undefined, { email: user?.email || "Admin", role: "admin" });
+                                      showToast("Application rejected.", "success");
+                                      refreshAdminSummary();
+                                    } catch {
+                                      showToast("Error updating application.", "error");
+                                    }
+                                  },
+                                })
+                              }
                               className="focus-ring rounded border border-red-200 px-4 py-2 font-bold text-red-600 hover:bg-red-50 w-full"
                             >
                               Reject Application
@@ -1519,10 +1672,36 @@ export function AdminDashboard() {
                   )}
                 </div>
 
-                <div className="mb-6 flex items-center justify-between">
+                <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                   <div>
                     <h2 className="text-2xl font-extrabold text-navy">Master Enrollment Registry</h2>
                     <p className="text-slate-500">A read-only audit log of all patient applications submitted across the platform.</p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A90A3]" aria-hidden="true" />
+                      <input
+                        type="text"
+                        value={enrollmentSearch}
+                        onChange={(e) => setEnrollmentSearch(e.target.value)}
+                        placeholder="Search patient, trial..."
+                        className="form-field h-9 w-full pl-9 text-xs sm:w-52"
+                      />
+                    </div>
+                    <select
+                      value={enrollmentStatusFilter}
+                      onChange={(e) => setEnrollmentStatusFilter(e.target.value)}
+                      className="form-field h-9 text-xs sm:w-44"
+                    >
+                      <option value="All">All Statuses</option>
+                      <option value="Pending Admin Approval">Pending Admin Approval</option>
+                      <option value="Pending Pharma Acceptance">Pending Pharma Acceptance</option>
+                      <option value="Accepted">Accepted</option>
+                      <option value="Submitted">Submitted</option>
+                      <option value="Rejected by Admin">Rejected by Admin</option>
+                      <option value="Rejected by Pharma">Rejected by Pharma</option>
+                      <option value="Withdrawn">Withdrawn</option>
+                    </select>
                   </div>
                 </div>
 
@@ -1539,7 +1718,17 @@ export function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {enrollmentRegistry.map((app: any) => (
+                        {enrollmentRegistry
+                          .filter((app: any) => {
+                            if (enrollmentStatusFilter !== "All" && app.status !== enrollmentStatusFilter) return false;
+                            const q = enrollmentSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return [app.patientName, app.patientEmail, app.trialTitle, app.pharmaEmail, app.applicantEmail, app.cancerType]
+                              .join(" ")
+                              .toLowerCase()
+                              .includes(q);
+                          })
+                          .map((app: any) => (
                           <tr key={app.id} className="hover:bg-slate-50/50 transition-colors">
                             <td className="px-6 py-4">
                               <div className="font-bold text-navy">{app.patientName}</div>
@@ -1591,8 +1780,8 @@ export function AdminDashboard() {
               <div className="container-page">
                 <div className="mx-auto max-w-6xl space-y-8">
                   <div className="contrast-panel rounded-md border border-slate-200 bg-white p-6 shadow-sm">
-                    <h2 className="text-2xl font-bold text-navy">News & Events Management</h2>
-                    <p className="mt-2 text-sm text-slate-600">Only administrators can create, edit, or remove public content. The public news page displays a maximum of three published updates.</p>
+                    <h2 className="text-2xl font-bold text-navy">News Management</h2>
+                    <p className="mt-2 text-sm text-slate-600">Only administrators can create, edit, or remove public news updates (maximum of three published on the public news page). Workshops and educational sessions are managed under the dedicated <strong>Workshops</strong> tab.</p>
                   </div>
 
                   <div className="grid gap-8 xl:grid-cols-2">
@@ -1606,27 +1795,68 @@ export function AdminDashboard() {
                       <div className="flex gap-3"><button disabled={contentSaving} className="focus-ring rounded-md bg-navy px-4 py-2.5 text-sm font-bold text-white hover:bg-teal disabled:opacity-60">{contentSaving ? "Saving..." : editingNewsId ? "Save news" : "Publish news"}</button>{editingNewsId && <button type="button" onClick={resetNewsEditor} className="focus-ring rounded-md border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">Cancel</button>}</div>
                     </form>
 
-                    <form onSubmit={saveEvent} className="rounded-md border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-                      <h3 className="text-lg font-bold text-navy">{editingEventId ? "Edit event" : "Publish event"}</h3>
-                      <input value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} className="form-field" placeholder="Event title" aria-label="Event title" />
-                      <input value={eventForm.tagline} onChange={(e) => setEventForm({ ...eventForm, tagline: e.target.value })} className="form-field" placeholder="Short event tagline" aria-label="Event tagline" />
-                      <textarea value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} className="form-field min-h-28" placeholder="Event description" aria-label="Event description" />
-                      <input type="datetime-local" value={eventForm.eventDate} onChange={(e) => setEventForm({ ...eventForm, eventDate: e.target.value })} className="form-field" aria-label="Event date and time" />
-                      <label className="block text-sm font-semibold text-slate-700">Photo <input type="file" accept="image/*" onChange={(e) => setEventImage(e.target.files?.[0] || null)} className="mt-1 block w-full text-xs" /></label>
-                      <div className="flex gap-3"><button disabled={contentSaving} className="focus-ring rounded-md bg-navy px-4 py-2.5 text-sm font-bold text-white hover:bg-teal disabled:opacity-60">{contentSaving ? "Saving..." : editingEventId ? "Save event" : "Publish event"}</button>{editingEventId && <button type="button" onClick={resetEventEditor} className="focus-ring rounded-md border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700">Cancel</button>}</div>
-                    </form>
+                    <div className="flex flex-col justify-between rounded-md border border-[#BDE9E4] bg-[#E4F8F6]/50 p-6 shadow-sm">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#008F8A]">Moved to Workshops</p>
+                        <h3 className="mt-1 text-lg font-bold text-[#0B2E59]">Hosting &amp; Approving Workshops</h3>
+                        <p className="mt-2 text-sm leading-relaxed text-[#42576A]">
+                          To ensure every workshop includes its hosting hospital, speaker, target audience, seat capacity, private meeting link, and automatic member notifications, create and manage sessions from the dedicated <strong>Workshops</strong> tab.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("workshops")}
+                        className="focus-ring mt-5 inline-flex w-fit items-center gap-2 rounded-xl bg-[#0B2E59] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#173B5D]"
+                      >
+                        <CalendarDays className="h-4 w-4 text-[#32C1B8]" aria-hidden="true" />
+                        Open Workshops Tab
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid gap-8 xl:grid-cols-2">
-                    <div className="rounded-md border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-bold text-navy">Published news</h3><div className="mt-4 space-y-3">{cmsNews.map((item) => <div key={item.id} className="rounded-md border border-slate-200 p-4"><p className="font-bold text-navy">{item.title}</p><p className="mt-1 text-sm text-slate-600">{item.tagline}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => { setEditingNewsId(item.id); setNewsImage(null); setNewsForm({ title: item.title, tagline: item.tagline || "", description: item.description || "", imageUrl: item.imageUrl || "", date: item.date || "", category: item.category || "Consortium update" }); }} className="text-sm font-bold text-teal hover:underline">Edit</button><button type="button" onClick={async () => { try { await deleteCmsNewsItem(item.id); showToast("News item removed.", "success"); await refreshCmsContent(); } catch { showToast("Could not remove news item.", "error"); } }} className="text-sm font-bold text-red-700 hover:underline">Remove</button></div></div>)}{cmsNews.length === 0 && <p className="text-sm text-slate-600">No news published yet.</p>}</div></div>
-                    <div className="rounded-md border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-bold text-navy">Published events</h3><div className="mt-4 space-y-3">{cmsEvents.map((item) => <div key={item.id} className="rounded-md border border-slate-200 p-4"><p className="font-bold text-navy">{item.title}</p><p className="mt-1 text-sm text-slate-600">{item.tagline}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => { setEditingEventId(item.id); setEventImage(null); setEventForm({ title: item.title, tagline: item.tagline || "", description: item.description || "", imageUrl: item.image_url || "", eventDate: item.event_date ? item.event_date.slice(0, 16) : "" }); }} className="text-sm font-bold text-teal hover:underline">Edit</button><button type="button" onClick={async () => { try { await deleteConsortiumEvent(item.id); showToast("Event removed.", "success"); await refreshCmsContent(); } catch { showToast("Could not remove event.", "error"); } }} className="text-sm font-bold text-red-700 hover:underline">Remove</button></div></div>)}{cmsEvents.length === 0 && <p className="text-sm text-slate-600">No events published yet.</p>}</div></div>
-                  </div>
+                  <div className="rounded-md border border-slate-200 bg-white p-6 shadow-sm"><h3 className="text-lg font-bold text-navy">Published news</h3><div className="mt-4 space-y-3">{cmsNews.map((item) => <div key={item.id} className="flex flex-col gap-4 rounded-md border border-slate-200 p-4 sm:flex-row sm:items-start">{item.imageUrl && <img src={item.imageUrl} alt={item.title} className="h-20 w-28 shrink-0 rounded-lg object-cover border border-[#D7E3EC]" />}<div className="min-w-0 flex-1"><p className="font-bold text-navy">{item.title}</p><p className="mt-1 text-sm text-slate-600">{item.tagline}</p><div className="mt-3 flex gap-3"><button type="button" onClick={() => { setEditingNewsId(item.id); setNewsImage(null); setNewsForm({ title: item.title, tagline: item.tagline || "", description: item.description || "", imageUrl: item.imageUrl || "", date: item.date || "", category: item.category || "Consortium update" }); }} className="text-sm font-bold text-teal hover:underline">Edit</button><button type="button" onClick={() => setConfirmAction({ title: "Remove news item?", description: `Delete "${item.title}" from the public News & Events page?`, confirmLabel: "Remove", destructive: true, onConfirm: async () => { try { await deleteCmsNewsItem(item.id); showToast("News item removed.", "success"); await refreshCmsContent(); } catch { showToast("Could not remove news item.", "error"); } } })} className="text-sm font-bold text-red-700 hover:underline">Remove</button></div></div></div>)}{cmsNews.length === 0 && <p className="text-sm text-slate-600">No news published yet.</p>}</div></div>
                 </div>
               </div>
             </section>
           </div>
         )}
+        </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title || ""}
+        description={confirmAction?.description || ""}
+        confirmLabel={confirmAction?.confirmLabel || "Confirm"}
+        destructive={confirmAction?.destructive}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action) void action.onConfirm();
+        }}
+      />
+      <PromptDialog
+        open={Boolean(rejectPrompt)}
+        title="Reject verification application"
+        description={
+          rejectPrompt?.kind === "advocate"
+            ? "Please provide a reason for rejecting this advocate application."
+            : "Please provide a reason for rejecting this stakeholder application."
+        }
+        placeholder="Reason for rejection..."
+        submitLabel="Reject Application"
+        onCancel={() => setRejectPrompt(null)}
+        onSubmit={(reason) => {
+          const target = rejectPrompt;
+          setRejectPrompt(null);
+          if (!target) return;
+          if (target.kind === "advocate") {
+            void performAdvocateUpdate(target.id, "Rejected", reason);
+          } else {
+            void performVerificationUpdate(target.id, "Rejected", reason);
+          }
+        }}
+      />
     </>
   );
 }

@@ -42,15 +42,15 @@ export function Contact() {
   return (
     <div className="space-y-12 sm:space-y-16 pb-20">
       {/* ── Page Header ── */}
-      <section className="pt-8 sm:pt-14 border-b border-[#E2DDD3] pb-10">
+      <section className="pt-8 sm:pt-14 border-b border-[#D7E3EC] pb-10">
         <div className="container-page max-w-4xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             We Are Here to Help
           </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#242522] sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#0B2E59] sm:text-4xl">
             Contact Us
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#55564F] leading-relaxed max-w-2xl">
+          <p className="mt-3 text-sm sm:text-base text-[#42576A] leading-relaxed max-w-2xl">
             Whether you are a patient seeking trial options, an oncologist exploring research protocols, or an institution interested in joining our network, we welcome your inquiry.
           </p>
         </div>
@@ -62,11 +62,11 @@ export function Contact() {
           {/* Inquiry Form */}
           <form
             onSubmit={handleSubmit(onSubmit)}
-            className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle"
+            className="rounded-2xl border border-[#D7E3EC] bg-white p-6 sm:p-8 shadow-subtle"
             noValidate
           >
-            <h2 className="text-xl font-bold text-[#242522]">Send us a message</h2>
-            <p className="mt-1 text-xs text-[#6F7068]">Our team responds promptly to help guide you or your organization.</p>
+            <h2 className="text-xl font-bold text-[#0B2E59]">Send us a message</h2>
+            <p className="mt-1 text-xs text-[#5B7083]">Our team responds promptly to help guide you or your organization.</p>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               <label>
@@ -77,7 +77,7 @@ export function Contact() {
 
               <label>
                 <span className="form-label">Email Address</span>
-                <input className="form-field" type="email" placeholder="yourname@example.com" {...register("email")} />
+                <input className="form-field" type="email" placeholder="you@shaktipeethtrials.org" {...register("email")} />
                 {errors.email && <p className="form-error">{errors.email.message}</p>}
               </label>
 
@@ -89,7 +89,7 @@ export function Contact() {
 
               <label>
                 <span className="form-label">How can we help you?</span>
-                <select className="form-field h-10 text-xs bg-[#FCFAF6]" {...register("queryType")}>
+                <select className="form-field h-10 text-xs bg-white" {...register("queryType")}>
                   <option value="">Select your inquiry type</option>
                   <option value="Patients & Caregivers">Patient or Family Member: Help Finding a Trial</option>
                   <option value="Investigators & Clinical Sites">Doctor or Researcher: Join Research Network</option>
@@ -110,10 +110,10 @@ export function Contact() {
               {errors.message && <p className="form-error">{errors.message.message}</p>}
             </label>
 
-            <label className="mt-4 flex items-start gap-2.5 text-xs text-[#55564F]">
+            <label className="mt-4 flex items-start gap-2.5 text-xs text-[#42576A]">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-[#DED8CB] text-[#52685A] focus:ring-[#52685A]/20"
+                className="mt-0.5 h-4 w-4 rounded border-[#D7E3EC] text-[#008F8A] focus:ring-[#008F8A]/20"
                 {...register("consent")}
               />
               <span className="leading-relaxed">
@@ -130,7 +130,7 @@ export function Contact() {
               <button
                 type="submit"
                 disabled={loading}
-                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#242522] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FCFAF6] shadow-subtle transition-all duration-150 hover:bg-[#343632] disabled:opacity-60"
+                className="focus-ring inline-flex items-center gap-2 rounded-xl bg-[#0B2E59] px-6 py-3.5 text-xs font-semibold tracking-wide text-[#FFFFFF] shadow-subtle transition-all duration-150 hover:bg-[#173B5D] disabled:opacity-60"
               >
                 {loading ? (
                   <>
@@ -149,40 +149,40 @@ export function Contact() {
 
           {/* Right side contact information */}
           <div className="space-y-6">
-            <div className="rounded-2xl border border-[#DED8CB] bg-[#FCFAF6] p-6 sm:p-8 shadow-subtle">
-              <h2 className="text-lg font-bold text-[#242522]">Consortium Secretariat</h2>
-              <p className="mt-1 text-xs text-[#6F7068]">General communications & coordination hub</p>
+            <div className="rounded-2xl border border-[#D7E3EC] bg-white p-6 sm:p-8 shadow-subtle">
+              <h2 className="text-lg font-bold text-[#0B2E59]">Consortium Secretariat</h2>
+              <p className="mt-1 text-xs text-[#5B7083]">General communications & coordination hub</p>
 
-              <div className="mt-6 space-y-4 text-xs text-[#55564F]">
+              <div className="mt-6 space-y-4 text-xs text-[#42576A]">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E4F8F6] text-[#008F8A]">
                     <MapPin className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="font-semibold text-[#242522]">National Office</p>
+                    <p className="font-semibold text-[#0B2E59]">National Office</p>
                     <p className="mt-0.5 leading-relaxed">Medical Research District, Mumbai, Maharashtra, India</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E4F8F6] text-[#008F8A]">
                     <Mail className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="font-semibold text-[#242522]">Direct Email</p>
-                    <a href="mailto:contact@shaktipeethtrials.org" className="mt-0.5 text-[#52685A] hover:underline">
+                    <p className="font-semibold text-[#0B2E59]">Direct Email</p>
+                    <a href="mailto:contact@shaktipeethtrials.org" className="mt-0.5 text-[#008F8A] hover:underline">
                       contact@shaktipeethtrials.org
                     </a>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFEA] text-[#52685A]">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E4F8F6] text-[#008F8A]">
                     <Phone className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="font-semibold text-[#242522]">Telephone</p>
-                    <a href="tel:+912240001800" className="mt-0.5 text-[#52685A] hover:underline">
+                    <p className="font-semibold text-[#0B2E59]">Telephone</p>
+                    <a href="tel:+912240001800" className="mt-0.5 text-[#008F8A] hover:underline">
                       +91 22 4000 1800
                     </a>
                   </div>
@@ -190,13 +190,13 @@ export function Contact() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#DED8CB] bg-[#EEEAE0] p-6 shadow-subtle">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#52685A] uppercase tracking-wider mb-2">
+            <div className="rounded-2xl border border-[#D7E3EC] bg-[#EEF7F8] p-6 shadow-subtle">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#008F8A] uppercase tracking-wider mb-2">
                 <HeartHandshake className="h-4 w-4" />
                 <span>Patient Navigation Service</span>
               </div>
-              <p className="text-xs text-[#55564F] leading-relaxed">
-                If you are a patient or family member looking for trial matching, you can also register directly through our <a href="/patient-portal" className="text-[#52685A] font-semibold underline">Patient Portal</a> to share your diagnosis and review open studies.
+              <p className="text-xs text-[#42576A] leading-relaxed">
+                If you are a patient or family member looking for trial matching, you can also register directly through our <a href="/patient-portal" className="text-[#008F8A] font-semibold underline">Patient Portal</a> to share your diagnosis and review open studies.
               </p>
             </div>
           </div>

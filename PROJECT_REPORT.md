@@ -87,7 +87,7 @@ The Pharma dashboard contains:
 - Trial Proposals: submit and monitor proposed trials.
 - Patient Enrollments: formal acceptance queue and accepted enrollments.
 
-The formal-acceptance queue intentionally shows the minimum operational data: patient name, email, cancer type, cancer stage, treating doctor, and trial. It does not display the clinical summary, treatment history, phone number, or medical documents in the UI.
+The formal-acceptance queue reads strictly from the blinded `pharma_trial_applications_view`, which masks `patient_name` as `'Confidential'`, sets `patient_phone` to `NULL`, and omits clinical summaries, treatment histories, and medical documents.
 
 ### CRO and patient advocate dashboards
 

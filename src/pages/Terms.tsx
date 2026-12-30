@@ -83,21 +83,21 @@ export function Terms() {
 
   return (
     <>
-      <section className="border-b border-[#DED8CB] bg-[#FCFAF6] py-12 px-4">
+      <section className="border-b border-[#D7E3EC] bg-white py-12 px-4">
         <div className="container-page max-w-6xl mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#52685A]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#008F8A]">
             Governance & Legal Terms
           </p>
-          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#242522]">
+          <h1 className="mt-2 font-serif text-3xl md:text-4xl font-medium tracking-tight text-[#0B2E59]">
             Terms of Consortium Use & Trial Participation
           </h1>
-          <p className="mt-2 text-xs md:text-sm text-[#6F7068]">
+          <p className="mt-2 text-xs md:text-sm text-[#5B7083]">
             Responsible utilization of clinical research intelligence and protocol enrollment guidelines.
           </p>
         </div>
       </section>
 
-      <section className="py-12 px-4 bg-[#F6F3EC]">
+      <section className="py-12 px-4 bg-[#F5F9FC]">
         <div className="container-page max-w-6xl mx-auto">
           <div className="grid gap-8 lg:grid-cols-[260px_1fr] items-start">
             {/* Mobile TOC Dropdown */}
@@ -106,7 +106,7 @@ export function Terms() {
               <div className="relative">
                 <select
                   id="toc-select"
-                  className="w-full appearance-none pr-10 rounded-xl bg-[#FAF8F5] p-3 text-xs font-medium text-[#242522] border border-[#DED8CB]"
+                  className="w-full appearance-none pr-10 rounded-xl bg-[#F8FBFD] p-3 text-xs font-medium text-[#0B2E59] border border-[#D7E3EC]"
                   onChange={(e) => {
                     if (e.target.value) {
                       scrollToSection(e.target.value);
@@ -120,19 +120,19 @@ export function Terms() {
                     <option key={s.id} value={s.id}>{s.title}</option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#6F7068] pointer-events-none" />
+                <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#5B7083] pointer-events-none" />
               </div>
             </div>
 
             {/* Desktop TOC Sidebar */}
-            <aside className="hidden lg:block sticky top-24 bg-[#FCFAF6] border border-[#DED8CB] rounded-2xl p-5 shadow-sm">
-              <div className="flex items-center gap-2 mb-4 border-b border-[#DED8CB]/60 pb-3">
-                <FileText className="h-4 w-4 text-[#52685A]" />
-                <h3 className="font-semibold text-[#242522] uppercase tracking-wider text-[11px]">
+            <aside className="hidden lg:block sticky top-24 bg-white border border-[#D7E3EC] rounded-2xl p-5 shadow-sm">
+              <div className="flex items-center gap-2 mb-4 border-b border-[#D7E3EC]/80 pb-3">
+                <FileText className="h-4 w-4 text-[#008F8A]" />
+                <h3 className="font-semibold text-[#0B2E59] uppercase tracking-wider text-[11px]">
                   Sections
                 </h3>
               </div>
-              <nav className="flex flex-col space-y-1 border-l border-[#DED8CB] pl-2">
+              <nav className="flex flex-col space-y-1 border-l border-[#D7E3EC] pl-2">
                 {termsSections.map((s) => {
                   const isActive = expandedSections.includes(s.id);
                   return (
@@ -141,8 +141,8 @@ export function Terms() {
                       onClick={() => scrollToSection(s.id)}
                       className={`text-left px-3 py-1.5 text-xs font-medium transition-colors rounded-lg ${
                         isActive
-                          ? "bg-[#52685A]/10 text-[#52685A] font-semibold"
-                          : "text-[#6F7068] hover:text-[#242522] hover:bg-[#EEEAE0]/50"
+                          ? "bg-[#00A7A0]/10 text-[#008F8A] font-semibold"
+                          : "text-[#5B7083] hover:text-[#0B2E59] hover:bg-[#EEF7F8]/50"
                       }`}
                     >
                       {s.title}
@@ -155,30 +155,30 @@ export function Terms() {
             {/* Main Content Area */}
             <div className="space-y-6">
               {/* Quick Summary Callout */}
-              <div className="rounded-2xl border border-[#DED8CB] bg-[#FAF8F5] p-6 shadow-sm relative overflow-hidden">
+              <div className="rounded-2xl border border-[#D7E3EC] bg-[#F8FBFD] p-6 shadow-sm relative overflow-hidden">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEEAE0] text-[#52685A]">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F8] text-[#008F8A]">
                     <AlertCircle className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
                   </div>
-                  <h2 className="font-serif text-lg font-medium text-[#242522]">
+                  <h2 className="font-serif text-lg font-medium text-[#0B2E59]">
                     Essential Summary Points
                   </h2>
                 </div>
-                <ul className="space-y-2.5 text-xs text-[#6F7068]">
+                <ul className="space-y-2.5 text-xs text-[#5B7083]">
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#52685A]" aria-hidden="true" />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A7A0]" aria-hidden="true" />
                     <span>Consortium listings are informational and do not substitute direct medical consultation with a treating oncologist.</span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#52685A]" aria-hidden="true" />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A7A0]" aria-hidden="true" />
                     <span>Trial pre-screening does not guarantee study enrollment; eligibility rests on clinical protocol and investigator review.</span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#52685A]" aria-hidden="true" />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A7A0]" aria-hidden="true" />
                     <span>Trial availability, recruiting slots, and hospital sites must be confirmed with listed clinical coordinators.</span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#52685A]" aria-hidden="true" />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#00A7A0]" aria-hidden="true" />
                     <span>Patient and trial data is safeguarded according to Indian DPDP guidelines.</span>
                   </li>
                 </ul>
@@ -192,21 +192,21 @@ export function Terms() {
                     <div
                       key={section.id}
                       id={section.id}
-                      className="rounded-xl border border-[#DED8CB] bg-[#FCFAF6] shadow-xs overflow-hidden scroll-m-24 transition-colors"
+                      className="rounded-xl border border-[#D7E3EC] bg-white shadow-xs overflow-hidden scroll-m-24 transition-colors"
                     >
                       <button
                         onClick={() => toggleSection(section.id)}
-                        className="w-full flex items-center justify-between p-5 text-left bg-[#FCFAF6] transition-colors"
+                        className="w-full flex items-center justify-between p-5 text-left bg-white transition-colors"
                         aria-expanded={isExpanded}
                         aria-controls={`content-${section.id}`}
                       >
-                        <h2 className="text-sm font-medium text-[#242522] pr-4">
+                        <h2 className="text-sm font-medium text-[#0B2E59] pr-4">
                           {section.title}
                         </h2>
-                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FAF8F5] border border-[#DED8CB]/60">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F8FBFD] border border-[#D7E3EC]/80">
                           <ChevronDown
                             className={`h-4 w-4 transition-transform duration-200 ${
-                              isExpanded ? "rotate-180 text-[#52685A]" : "text-[#6F7068]"
+                              isExpanded ? "rotate-180 text-[#008F8A]" : "text-[#5B7083]"
                             }`}
                           />
                         </div>
@@ -219,7 +219,7 @@ export function Terms() {
                         aria-hidden={!isExpanded}
                       >
                         <div className="overflow-hidden">
-                          <div className="px-5 pb-5 text-xs text-[#6F7068] whitespace-pre-wrap leading-relaxed border-t border-[#DED8CB]/40 pt-4">
+                          <div className="px-5 pb-5 text-xs text-[#5B7083] whitespace-pre-wrap leading-relaxed border-t border-[#D7E3EC]/80 pt-4">
                             {section.content}
                           </div>
                         </div>

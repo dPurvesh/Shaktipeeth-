@@ -150,7 +150,8 @@ export function transformGovStudyToTrial(study: ClinicalTrialsGovStudy): Trial {
 export async function fetchLiveClinicalTrialsFromGov(
   searchTerm: string = "cancer",
   location: string = "India",
-  pageSize: number = 10
+  pageSize: number = 10,
+  signal?: AbortSignal
 ): Promise<Trial[]> {
   try {
     const params = new URLSearchParams({
@@ -159,7 +160,7 @@ export async function fetchLiveClinicalTrialsFromGov(
       pageSize: pageSize.toString(),
     });
 
-    const response = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`);
+    const response = await fetch(`https://clinicaltrials.gov/api/v2/studies?${params.toString()}`, { signal });
     if (!response.ok) {
       throw new Error(`ClinicalTrials.gov API returned HTTP status ${response.status}`);
     }
@@ -169,7 +170,24 @@ export async function fetchLiveClinicalTrialsFromGov(
 
     return studies.map(transformGovStudyToTrial);
   } catch (error) {
+    if ((error as Error)?.name === "AbortError") return [];
     console.warn("Failed to fetch live trials from ClinicalTrials.gov API, falling back to local dataset:", error);
     return [];
+  }
+}
+
+export async function fetchClinicalTrialByNctId(nctId: string, signal?: AbortSignal): Promise<Trial | null> {
+  if (!/^NCT\d+$/i.test(nctId.trim())) return null;
+  try {
+    const response = await fetch(
+      `https://clinicaltrials.gov/api/v2/studies/${encodeURIComponent(nctId.trim().toUpperCase())}`,
+      { signal }
+    );
+    if (!response.ok) return null;
+    const study: ClinicalTrialsGovStudy = await response.json();
+    return transformGovStudyToTrial(study);
+  } catch (error) {
+    if ((error as Error)?.name === "AbortError") return null;
+    return null;
   }
 }

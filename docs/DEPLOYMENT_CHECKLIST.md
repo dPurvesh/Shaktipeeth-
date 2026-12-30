@@ -2,39 +2,32 @@
 
 ## Supabase
 
-1. Run `supabase-schema.sql`.
-2. Run `supabase-addon.sql` for first-class stakeholder proposal and credential verification storage. If you skip it, stakeholder proposals and verification requests fall back into `contact_messages`.
-3. Create an admin user in Supabase Auth.
-4. Set admin user's `app_metadata.role` to `Admin`.
-5. Confirm tables are visible under Table Editor.
-6. Test public insert policies with patient/contact forms.
+1. Apply versioned migrations under `supabase/migrations/` in order: `0001` through `0012`.
+2. Legacy pre-baseline scripts are archived under `supabase/archive/legacy_sql/` (do not run for fresh setups).
+3. Create an admin user in Supabase Auth and set `app_metadata.role` to `Admin`.
+4. Confirm tables, views (`pharma_trial_applications_view`, `patient_connected_doctors_view`, `patient_connected_advocates_view`, `public_verified_directory_view`, `doctor_research_opportunities`), and storage buckets (`documents`, `news-media`) are present.
+5. Before external launch/demo, rotate all test credentials and enable **Leaked Password Protection** in Auth → Settings → Password Security.
 
-## Frontend
+## Frontend (Vercel)
 
-1. Confirm `.env.local` has:
+1. Confirm environment variables are set in Vercel (Preview / Production) or `.env.local`:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-2. Run `npm.cmd install`.
-3. Run `npm.cmd run build`.
-4. Run `npm.cmd run dev -- --port 5175`.
-5. Local URL: `http://127.0.0.1:5175`.
+2. Ensure `vercel.json` is present in the repo root (SPA catch-all rewrite to `/index.html`).
+3. Run:
+   - `npm install`
+   - `npx tsc --noEmit -p tsconfig.json`
+   - `npm run lint`
+   - `npm test`
+   - `npm run build`
 
 ## Pages To Verify
 
 - `/`
 - `/clinical-trials`
-- `/clinical-trials/precision-lung-mumbai`
+- `/clinical-trials/:trialId` (including live `NCT...` trials)
 - `/patient-portal`
-- `/stakeholder-portal`
-- `/membership`
-- `/resources`
-- `/news-events`
-- `/partners`
-- `/contact`
+- `/stakeholder-portal` & `/stakeholder-portal/verify`
+- `/doctor-dashboard`, `/advocate-dashboard`, `/pharma-dashboard`, `/cro-dashboard`
+- `/membership`, `/resources`, `/news-events`, `/partners`, `/contact`
 - `/admin`
-
-## Auth Accounts
-
-- Create real Supabase Auth users for admin, patient, and investigator testing.
-- Set admin user's `app_metadata.role` to `Admin`.
-- Patient registration should start with no saved trials, no submitted applications, and no uploaded documents.

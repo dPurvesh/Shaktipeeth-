@@ -4,7 +4,7 @@ export function Logo({ compact = false, inverse = false }: { compact?: boolean; 
   return (
     <Link to="/" className="focus-ring group flex items-center gap-3 rounded-lg" aria-label="Shaktipeeth home">
       <span className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-all duration-200 ${
-        inverse ? "bg-[#2A2C28] border border-white/10" : "bg-[#FCFAF6] border border-[#DED8CB] shadow-subtle group-hover:border-[#CFC7B7]"
+        inverse ? "bg-[#071F3D] border border-white/10" : "bg-white border border-[#D7E3EC] shadow-subtle group-hover:border-[#B7D0DD]"
       }`}>
         <svg viewBox="0 0 40 40" aria-hidden="true" className="h-6 w-6">
           {/* Minimalist medical consortium emblem: intersecting leaves/crests of scientific care */}
@@ -21,10 +21,10 @@ export function Logo({ compact = false, inverse = false }: { compact?: boolean; 
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className={`block text-[15px] font-bold tracking-tight ${inverse ? "text-[#FCFAF6]" : "text-[#242522]"}`}>
+          <span className={`block text-[15px] font-bold tracking-tight ${inverse ? "text-[#FFFFFF]" : "text-[#0B2E59]"}`}>
             Shaktipeeth
           </span>
-          <span className={`block text-[10px] font-semibold uppercase tracking-wider ${inverse ? "text-[#D3DDD5]" : "text-[#52685A]"}`}>
+          <span className={`block text-[10px] font-semibold uppercase tracking-wider ${inverse ? "text-[#D3DDD5]" : "text-[#008F8A]"}`}>
             Clinical Trial Consortium
           </span>
         </span>

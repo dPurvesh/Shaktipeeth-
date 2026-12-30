@@ -73,7 +73,7 @@ export default {
           800: "#82450C",
           900: "#6B380D",
         },
-        mist: "#F6F3EC",
+        mist: "#F5F9FC",
       },
       fontFamily: {
         sans: [
